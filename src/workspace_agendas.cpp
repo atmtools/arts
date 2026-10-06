@@ -264,14 +264,44 @@ The input path point should be as if it is looking at the surface.
 Subsurface calculations are also supported through this agenda,
 but might require setting *spectral_rad_closed_surface_agenda*
 as well.
+
+The ``SurfaceScatteringModel`` options chain the ``spectral_radSurfaceScattering``
+methods and require *surface_models* plus *spectral_rad_incoming_agenda* and
+*spectral_rad_closed_surface_agenda*.  The non-``Direct`` methods additionally
+require the quadrature grids *zen_grid*, *az_grid*, *zen_grid_weights* and
+*az_grid_weights*; the ``Direct`` methods require *suns* and
+*ray_path_observer_agenda*.  ``SurfaceScatteringModel`` chains both quadrature-
+and sun-beam-based methods: if the sun falls inside the quadrature grids its
+direct beam is counted twice.
 )--",
-      .output       = {"spectral_rad", "spectral_rad_jac"},
-      .input        = {"freq_grid", "jac_targets", "ray_point", "surf_field", "subsurf_field"},
-      .enum_options = {"Blackbody", "Transmission", "SurfaceReflectance"},
+      .output         = {"spectral_rad", "spectral_rad_jac"},
+      .input          = {"freq_grid", "jac_targets", "ray_point", "surf_field", "subsurf_field"},
+      .enum_options   = {"Blackbody",
+                         "Transmission",
+                         "SurfaceReflectance",
+                         "SurfaceScatteringModel",
+                         "SurfaceScatteringModelDiffuseOnly",
+                         "SurfaceScatteringModelDirectOnly"},
       .enum_desc =
           {R"--(Blackbody emission at the surface temperature, see *spectral_radSurfaceBlackbody*.)--",
            R"--(A unit background without Jacobian, for transmission calculations, see *spectral_radDefaultTransmission*.)--",
-           R"--(Emission and reflection at the surface, see *spectral_radSurfaceReflectance*.)--"},
+           R"--(Emission and reflection at the surface, see *spectral_radSurfaceReflectance*.)--",
+           R"--(Surface emission plus diffuse and specular surface scattering of both the quadrature-grid and the sun-beam incoming
+radiance, chaining *spectral_radSurfaceScatteringInit*, *spectral_radSurfaceScatteringDiffuse*,
+*spectral_radSurfaceScatteringSpecular*, *spectral_radSurfaceScatteringDiffuseDirect* and
+*spectral_radSurfaceScatteringSpecularDirect*.  Requires *surface_models*, *spectral_rad_incoming_agenda*
+and *spectral_rad_closed_surface_agenda*, the quadrature grids *zen_grid*, *az_grid*, *zen_grid_weights*
+and *az_grid_weights*, and *suns* with *ray_path_observer_agenda*.  If a sun falls inside the quadrature
+grids its direct beam is counted twice.)--",
+           R"--(Surface emission plus diffuse and specular surface scattering of the quadrature-grid incoming radiance, chaining
+*spectral_radSurfaceScatteringInit*, *spectral_radSurfaceScatteringDiffuse* and
+*spectral_radSurfaceScatteringSpecular*.  Requires *surface_models*, *spectral_rad_incoming_agenda* and
+*spectral_rad_closed_surface_agenda*, as well as the quadrature grids *zen_grid*, *az_grid*,
+*zen_grid_weights* and *az_grid_weights*.)--",
+           R"--(Surface emission plus diffuse and specular surface scattering of the sun beams, chaining
+*spectral_radSurfaceScatteringInit*, *spectral_radSurfaceScatteringDiffuseDirect* and
+*spectral_radSurfaceScatteringSpecularDirect*.  Requires *surface_models*, *spectral_rad_incoming_agenda*,
+*spectral_rad_closed_surface_agenda*, *suns* and *ray_path_observer_agenda*.)--"},
       .enum_default   = "Blackbody",
       .named_operator = "SpectralRadianceSurfaceAgendaOperator"};
 
