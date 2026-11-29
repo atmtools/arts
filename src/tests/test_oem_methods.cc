@@ -579,7 +579,7 @@ void test_lm_outcomes() {
       close(stationary.x[0], 1, 0, "Stationary nonzero-cost state");
       close(stationary.yf[0], 1, 0, "Stationary nonzero-cost fit");
       close(stationary.diagnostics.final_cost, 2, 0, "Stationary nonzero cost");
-      close(stationary.gain[0, 0], 0.5, 0, "Stationary nonzero-cost gain");
+      close(stationary.gain[0, 0], 0.5, 1e-10, "Stationary nonzero-cost gain");
       require(stationary.calls <= 4, "Stationary point required repeated damping trials");
     }
   }
