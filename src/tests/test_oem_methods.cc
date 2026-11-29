@@ -1,5 +1,6 @@
 #include <callback.h>
 #include <oem_settings.h>
+#include <oem_solver.h>
 #include <workspace.h>
 
 #include <array>
@@ -8,16 +9,12 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-#include "invlib/algebra.h"
-#include "invlib/algebra/solvers.h"
-#include "invlib/archetypes/matrix_archetype.h"
-#include "invlib/optimization/levenberg_marquardt.h"
-#include "invlib/optimization/minimize.h"
 #include "oem.h"
 
 namespace {
@@ -722,10 +719,10 @@ void test_failed_evaluation_invalidates_cache() {
   r.surf.ellipsoid[0] = r.x[0];
   oem::AgendaWrapper wrapper(
       &r.ws, 1, 1, r.jac, r.yf, r.x, &r.atm, &r.bands, &r.sensor, &r.surf, &r.subsurf, &r.targets, &r.agenda);
-  const oem::Vector accepted(r.x);
-  const oem::Vector trial(Vector{2});
-  oem::Vector       fit;
-  static_cast<void>(wrapper.Jacobian(accepted, fit));
+  const Vector accepted = r.x;
+  const Vector trial    = Vector{2};
+  Vector       fit;
+  static_cast<void>(wrapper.jacobian(accepted, fit));
   static_cast<void>(wrapper.evaluate(accepted));
   require(r.calls == 0, "An initial cached pair must serve both derivative and value requests");
 
@@ -742,7 +739,7 @@ void test_failed_evaluation_invalidates_cache() {
     static_cast<void>(wrapper.evaluate(trial));
   } catch (const std::exception&) { failed = true; }
   require(failed, "Partial-write cache regression did not execute the failing trial");
-  static_cast<void>(wrapper.Jacobian(accepted, fit));
+  static_cast<void>(wrapper.jacobian(accepted, fit));
   check_evaluation_count(r, 2, 0, "Restoration after a partially written trial");
   close(fit[0], 0.01, 1e-16, "Restored fit after a partial agenda failure");
   close(r.yf[0], 0.01, 1e-16, "Public fit after a partial agenda failure");
@@ -753,8 +750,8 @@ void test_failed_evaluation_invalidates_cache() {
   // extra Jacobian request at the already restored state should be free.
   r.forward = working_forward;
   static_cast<void>(wrapper.evaluate(trial));
-  static_cast<void>(wrapper.Jacobian(accepted, fit));
-  static_cast<void>(wrapper.Jacobian(accepted, fit));
+  static_cast<void>(wrapper.jacobian(accepted, fit));
+  static_cast<void>(wrapper.jacobian(accepted, fit));
   check_evaluation_count(r, 4, 0, "Restoration after a successful rejected trial");
   close(r.surf.ellipsoid[0], 0.1, 0, "Restored physical inout after a successful rejected trial");
   close(fit[0], 0.01, 1e-16, "Restored fit after a successful rejected trial");
@@ -771,10 +768,10 @@ void test_failed_evaluation_invalidates_cache() {
   };
   failed = false;
   try {
-    static_cast<void>(wrapper.Jacobian(trial, fit));
+    static_cast<void>(wrapper.jacobian(trial, fit));
   } catch (const std::exception&) { failed = true; }
   require(failed, "Partial-write cache regression did not execute the failing Jacobian");
-  static_cast<void>(wrapper.Jacobian(accepted, fit));
+  static_cast<void>(wrapper.jacobian(accepted, fit));
   check_evaluation_count(r, 6, 2, "Restoration after a partially written Jacobian");
   close(r.jac[0, 0], 0.2, 0, "Restored Jacobian after a partial agenda failure");
   close(fit[0], 0.01, 1e-16, "Restored fit after a partial Jacobian failure");
@@ -895,183 +892,62 @@ template <typename Operation> void rejects_with(Operation operation, std::string
   throw std::runtime_error(arts::format("Expected a failure: {}", what));
 }
 
-using SolverVector = invlib::Vector<invlib::VectorArchetype<Numeric>>;
-using SolverMatrix = invlib::Matrix<invlib::MatrixArchetype<Numeric>>;
-
-SolverVector solver_vector(std::initializer_list<Numeric> values) {
-  SolverVector result;
-  result.resize(static_cast<unsigned int>(values.size()));
-  unsigned int i = 0;
-  for (Numeric value : values) result(i++) = value;
-  return result;
+//! A v for a dense matrix, as a CG operator; A must outlive the solve.
+oem::ConjugateGradient::Operator dense_operator(const Matrix& A) {
+  return [&A](const Vector& v) {
+    Vector w(A.nrows());
+    mult(w, A, v);
+    return w;
+  };
 }
 
-SolverMatrix solver_matrix(unsigned int rows, unsigned int cols, std::initializer_list<Numeric> values) {
-  SolverMatrix result;
-  result.resize(rows, cols);
-  auto value = values.begin();
-  for (unsigned int i = 0; i < rows; ++i) {
-    for (unsigned int j = 0; j < cols; ++j) result(i, j) = *value++;
+//! Step system with explicit dense H and damping D, solved directly or by CG.
+struct DenseSystem final : oem::StepSystem {
+  Matrix                                H, D;
+  std::optional<oem::ConjugateGradient> cg;
+  bool                                  converged = true;
+
+  DenseSystem(Matrix H_, Matrix D_, std::optional<oem::ConjugateGradient> cg_ = std::nullopt)
+      : H(std::move(H_)), D(std::move(D_)), cg(std::move(cg_)) {}
+
+  [[nodiscard]] Vector apply(const Vector& v) const override {
+    Vector w(H.nrows());
+    mult(w, H, v);
+    return w;
   }
-  return result;
-}
 
-template <typename VectorType> struct MeasurementDependentCriterion {
-  static inline Index calls = 0;
-
-  // Existing custom criteria must receive F(x) for the new state before their
-  // stopping decision is made, without having to declare their dependencies.
-  template <typename JacobianType, typename SaType, typename SeType> auto operator()(const VectorType& state,
-                                                                                     const VectorType& fit,
-                                                                                     const VectorType&,
-                                                                                     const VectorType&,
-                                                                                     const JacobianType&,
-                                                                                     const SaType&,
-                                                                                     const SeType&) ->
-      typename VectorType::RealType {
-    ++calls;
-    close(fit(0), state(0) * state(0), 0, "Custom criterion received the current state's fitted measurement");
-    return 1;  // Exercise both continuing iterations and the terminal step.
-  }
-};
-
-template <typename VectorType> struct DerivedMeasurementCriterion : invlib::Rodgers531<VectorType> {
-  // A subclass can replace the stopping calculation and start using the fit.
-  // It must not inherit an optimization that was valid only for its base.
-  template <typename... Args> auto operator()(Args&&... args) -> typename VectorType::RealType {
-    return MeasurementDependentCriterion<VectorType>{}(std::forward<Args>(args)...);
-  }
-};
-
-template <invlib::Formulation formulation, template <typename> class Criterion = MeasurementDependentCriterion>
-void check_measurement_dependent_criterion() {
-  struct QuadraticModel {
-    const unsigned int m = 1, n = 1;
-    Index              value_calls = 0, jacobian_calls = 0;
-    SolverVector       evaluate(const SolverVector& state) {
-      ++value_calls;
-      return solver_vector({state(0) * state(0)});
+  [[nodiscard]] Vector solve(const Vector& b, Numeric lambda) override {
+    Matrix A  = D;
+    A        *= lambda;
+    A        += H;
+    if (cg) {
+      Vector x  = cg->solve(dense_operator(A), b);
+      converged = cg->stop_reason() == oem::CGStopReason::Converged;
+      return x;
     }
-    SolverMatrix Jacobian(const SolverVector& state, SolverVector& fit) {
-      ++jacobian_calls;
-      fit = solver_vector({state(0) * state(0)});
-      return solver_matrix(1, 1, {2 * state(0)});
-    }
-  } model;
-  const SolverVector prior       = solver_vector({1});
-  const SolverVector measurement = solver_vector({4});
-  const SolverMatrix sa          = solver_matrix(1, 1, {4});
-  const SolverMatrix se          = solver_matrix(1, 1, {0.25});
-  SolverVector       state       = prior;
-  invlib::MAP<QuadraticModel, SolverMatrix, SolverMatrix, SolverMatrix, SolverVector, formulation, Criterion> retrieval(
-      model, prior, sa, se);
-  retrieval.iterations = 0;
-  invlib::ConjugateGradient<>                    solver(1e-12, 0, 100);
-  invlib::GaussNewton<Numeric, decltype(solver)> optimizer(1e-10, 3, solver);
-  MeasurementDependentCriterion<SolverVector>::calls = 0;
-  const auto status                                  = retrieval.compute(state, measurement, optimizer);
-  require(status == 1 and retrieval.iterations == 3, "Custom criterion fallback did not reach its iteration limit");
-  require(MeasurementDependentCriterion<SolverVector>::calls == 4, "Custom criterion skipped a stopping decision");
-  require(model.value_calls == 3 and model.jacobian_calls == 3,
-          "Custom criterion fallback must evaluate each step and omit the unused terminal Jacobian");
-  const Numeric expected_cost = 0.25 * std::pow(state(0) - 1, 2) + 4 * std::pow(4 - state(0) * state(0), 2);
-  close(retrieval.cost, expected_cost, 1e-12, "Custom criterion terminal cost uses the current fit");
-}
+    Vector x(b.size());
+    ::solve(x, A, b);
+    return x;
+  }
 
-void test_measurement_dependent_criterion() {
-  check_measurement_dependent_criterion<invlib::Formulation::STANDARD>();
-  check_measurement_dependent_criterion<invlib::Formulation::NFORM>();
-  check_measurement_dependent_criterion<invlib::Formulation::MFORM>();
-  check_measurement_dependent_criterion<invlib::Formulation::STANDARD, DerivedMeasurementCriterion>();
-  check_measurement_dependent_criterion<invlib::Formulation::NFORM, DerivedMeasurementCriterion>();
-  check_measurement_dependent_criterion<invlib::Formulation::MFORM, DerivedMeasurementCriterion>();
-}
-
-struct IdentityPreconditioner {
-  IdentityPreconditioner() = default;
-  template <typename MatrixType> explicit IdentityPreconditioner(const MatrixType&) {}
-  SolverVector operator()(const SolverVector& value) const { return value; }
+  [[nodiscard]] bool solved() const override { return converged; }
 };
 
-template <typename Factory> void check_cg_termination(Factory make_solver) {
-  const SolverMatrix diagonal = solver_matrix(2, 2, {1, 0, 0, 2});
-  const SolverMatrix identity = solver_matrix(2, 2, {1, 0, 0, 1});
-  const SolverVector rhs      = solver_vector({1, 1});
-  const SolverVector zero     = solver_vector({0, 0});
-
-  // Two distinct eigenvalues require two CG steps for this RHS. Hitting
-  // the budget returns the current iterate and reports a warning.
-  auto limited                    = make_solver(1e-12, 1);
-  int  warnings                   = 0;
-  limited.iteration_limit_warning = [&] { ++warnings; };
-  const auto partial              = limited.solve(diagonal, rhs);
-  require(warnings == 1, "CG budget exhaustion did not warn");
-  require(limited.get_stop_reason() == invlib::CGStopReason::IterationLimit,
-          "CG budget exhaustion did not retain its stop reason");
-  close(partial(0), 2. / 3., 1e-14, "CG partial iterate[0]");
-  close(partial(1), 2. / 3., 1e-14, "CG partial iterate[1]");
-  auto two_steps = make_solver(1e-12, 2);
-  for (Index run = 0; run < 2; ++run) {
-    const auto solution = two_steps.solve(diagonal, rhs);
-    close(solution(0), 1, 1e-14, "CG solution at iteration budget[0]");
-    close(solution(1), 0.5, 1e-14, "CG solution at iteration budget[1]");
-  }
-  // Budgets reset after exhaustion and success, and a zero RHS is already
-  // solved. Test the native solver directly, bypassing OEM's zero shortcut.
-  for (Index run = 0; run < 2; ++run) {
-    const auto solution = limited.solve(identity, rhs);
-    require(limited.get_stop_reason() == invlib::CGStopReason::Converged,
-            "CG retained a previous solve's iteration-limit status");
-    close(solution(0), 1, 0, "Repeated CG solution[0]");
-    close(solution(1), 1, 0, "Repeated CG solution[1]");
-    const auto zero_solution = limited.solve(identity, zero);
-    close(zero_solution(0), 0, 0, "Native CG zero RHS[0]");
-    close(zero_solution(1), 0, 0, "Native CG zero RHS[1]");
-  }
-  require(warnings == 1, "Converged CG solve emitted a budget warning");
-  auto copied = limited;
-  static_cast<void>(copied.solve(diagonal, rhs));
-  require(warnings == 2, "Copied CG solver lost its warning callback");
-
-  for (const Numeric value : {-1., 0.}) {
-    const auto invalid = solver_matrix(2, 2, {value, 0, 0, value});
-    rejects_with([&] { static_cast<void>(limited.solve(invalid, rhs)); }, "p^T A p");
-  }
-
-  // A tridiagonal SPD system excited at one end needs n CG iterations in
-  // exact arithmetic. Exercise a real solve beyond the old fixed 1000 cap
-  // without allocating a dense n-by-n matrix.
-  struct Tridiagonal {
-    mutable unsigned int calls = 0;
-    SolverVector         operator*(const SolverVector& x) const {
-      ++calls;
-      SolverVector result = x;
-      for (unsigned int i = 0; i < x.rows(); ++i) {
-        result(i) = 2 * x(i);
-        if (i > 0) result(i) -= x(i - 1);
-        if (i + 1 < x.rows()) result(i) -= x(i + 1);
-      }
-      return result;
-    }
-  } tridiagonal;
-  constexpr unsigned int n = 2001;
-  SolverVector           endpoint;
-  endpoint.resize(n);
-  for (unsigned int i = 0; i < n; ++i) endpoint(i) = i == 0 ? 1. : 0.;
-  auto       automatic = make_solver(1e-10, 0);
-  const auto solution  = automatic.solve(tridiagonal, endpoint);
-  require(automatic.get_stop_reason() == invlib::CGStopReason::Converged,
-          "Automatic CG budget truncated a system requiring more than 1000 steps");
-  require(tridiagonal.calls > 1000, "Large CG fixture converged before exercising its automatic budget");
-  for (unsigned int i = 0; i < n; ++i)
-    close(solution(i), static_cast<Numeric>(n - i) / (n + 1), 1e-10, "Large tridiagonal CG solution");
+//! Damping controls of the native optimizer fixtures; each test overrides what it exercises.
+LevenbergMarquardtSettings native_lm_settings() {
+  return {.initial_damping           = 4,
+          .decrease_factor           = 3,
+          .increase_factor           = 2,
+          .maximum_damping           = 100,
+          .damping_threshold         = 1,
+          .convergence_damping_limit = std::numeric_limits<Numeric>::min(),
+          .maximum_trials            = 100};
 }
 
-struct NeverConvergedCGSettings {
-  explicit NeverConvergedCGSettings(double) {}
-  SolverVector start_vector(const SolverVector& rhs) const { return 0.0 * rhs; }
-  bool         converged(const SolverVector&, const SolverVector&) const { return false; }
-};
+oem::LevenbergMarquardt native_lm(const LevenbergMarquardtSettings& settings) { return {settings, 1e-5, 100}; }
+
+//! One-element unit curvature and damping.
+DenseSystem unit_system() { return DenseSystem(matrix(1, 1, {1}), matrix(1, 1, {1})); }
 
 void test_sparse_element_range() {
   static_assert(std::ranges::input_range<decltype(std::declval<Sparse&>() | by_elem)>);
@@ -1099,16 +975,11 @@ void test_sparse_element_range() {
   require(std::ranges::distance(zeros | by_elem) == 0, "Empty sparse rows");
 }
 
-void test_transpose_view() {
-  ArtsMatrix matrix{Matrix(3, 2)};
-  for (Index i = 0; i < 3; ++i)
-    for (Index j = 0; j < 2; ++j) matrix(i, j) = static_cast<Numeric>(1 + 2 * i + j);
-  const auto view = matrix.transpose_view();
-  require(view.nrows() == 2 and view.ncols() == 3, "Transpose view shape");
-  matrix(1, 0) = 9;
-  close(view[0, 1], 9, 0, "Transpose view aliases source");
-  ArtsMatrixReference<const Matrix> reference{static_cast<const Matrix&>(matrix)};
-  close(reference.transpose_view()[0, 1], 9, 0, "Reference transpose view");
+void test_transposed_covariance_product() {
+  // Strided transposed operands, as passed by the measurement-space system,
+  // must give the same products as a materialized transpose.
+  Matrix       jacobian   = matrix(3, 2, {1, 2, 3, 4, 5, 6});
+  const Matrix transposed = matrix(2, 3, {1, 3, 5, 2, 4, 6});
   for (bool diagonal : {false, true}) {
     CovarianceMatrix covariance;
     if (diagonal) {
@@ -1120,54 +991,91 @@ void test_transpose_view() {
     }
     const auto prepared = covariance.prepared();
     for (bool inverse : {false, true}) {
-      ArtsCovarianceMatrixWrapper wrapped{*prepared, inverse};
-      const auto                  expected = wrapped.multiply(matrix.transpose());
-      const auto                  actual   = wrapped.multiply(view);
+      Matrix expected(2, 3), actual(2, 3);
+      if (inverse) {
+        mult_inv(expected, *prepared, transposed);
+        mult_inv(actual, *prepared, transpose(jacobian));
+      } else {
+        mult(expected, *prepared, transposed);
+        mult(actual, *prepared, transpose(jacobian));
+      }
       for (Index i = 0; i < 2; ++i)
-        for (Index j = 0; j < 3; ++j) close(actual(i, j), expected(i, j), 1e-13, "Covariance transpose view product");
+        for (Index j = 0; j < 3; ++j)
+          close(actual[i, j], expected[i, j], 1e-13, "Covariance product with transposed view");
     }
   }
 }
 
 void test_cg_termination() {
-  check_cg_termination([](Numeric tolerance, int budget) { return invlib::ConjugateGradient<>(tolerance, 0, budget); });
-  const IdentityPreconditioner identity;
-  check_cg_termination([&](Numeric tolerance, int budget) {
-    return invlib::PreconditionedConjugateGradient<IdentityPreconditioner, true>(identity, tolerance, 0, budget);
-  });
-  check_cg_termination([](Numeric tolerance, int budget) {
-    return invlib::PreconditionedConjugateGradient<IdentityPreconditioner, false>(tolerance, 0, budget);
-  });
+  const Matrix diagonal = matrix(2, 2, {1, 0, 0, 2});
+  const Matrix identity = matrix(2, 2, {1, 0, 0, 1});
+  const Vector rhs{1, 1};
+  const Vector zero{0, 0};
 
-  struct NegativePreconditioner {
-    explicit NegativePreconditioner(const SolverMatrix&) {}
-    SolverVector operator()(const SolverVector& value) const { return -1.0 * value; }
+  // Two distinct eigenvalues require two CG steps for this RHS. Hitting
+  // the budget returns the current iterate and reports a warning.
+  oem::ConjugateGradient limited(1e-12, 1);
+  int                    warnings  = 0;
+  limited.iteration_limit_warning  = [&] { ++warnings; };
+  const auto partial               = limited.solve(dense_operator(diagonal), rhs);
+  require(warnings == 1, "CG budget exhaustion did not warn");
+  require(limited.stop_reason() == oem::CGStopReason::IterationLimit,
+          "CG budget exhaustion did not retain its stop reason");
+  close(partial[0], 2. / 3., 1e-14, "CG partial iterate[0]");
+  close(partial[1], 2. / 3., 1e-14, "CG partial iterate[1]");
+  oem::ConjugateGradient two_steps(1e-12, 2);
+  for (Index run = 0; run < 2; ++run) {
+    const auto solution = two_steps.solve(dense_operator(diagonal), rhs);
+    close(solution[0], 1, 1e-14, "CG solution at iteration budget[0]");
+    close(solution[1], 0.5, 1e-14, "CG solution at iteration budget[1]");
+  }
+  // Budgets reset after exhaustion and success, and a zero RHS is already
+  // solved. An exact solution stops before a 0/0 direction update.
+  for (Index run = 0; run < 2; ++run) {
+    const auto solution = limited.solve(dense_operator(identity), rhs);
+    require(limited.stop_reason() == oem::CGStopReason::Converged,
+            "CG retained a previous solve's iteration-limit status");
+    close(solution[0], 1, 0, "Repeated CG solution[0]");
+    close(solution[1], 1, 0, "Repeated CG solution[1]");
+    const auto zero_solution = limited.solve(dense_operator(identity), zero);
+    close(zero_solution[0], 0, 0, "Native CG zero RHS[0]");
+    close(zero_solution[1], 0, 0, "Native CG zero RHS[1]");
+  }
+  require(warnings == 1, "Converged CG solve emitted a budget warning");
+  auto copied = limited;
+  static_cast<void>(copied.solve(dense_operator(diagonal), rhs));
+  require(warnings == 2, "Copied CG solver lost its warning callback");
+
+  for (const Numeric value : {-1., 0.}) {
+    const auto invalid = matrix(2, 2, {value, 0, 0, value});
+    rejects_with([&] { static_cast<void>(limited.solve(dense_operator(invalid), rhs)); }, "p^T A p");
+  }
+
+  // A tridiagonal SPD system excited at one end needs n CG iterations in
+  // exact arithmetic. Exercise a real solve beyond the old fixed 1000 cap
+  // without allocating a dense n-by-n matrix.
+  Index                                  calls       = 0;
+  const oem::ConjugateGradient::Operator tridiagonal = [&calls](const Vector& x) {
+    ++calls;
+    const auto size   = static_cast<Index>(x.size());
+    Vector     result = x;
+    for (Index i = 0; i < size; ++i) {
+      result[i] = 2 * x[i];
+      if (i > 0) result[i] -= x[i - 1];
+      if (i + 1 < size) result[i] -= x[i + 1];
+    }
+    return result;
   };
-  const auto                                                             positive = solver_matrix(2, 2, {1, 0, 0, 2});
-  const auto                                                             nonzero  = solver_vector({1, 1});
-  const NegativePreconditioner                                           negative(positive);
-  invlib::PreconditionedConjugateGradient<NegativePreconditioner, true>  cached_negative(negative, 1e-12);
-  invlib::PreconditionedConjugateGradient<NegativePreconditioner, false> uncached_negative(1e-12);
-  rejects_with([&] { static_cast<void>(cached_negative.solve(positive, nonzero)); }, "r^T M r");
-  rejects_with([&] { static_cast<void>(uncached_negative.solve(positive, nonzero)); }, "r^T M r");
-
-  // The safety budget belongs to the solve loop, even when a custom settings
-  // functor replaces the default convergence predicate.
-  invlib::ConjugateGradient<NeverConvergedCGSettings> custom(1e-12, 0, 1);
-  const SolverMatrix                                  diagonal = solver_matrix(2, 2, {1, 0, 0, 2});
-  const SolverVector                                  rhs      = solver_vector({1, 1});
-  bool                                                warned   = false;
-  custom.iteration_limit_warning                               = [&] { warned = true; };
-  static_cast<void>(custom.solve(diagonal, rhs));
-  require(warned, "Custom CG policy bypassed the iteration limit");
-
-  // A fixed-step policy must also stop when the exact solution is reached,
-  // before the next conjugate-direction update attempts a 0/0 division.
-  invlib::ConjugateGradient<invlib::CGStepLimit<3>> fixed_steps(1e-12);
-  const SolverMatrix                                identity_matrix = solver_matrix(2, 2, {1, 0, 0, 1});
-  const auto                                        exact           = fixed_steps.solve(identity_matrix, rhs);
-  close(exact(0), 1, 0, "Fixed-step CG exact solution[0]");
-  close(exact(1), 1, 0, "Fixed-step CG exact solution[1]");
+  constexpr Index n = 2001;
+  Vector          endpoint(n, 0.0);
+  endpoint[0] = 1.;
+  oem::ConjugateGradient automatic(1e-10, 0);
+  const auto             solution = automatic.solve(tridiagonal, endpoint);
+  require(automatic.stop_reason() == oem::CGStopReason::Converged,
+          "Automatic CG budget truncated a system requiring more than 1000 steps");
+  require(calls > 1000, "Large CG fixture converged before exercising its automatic budget");
+  for (Index i = 0; i < n; ++i)
+    close(solution[i], static_cast<Numeric>(n - i) / (n + 1), 1e-10, "Large tridiagonal CG solution");
 
   for (const auto method : {"li_cg", "li_cg_m", "gn_cg", "gn_cg_m", "lm_cg", "ml_cg"}) {
     for (const Numeric bad : {std::numeric_limits<Numeric>::quiet_NaN(), std::numeric_limits<Numeric>::infinity()}) {
@@ -1206,94 +1114,97 @@ void test_oem_cg_limit() {
   rejects_before_agenda("gn_cg", [](Retrieval& r) { r.cg_max_iter = -1; });
 }
 
-template <invlib::Formulation formulation> void check_capped_gn_state() {
-  struct LinearModel {
-    const unsigned int m = 2, n = 2;
-    SolverVector       evaluate(const SolverVector& state) { return solver_vector({state(0), 2 * state(1)}); }
-    SolverMatrix       Jacobian(const SolverVector& state, SolverVector& fit) {
+void check_capped_gn_state(oem::Formulation formulation) {
+  struct LinearModel final : oem::ForwardModel {
+    Matrix                      K = matrix(2, 2, {1, 0, 0, 2});
+    [[nodiscard]] Index         measurement_size() const override { return 2; }
+    [[nodiscard]] Index         state_size() const override { return 2; }
+    [[nodiscard]] Vector        evaluate(const Vector& state) override { return Vector{state[0], 2 * state[1]}; }
+    [[nodiscard]] const Matrix& jacobian(const Vector& state, Vector& fit) override {
       fit = evaluate(state);
-      return solver_matrix(2, 2, {1, 0, 0, 2});
+      return K;
     }
   } model;
-  const auto                                     prior      = solver_vector({0, 0});
-  const auto                                     observed   = solver_vector({1, 2});
-  const auto                                     covariance = solver_matrix(2, 2, {1, 0, 0, 1});
-  auto                                           state      = solver_vector({2, -1});
-  invlib::ConjugateGradient<>                    solver(1e-12, 0, 1);
-  invlib::GaussNewton<Numeric, decltype(solver)> optimizer(1e-6, 10, solver);
-  invlib::MAP<LinearModel, SolverMatrix, SolverMatrix, SolverMatrix, SolverVector, formulation> retrieval(
-      model, prior, covariance, covariance);
-  require(retrieval.template compute<decltype(optimizer)&>(state, observed, optimizer) == 1,
+  const Vector                    prior{0, 0};
+  const Vector                    observed{1, 2};
+  const auto                      unit = covariance(matrix(2, 2, {1, 0, 0, 1}));
+  Vector                          state{2, -1};
+  const oem::LinearSolverSettings solver{.conjugate_gradient = true, .cg_tolerance = 1e-12, .cg_max_iterations = 1};
+  oem::GaussNewton                optimizer(1e-6, 10);
+  oem::MAP                        retrieval(model, prior, unit, unit);
+  require(not retrieval.compute(state, observed, optimizer, formulation, solver, nullptr, {}),
           "MAP reported convergence after a truncated linear solve");
   require(optimizer.stop_iteration() and not optimizer.step_accepted(), "GN failed to reject a capped solve");
-  close(state(0), 2, 0, "Rejected GN state[0]");
-  close(state(1), -1, 0, "Rejected GN state[1]");
-  close(retrieval.cost, 22, 1e-13, "Rejected GN retained the accepted state's cost");
+  close(state[0], 2, 0, "Rejected GN state[0]");
+  close(state[1], -1, 0, "Rejected GN state[1]");
+  close(retrieval.cost_total, 22, 1e-13, "Rejected GN retained the accepted state's cost");
 }
 
 void test_lm_cg_retry() {
-  const SolverMatrix curvature = solver_matrix(2, 2, {1, 0, 0, 100});
-  const SolverMatrix damping   = solver_matrix(2, 2, {1, 0, 0, 1});
-  const SolverVector initial   = solver_vector({1, 0.01});
-  const SolverVector gradient  = solver_vector({1, 1});
-  struct QuadraticCost {
-    Index   calls = 0;
-    Numeric cost_function(const SolverVector& x, bool = false) {
+  const Vector initial{1, 0.01};
+  const Vector gradient{1, 1};
+  struct QuadraticCost final : oem::Objective {
+    Index                 calls = 0;
+    [[nodiscard]] Numeric cost(const Vector& x, bool) override {
       ++calls;
-      return 0.5 * (x(0) * x(0) + 100 * x(1) * x(1));
+      return 0.5 * (x[0] * x[0] + 100 * x[1] * x[1]);
     }
   } cost;
-  invlib::ConjugateGradient<> solver(0.1, 0, 1);
-  Index                       warnings = 0;
-  solver.iteration_limit_warning       = [&] { ++warnings; };
-  invlib::LevenbergMarquardt<Numeric, SolverMatrix, decltype(solver)> optimizer(damping, solver);
-  optimizer.set_lambda(0);
-  optimizer.set_lambda_maximum(1e6);
-  const auto step = optimizer.step(initial, gradient, curvature, cost);
+  oem::ConjugateGradient solver(0.1, 1);
+  Index                  warnings = 0;
+  solver.iteration_limit_warning  = [&] { ++warnings; };
+  DenseSystem system(matrix(2, 2, {1, 0, 0, 100}), matrix(2, 2, {1, 0, 0, 1}), solver);
+  auto        settings     = native_lm_settings();
+  settings.initial_damping = 0;
+  settings.maximum_damping = 1e6;
+  auto       optimizer     = native_lm(settings);
+  const auto step          = optimizer.step(initial, gradient, system, cost);
   require(warnings > 0, "LM retry fixture did not exhaust a CG solve");
   require(cost.calls == 2, "LM evaluated a trial from a truncated linear solve");
-  require(optimizer.get_stop_reason() == invlib::LMStopReason::None,
+  require(optimizer.stop_reason() == oem::LMStopReason::None,
           "LM failed to recover after damping made the linear solve converge");
-  require(step(0) < 0 and step(1) < 0, "Recovered LM solve did not produce a descent step");
+  require(step[0] < 0 and step[1] < 0, "Recovered LM solve did not produce a descent step");
 }
 
 void test_lm_trial_limit() {
-  const SolverMatrix curvature = solver_matrix(1, 1, {1});
-  const SolverVector initial   = solver_vector({1});
-  using Optimizer              = invlib::LevenbergMarquardt<Numeric, SolverMatrix>;
-  struct RejectTrials {
-    Index   calls = 0;
-    Numeric cost_function(const SolverVector&, bool = false) { return calls++ == 0 ? 0 : 1; }
+  const Vector initial{1};
+  auto         curvature = unit_system();
+  struct RejectTrials final : oem::Objective {
+    Index                 calls = 0;
+    [[nodiscard]] Numeric cost(const Vector&, bool) override { return calls++ == 0 ? 0 : 1; }
   } rejected;
 
-  Optimizer limited(curvature);
-  rejects_with([&] { limited.set_maximum_trials(0); }, "trial");
-  limited.set_maximum_trials(3);
-  require(limited.get_maximum_trials() == 3, "Configured LM trial budget was lost");
-  limited.set_lambda(1);
-  limited.set_lambda_increase(1.01);
+  auto no_trials           = native_lm_settings();
+  no_trials.maximum_trials = 0;
+  rejects_with([&] { static_cast<void>(native_lm(no_trials)); }, "trial");
+  auto three_trials            = native_lm_settings();
+  three_trials.maximum_trials  = 3;
+  three_trials.initial_damping = 1;
+  three_trials.increase_factor = 1.01;
+  auto limited                 = native_lm(three_trials);
   rejects_with([&] { static_cast<void>(limited.step(initial, initial, curvature, rejected)); },
                "Levenberg-Marquardt trial limit");
   require(rejected.calls == 4, "LM exceeded its three-trial budget or stopped before spending it");
-  require(limited.get_stop_reason() == invlib::LMStopReason::TrialLimit,
-          "LM trial exhaustion lost its explicit stop reason");
+  require(limited.stop_reason() == oem::LMStopReason::TrialLimit, "LM trial exhaustion lost its explicit stop reason");
   require(limited.stop_iteration() and not limited.converged(), "LM trial exhaustion reported convergence");
 
-  struct QuadraticCost {
-    Numeric cost_function(const SolverVector& x, bool = false) { return 0.5 * x(0) * x(0); }
+  struct QuadraticCost final : oem::Objective {
+    [[nodiscard]] Numeric cost(const Vector& x, bool) override { return 0.5 * x[0] * x[0]; }
   } quadratic;
-  Optimizer one_trial(curvature);
-  one_trial.set_maximum_trials(1);
-  one_trial.set_lambda(1);
-  one_trial.set_lambda_threshold(0.01);
-  SolverVector state = initial;
+  auto one_trial_settings              = native_lm_settings();
+  one_trial_settings.maximum_trials    = 1;
+  one_trial_settings.initial_damping   = 1;
+  one_trial_settings.damping_threshold = 0.01;
+  auto   one_trial                     = native_lm(one_trial_settings);
+  Vector state                         = initial;
   // Both outer steps succeed on their last allowed trial. Sharing the trial
   // counter between steps would wrongly reject the second call.
   for (Index step = 0; step < 2; ++step) {
-    const Numeric expected  = state(0) * one_trial.get_lambda() / (1 + one_trial.get_lambda());
+    const Numeric lambda    = one_trial.damping().value();
+    const Numeric expected  = state[0] * lambda / (1 + lambda);
     const auto    dx        = one_trial.step(state, state, curvature, quadratic);
     state                  += dx;
-    close(state(0), expected, 1e-14, "LM per-step trial budget");
+    close(state[0], expected, 1e-14, "LM per-step trial budget");
   }
 
   for (const auto method : {"lm", "ml", "lm_cg", "ml_cg"}) {
@@ -1319,131 +1230,128 @@ void test_lm_trial_limit() {
 }
 
 void test_lm_stop_reasons() {
-  const SolverMatrix curvature = solver_matrix(1, 1, {1});
-  const SolverVector initial   = solver_vector({1});
-  using Optimizer              = invlib::LevenbergMarquardt<Numeric, SolverMatrix>;
-  struct QuadraticCost {
-    Numeric cost_function(const SolverVector& x, bool = false) { return 0.5 * x(0) * x(0); }
+  const Vector initial{1};
+  auto         curvature = unit_system();
+  struct QuadraticCost final : oem::Objective {
+    [[nodiscard]] Numeric cost(const Vector& x, bool) override { return 0.5 * x[0] * x[0]; }
   } quadratic;
+  const auto with_damping = [](Numeric initial_damping, Numeric maximum_damping = 100) {
+    auto settings            = native_lm_settings();
+    settings.initial_damping = initial_damping;
+    settings.maximum_damping = maximum_damping;
+    return native_lm(settings);
+  };
 
-  Optimizer ordinary(curvature);
-  ordinary.set_lambda(1);
+  auto       ordinary = with_damping(1);
   const auto accepted = ordinary.step(initial, initial, curvature, quadratic);
-  close(accepted(0), -0.5, 0, "Ordinary LM step");
-  require(ordinary.get_stop_reason() == invlib::LMStopReason::None,
-          "An accepted LM step prematurely acquired a stop reason");
+  close(accepted[0], -0.5, 0, "Ordinary LM step");
+  require(ordinary.stop_reason() == oem::LMStopReason::None, "An accepted LM step prematurely acquired a stop reason");
   require(not ordinary.stop_iteration() and not ordinary.converged(), "An accepted LM step prematurely stopped");
 
-  Optimizer exhausted(curvature);
-  exhausted.set_lambda(1e20);
-  exhausted.set_lambda_maximum(1e20);
-  const auto rejected = exhausted.step(initial, initial, curvature, quadratic);
-  close(rejected(0), 0, 0, "Exhausted LM returns no rejected displacement");
-  close(exhausted.get_lambda(), 1e20, 0, "Exhausted LM retains actual damping");
-  require(exhausted.get_stop_reason() == invlib::LMStopReason::DampingLimit,
+  auto       exhausted = with_damping(1e20, 1e20);
+  const auto rejected  = exhausted.step(initial, initial, curvature, quadratic);
+  close(rejected[0], 0, 0, "Exhausted LM returns no rejected displacement");
+  close(exhausted.damping().value(), 1e20, 0, "Exhausted LM retains actual damping");
+  require(exhausted.stop_reason() == oem::LMStopReason::DampingLimit,
           "LM maximum damping lost its explicit stop reason");
   require(exhausted.stop_iteration() and not exhausted.converged(), "LM maximum damping reported convergence");
 
-  struct LargeBaselineCost {
-    Numeric cost_function(const SolverVector& x, bool = false) { return 1e20 + 0.5 * x(0) * x(0); }
+  struct LargeBaselineCost final : oem::Objective {
+    [[nodiscard]] Numeric cost(const Vector& x, bool) override { return 1e20 + 0.5 * x[0] * x[0]; }
   } large_baseline;
-  Optimizer unresolved(curvature);
-  unresolved.set_lambda(1);
-  unresolved.set_lambda_maximum(1);
+  auto       unresolved      = with_damping(1, 1);
   const auto unresolved_step = unresolved.step(initial, initial, curvature, large_baseline);
   // Both damped and undamped cost changes round to zero. A large constant
   // objective offset must not disguise the remaining undamped state error.
-  close(unresolved_step(0), 0, 0, "Unresolved nonstationary step must not be applied");
-  require(unresolved.get_stop_reason() == invlib::LMStopReason::DampingLimit,
+  close(unresolved_step[0], 0, 0, "Unresolved nonstationary step must not be applied");
+  require(unresolved.stop_reason() == oem::LMStopReason::DampingLimit,
           "A large constant cost baseline incorrectly certified stationarity");
   require(not unresolved.converged(), "Unresolved nonstationary objective reported convergence");
 
-  struct InaccurateModelCost {
-    Numeric cost_function(const SolverVector& x, bool = false) { return 0.125 * x(0) * x(0); }
+  struct InaccurateModelCost final : oem::Objective {
+    [[nodiscard]] Numeric cost(const Vector& x, bool) override { return 0.125 * x[0] * x[0]; }
   } inaccurate_model;
-  Optimizer weak_reduction(curvature);
-  weak_reduction.set_lambda(1);
-  weak_reduction.set_lambda_maximum(1);
-  const auto weak_step = weak_reduction.step(initial, initial, curvature, inaccurate_model);
+  auto       weak_reduction = with_damping(1, 1);
+  const auto weak_step      = weak_reduction.step(initial, initial, curvature, inaccurate_model);
   // Actual reduction is positive but only one quarter of the supplied model's
   // prediction. The rejected step used to leak out because its ratio was >0.
-  close(weak_step(0), 0, 0, "Positive but inadequate reduction must not be applied");
-  require(weak_reduction.get_stop_reason() == invlib::LMStopReason::DampingLimit,
+  close(weak_step[0], 0, 0, "Positive but inadequate reduction must not be applied");
+  require(weak_reduction.stop_reason() == oem::LMStopReason::DampingLimit,
           "Positive but inadequate reduction lost its failure reason");
   require(not weak_reduction.converged(), "Positive but inadequate reduction reported convergence");
 
-  struct NonfiniteTrials {
-    Index   calls = 0;
-    Numeric cost_function(const SolverVector&, bool = false) {
+  struct NonfiniteTrials final : oem::Objective {
+    Index                 calls = 0;
+    [[nodiscard]] Numeric cost(const Vector&, bool) override {
       return calls++ == 0 ? 1 : std::numeric_limits<Numeric>::quiet_NaN();
     }
   } nonfinite_trials;
-  Optimizer nonfinite(curvature);
-  nonfinite.set_lambda(1);
-  nonfinite.set_lambda_maximum(1);
+  auto       nonfinite      = with_damping(1, 1);
   const auto nonfinite_step = nonfinite.step(initial, initial, curvature, nonfinite_trials);
-  close(nonfinite_step(0), 0, 0, "A NaN-cost trial must not be applied");
-  require(nonfinite.get_stop_reason() == invlib::LMStopReason::DampingLimit,
+  close(nonfinite_step[0], 0, 0, "A NaN-cost trial must not be applied");
+  require(nonfinite.stop_reason() == oem::LMStopReason::DampingLimit,
           "A NaN-cost trial escaped without a failure reason");
   require(nonfinite.stop_iteration() and not nonfinite.converged(), "A NaN-cost trial reported convergence");
   require(nonfinite_trials.calls == 2, "A NaN-cost trial exceeded the maximum damping budget");
 
-  struct OffsetQuadraticCost {
-    Numeric cost_function(const SolverVector& x, bool = false) { return 1 + 0.5 * x(0) * x(0); }
+  struct OffsetQuadraticCost final : oem::Objective {
+    [[nodiscard]] Numeric cost(const Vector& x, bool) override { return 1 + 0.5 * x[0] * x[0]; }
   } offset_quadratic;
   for (const Numeric state : {0., 1e-9}) {
-    Optimizer stationary(curvature);
-    stationary.set_lambda(0);
-    const auto x  = solver_vector({state});
-    const auto dx = stationary.step(x, x, curvature, offset_quadratic);
-    require(stationary.get_stop_reason() == invlib::LMStopReason::Stationary,
+    auto         stationary = with_damping(0);
+    const Vector x{state};
+    const auto   dx = stationary.step(x, x, curvature, offset_quadratic);
+    require(stationary.stop_reason() == oem::LMStopReason::Stationary,
             "Stationary LM point lost its explicit stop reason");
     require(stationary.stop_iteration() and stationary.converged(), "Stationary LM point did not converge");
-    close(x(0) + dx(0), 0, 1e-8, "LM stationary state");
+    close(x[0] + dx[0], 0, 1e-8, "LM stationary state");
   }
 
-  struct RejectTrials {
-    Index   calls = 0;
-    Numeric cost_function(const SolverVector&, bool = false) { return calls++ == 0 ? 0 : 1; }
+  struct RejectTrials final : oem::Objective {
+    Index                 calls = 0;
+    [[nodiscard]] Numeric cost(const Vector&, bool) override { return calls++ == 0 ? 0 : 1; }
   } reject_all;
-  Optimizer stalled(curvature);
-  stalled.set_lambda(std::nextafter(0., 1.));
-  stalled.set_lambda_threshold(std::nextafter(0., 1.));
-  stalled.set_lambda_increase(std::nextafter(1., 2.));
+  auto stalled_settings              = native_lm_settings();
+  stalled_settings.initial_damping   = std::nextafter(0., 1.);
+  stalled_settings.damping_threshold = std::nextafter(0., 1.);
+  stalled_settings.increase_factor   = std::nextafter(1., 2.);
+  auto stalled                       = native_lm(stalled_settings);
   rejects_with([&] { static_cast<void>(stalled.step(initial, initial, curvature, reject_all)); },
                "damping did not increase");
-  require(stalled.get_stop_reason() == invlib::LMStopReason::DampingStalled,
+  require(stalled.stop_reason() == oem::LMStopReason::DampingStalled,
           "LM unchanged damping lost its explicit stop reason");
   require(stalled.stop_iteration() and not stalled.converged(), "LM unchanged damping reported convergence");
 }
 
 void test_lm_reduction_ratio() {
-  const auto curvature = solver_matrix(1, 1, {1});
-  const auto initial   = solver_vector({1});
+  const Vector initial{1};
+  auto         curvature = unit_system();
   // Model discrepancy is deliberate: the true objective reduction is a known
   // fraction of the quadratic model's prediction. Both full-cost MAP and a
   // conventional half-cost objective must make the same acceptance decision.
   for (const Numeric scale : {1., 2.}) {
     for (const Numeric ratio : {0.4, 0.5, 0.75, 0.8}) {
-      struct ModelCost {
+      struct ModelCost final : oem::Objective {
         Numeric scale, ratio;
-        Numeric model_cost_scale() const { return scale; }
-        Numeric cost_function(const SolverVector& x, bool = false) const { return 0.5 * scale * ratio * x(0) * x(0); }
+        ModelCost(Numeric scale_, Numeric ratio_) : scale(scale_), ratio(ratio_) {}
+        [[nodiscard]] Numeric model_cost_scale() const override { return scale; }
+        [[nodiscard]] Numeric cost(const Vector& x, bool) override { return 0.5 * scale * ratio * x[0] * x[0]; }
       } cost{scale, ratio};
-      invlib::LevenbergMarquardt<Numeric, SolverMatrix> optimizer(curvature);
-      optimizer.set_lambda(1);
-      optimizer.set_lambda_maximum(1);
-      optimizer.set_lambda_decrease(2);
-      optimizer.set_lambda_threshold(0.1);
-      const auto step = optimizer.step(initial, initial, curvature, cost);
+      auto settings              = native_lm_settings();
+      settings.initial_damping   = 1;
+      settings.maximum_damping   = 1;
+      settings.decrease_factor   = 2;
+      settings.damping_threshold = 0.1;
+      auto       optimizer       = native_lm(settings);
+      const auto step            = optimizer.step(initial, initial, curvature, cost);
       if (ratio < 0.5) {
-        close(step(0), 0, 0, "LM rejects less than half of the predicted reduction");
-        require(optimizer.get_stop_reason() == invlib::LMStopReason::DampingLimit,
+        close(step[0], 0, 0, "LM rejects less than half of the predicted reduction");
+        require(optimizer.stop_reason() == oem::LMStopReason::DampingLimit,
                 "LM accepted a trial using an inflated full/half-cost ratio");
       } else {
-        close(step(0), -0.5, 0, "LM accepts at least half of the predicted reduction");
-        close(optimizer.get_lambda(), ratio > 0.75 ? 0.5 : 1, 0, "LM damping decrease ratio threshold");
-        require(optimizer.get_stop_reason() == invlib::LMStopReason::None, "LM rejected adequate reduction");
+        close(step[0], -0.5, 0, "LM accepts at least half of the predicted reduction");
+        close(optimizer.damping().value(), ratio > 0.75 ? 0.5 : 1, 0, "LM damping decrease ratio threshold");
+        require(optimizer.stop_reason() == oem::LMStopReason::None, "LM rejected adequate reduction");
       }
     }
   }
@@ -1471,72 +1379,6 @@ void test_terminal_jacobian() {
   }
 }
 
-void test_generic_minimize_outcomes() {
-  const SolverMatrix curvature = solver_matrix(1, 1, {1});
-  const SolverVector initial   = solver_vector({1});
-  using Optimizer              = invlib::LevenbergMarquardt<Numeric, SolverMatrix>;
-  struct QuadraticCost {
-    Numeric      baseline        = 0;
-    Index        criterion_calls = 0;
-    Numeric      cost_function(const SolverVector& x, bool = false) { return baseline + 0.5 * x(0) * x(0); }
-    SolverVector gradient(const SolverVector& x) { return x; }
-    SolverMatrix Hessian(const SolverVector&) { return solver_matrix(1, 1, {1}); }
-    Numeric      criterion(const SolverVector&, const SolverVector& dx) {
-      ++criterion_calls;
-      return dx.norm();
-    }
-  } quadratic;
-  SolverVector result;
-  Optimizer    ordinary(curvature);
-  ordinary.set_lambda(1);
-  require(invlib::minimize(quadratic, ordinary, initial, result, 10, 1e-12) == 0,
-          "Generic LM minimization failed to converge");
-  close(result(0), 0, 0, "Generic LM solution");
-  require(ordinary.get_stop_reason() == invlib::LMStopReason::Stationary,
-          "Generic minimization failed to respect stationary termination");
-
-  Optimizer exhausted(curvature);
-  exhausted.set_lambda(1e20);
-  exhausted.set_lambda_maximum(1e20);
-  quadratic.criterion_calls = 0;
-  require(invlib::minimize(quadratic, exhausted, initial, result, 10, 1e-12) == 1,
-          "Generic minimization reported damping exhaustion as convergence");
-  close(result(0), 1, 0, "Generic failed LM state");
-  require(quadratic.criterion_calls == 0, "Generic minimization tested a rejected zero step for convergence");
-
-  for (const unsigned int iterations : {0u, 1u}) {
-    Optimizer limited(curvature);
-    limited.set_lambda(1);
-    require(invlib::minimize(quadratic, limited, initial, result, iterations, 1e-12) == 1,
-            "Generic minimization concealed iteration exhaustion");
-    close(result(0), iterations == 0 ? 1 : 0.5, 0, "Generic iteration-limited state");
-  }
-
-  const SolverVector near_solution = solver_vector({1e-9});
-  quadratic.baseline               = 1;
-  for (const Numeric tolerance : {1e-8, 1e-12}) {
-    Optimizer stationary(curvature);
-    stationary.set_lambda(0);
-    const auto status = invlib::minimize(quadratic, stationary, near_solution, result, 10, tolerance);
-    require(stationary.converged(), "Generic stationary fixture did not reach an LM stop reason");
-    require(status == (tolerance > 1e-9 ? 0 : 1),
-            "Generic minimization ignored its own tolerance after optimizer termination");
-    close(result(0), 0, 0, "Generic minimization applies a verified stationary step");
-  }
-
-  // Existing custom minimizers need not implement the optional stop hooks.
-  struct CustomMinimizer {
-    SolverVector step(const SolverVector&, const SolverVector& gradient, const SolverMatrix&, QuadraticCost&) {
-      return -0.5 * gradient;
-    }
-  } custom;
-  require(invlib::minimize(quadratic, custom, initial, result, 1, 1.) == 0,
-          "Generic minimization broke a custom minimizer without stop hooks");
-  close(result(0), 0.5, 0, "Custom minimizer state");
-  require(invlib::minimize(quadratic, custom, initial, result, 1, 1e-12) == 1,
-          "Generic custom minimization concealed iteration exhaustion");
-}
-
 }  // namespace
 
 int main(int argc, char** argv) try {
@@ -1550,12 +1392,11 @@ int main(int argc, char** argv) try {
     test_validation();
   } else if (selected == "termination") {
     test_sparse_element_range();
-    test_transpose_view();
+    test_transposed_covariance_product();
     test_cg_termination();
     test_oem_cg_limit();
-    check_capped_gn_state<invlib::Formulation::STANDARD>();
-    check_capped_gn_state<invlib::Formulation::NFORM>();
-    check_capped_gn_state<invlib::Formulation::MFORM>();
+    check_capped_gn_state(oem::Formulation::State);
+    check_capped_gn_state(oem::Formulation::Measurement);
     test_lm_cg_retry();
     test_lm_trial_limit();
   } else if (selected == "outcomes") {
@@ -1563,11 +1404,9 @@ int main(int argc, char** argv) try {
     test_lm_stop_reasons();
     test_lm_reduction_ratio();
     test_terminal_jacobian();
-    test_generic_minimize_outcomes();
   } else if (selected == "reuse") {
     test_evaluation_reuse();
     test_failed_evaluation_invalidates_cache();
-    test_measurement_dependent_criterion();
   } else {
     require(stdr::find(methods, selected) != methods.end(), "Unknown test method");
     test_affine(selected);

@@ -32,6 +32,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <print>
 #include <sstream>
 #include <string>
 
@@ -74,22 +75,6 @@ OEMMethod parse_oem_method(OptimalEstimationMethod method) {
   arts::user_error(
       "Unknown OEM method '{}'. Supported methods: li, li_m, li_cg, li_cg_m, gn, gn_m, gn_cg, gn_cg_m, lm, lm_cg; aliases: ml, ml_cg.",
       method);
-}
-
-// Both solvers consume the same validated, named damping settings.
-template <typename Optimizer> void configure_lm(Optimizer&                        optimizer,
-                                                const LevenbergMarquardtSettings& settings,
-                                                Numeric                           tolerance,
-                                                unsigned int                      iterations) {
-  optimizer.set_tolerance(tolerance);
-  optimizer.set_maximum_iterations(iterations);
-  optimizer.set_lambda(settings.initial_damping);
-  optimizer.set_lambda_decrease(settings.decrease_factor);
-  optimizer.set_lambda_increase(settings.increase_factor);
-  optimizer.set_lambda_maximum(settings.maximum_damping);
-  optimizer.set_lambda_threshold(settings.damping_threshold);
-  optimizer.set_lambda_constraint(settings.convergence_damping_limit);
-  optimizer.set_maximum_trials(static_cast<unsigned int>(settings.maximum_trials));
 }
 
 // Validation must not run the user's forward model or invert a covariance.
@@ -148,8 +133,6 @@ void check_oem_inputs(const Vector&           x,
         xa.size());
 
   if (n == 0 || m == 0) arts::user_error("OEM requires nonempty state and measurement vectors.");
-  if (n > std::numeric_limits<unsigned int>::max() || m > std::numeric_limits<unsigned int>::max())
-    arts::user_error("OEM state and measurement dimensions exceed the solver index range.");
   if (!normalization.empty() && normalization.size() != n)
     arts::user_error("model_state_covmat_normalization must be empty or have {} elements.", n);
   if (stdr::any_of(normalization, [](Numeric v) { return !std::isfinite(v) || v <= 0; }))
@@ -160,18 +143,18 @@ void check_oem_inputs(const Vector&           x,
 }
 
 // Shared iteration dispatch for full and reduced forward-model adapters.
-template <typename Forward> void oem_compute(Forward&                         aw,
-                                             oem::Vector&                     x_oem,
-                                             OptimalEstimationDiagnostics&    oem_diagnostics,
-                                             const Vector&                    model_state_vec_apriori,
-                                             const Vector&                    measurement_vec,
-                                             const CovarianceMatrix&          model_state_covmat,
-                                             const CovarianceMatrix&          measurement_vec_error_covmat,
-                                             const OEMMethod&                 selected,
-                                             const Vector&                    model_state_covmat_normalization,
-                                             const Vector&                    measurement_vec_normalization,
-                                             const OptimalEstimationSettings& settings,
-                                             const BlockMatrix*               projected_damping = nullptr) {
+void oem_compute(oem::ForwardModel&               model,
+                 Vector&                          x,
+                 OptimalEstimationDiagnostics&    oem_diagnostics,
+                 const Vector&                    model_state_vec_apriori,
+                 const Vector&                    measurement_vec,
+                 const CovarianceMatrix&          model_state_covmat,
+                 const CovarianceMatrix&          measurement_vec_error_covmat,
+                 const OEMMethod&                 selected,
+                 const Vector&                    model_state_covmat_normalization,
+                 const Vector&                    measurement_vec_normalization,
+                 const OptimalEstimationSettings& settings,
+                 const BlockMatrix*               projected_damping = nullptr) {
   const auto& [method,
                max_iter,
                stop_dx,
@@ -182,109 +165,74 @@ template <typename Forward> void oem_compute(Forward&                         aw
                display_progress,
                clear_matrices] = settings;
   const Index n = model_state_vec_apriori.size(), m = measurement_vec.size();
-  auto&       lm_ga_history = oem_diagnostics.lm_ga_history;
-  auto&       errors        = oem_diagnostics.errors;
-  bool        apply_norm    = false;
-  oem::Matrix T{};
-  if (model_state_covmat_normalization.size() == static_cast<Size>(n)) {
-    T.resize(n, n);
-    static_cast<::Matrix&>(T) = 0.0;
-    diagonal(T)               = model_state_covmat_normalization;
-    apply_norm                = true;
+  auto&       errors = oem_diagnostics.errors;
+
+  bool                            warned = false;
+  const oem::LinearSolverSettings solver{
+      .conjugate_gradient = selected.conjugate_gradient,
+      .cg_tolerance       = cg_tolerance,
+      .cg_max_iterations  = cg_max_iter,
+      .cg_iteration_limit_warning =
+          [&] {
+            if (not warned) {
+              errors.emplace_back("Warning: CG iteration limit reached; the unconverged step was rejected.");
+              warned = true;
+            }
+          },
+      .state_scales       = model_state_covmat_normalization,
+      .measurement_scales = measurement_vec_normalization};
+
+  // D = diag(Sa^-1), not diag(Sa)^-1 when the prior is correlated. Held in inverse form.
+  CovarianceMatrix damping;
+  if (selected.damped()) {
+    if (projected_damping) {
+      damping.add_correlation_inverse(Block(Range(0, n), Range(0, n), {0, 0}, *projected_damping));
+    } else {
+      damping.add_correlation_inverse(
+          Block(Range(0, n),
+                Range(0, n),
+                std::make_pair(0, 0),
+                std::make_shared<Sparse>(Sparse::diagonal(model_state_covmat.inverse_diagonal()))));
+    }
   }
 
-  oem::CovarianceMatrix Se(measurement_vec_error_covmat), Sa(model_state_covmat);
-  oem::Vector           xa_oem(model_state_vec_apriori), y_oem(measurement_vec);
-  const auto            iterations = static_cast<unsigned int>(selected.linear() ? 1 : max_iter);
-  const auto            verbosity  = static_cast<unsigned int>(display_progress);
+  oem::MAP   retrieval(model, model_state_vec_apriori, model_state_covmat, measurement_vec_error_covmat);
+  const auto formulation = selected.measurement_space ? oem::Formulation::Measurement : oem::Formulation::State;
+  const oem::LogSettings log{
+      .verbosity = display_progress, .damping_history = &oem_diagnostics.lm_ga_history, .linear = selected.linear()};
+  const Index iterations = selected.linear() ? 1 : max_iter;
 
   // Read diagnostics from the formulation that actually ran, including when
   // the forward model throws. Costs always use the same measurement scaling.
-  auto run = [&]<typename Retrieval, typename Optimizer>(Retrieval& retrieval, Optimizer& optimizer) {
-    auto diagnostics = [&] {
-      // invlib seeds cost/cost_y with -1 and only overwrites them once the first
-      // Jacobian succeeds. A chi-square is a quadratic form in a positive definite
-      // metric, so it can never be negative: passing the seed through would report
-      // -1/m, which for large m is a small negative number that reads as a perfect
-      // fit. NaN is the documented "unavailable" value and cannot be mistaken for one.
-      const auto per_measurement = [m](Numeric cost) {
-        return cost < 0 ? std::numeric_limits<Numeric>::quiet_NaN() : cost / static_cast<Numeric>(m);
-      };
-      oem_diagnostics.final_cost       = per_measurement(retrieval.cost);
-      oem_diagnostics.measurement_cost = per_measurement(retrieval.cost_y);
-      oem_diagnostics.iterations       = static_cast<Index>(retrieval.iterations);
-    };
-    retrieval.iterations = 0;
+  const auto record = [&] {
+    oem_diagnostics.final_cost       = retrieval.cost_total / static_cast<Numeric>(m);
+    oem_diagnostics.measurement_cost = retrieval.cost_y / static_cast<Numeric>(m);
+    oem_diagnostics.iterations       = retrieval.iterations;
+  };
+  const auto run = [&](oem::Optimizer& optimizer) {
     try {
-      const auto status = retrieval.template compute<Optimizer&, oem::ArtsLog>(
-          x_oem, y_oem, optimizer, verbosity, lm_ga_history, selected.linear());
-      oem_diagnostics.status =
-          status == 0 ? OptimalEstimationStatus::Converged : OptimalEstimationStatus::IterationLimit;
-      if constexpr (std::same_as<decltype(optimizer.get_stop_reason()), invlib::CGStopReason>) {
-        if (optimizer.get_stop_reason() == invlib::CGStopReason::IterationLimit)
-          oem_diagnostics.status = OptimalEstimationStatus::LinearSolverLimit;
-      }
+      const bool converged = retrieval.compute(
+          x, measurement_vec, optimizer, formulation, solver, selected.damped() ? &damping : nullptr, log);
+      oem_diagnostics.status = converged ? OptimalEstimationStatus::Converged : OptimalEstimationStatus::IterationLimit;
     } catch (...) {
-      diagnostics();
+      record();
       throw;
     }
-    diagnostics();
+    record();
   };
 
-  auto solve = [&]<typename Solver>(Solver& solver) {
-    if (selected.damped()) {
-      // D = diag(Sa^-1), not diag(Sa)^-1 when the prior is correlated.
-      CovarianceMatrix damping;
-      if (projected_damping) {
-        damping.add_correlation_inverse(Block(Range(0, n), Range(0, n), {0, 0}, *projected_damping));
-      } else {
-        damping.add_correlation_inverse(
-            Block(Range(0, n),
-                  Range(0, n),
-                  std::make_pair(0, 0),
-                  std::make_shared<Sparse>(Sparse::diagonal(model_state_covmat.inverse_diagonal()))));
-      }
-      oem::CovarianceMatrix precision = inv(oem::CovarianceMatrix(damping));
-      invlib::LevenbergMarquardt<Numeric, oem::CovarianceMatrix, Solver> optimizer(precision, solver);
-      configure_lm(optimizer, lm_ga_settings, stop_dx, iterations);
-      oem::OEM_STANDARD<Forward> retrieval(aw, xa_oem, Sa, Se);
-      run(retrieval, optimizer);
-      if (optimizer.get_stop_reason() == invlib::LMStopReason::DampingLimit)
-        oem_diagnostics.status = OptimalEstimationStatus::DampingLimit;
-      else if (optimizer.get_stop_reason() == invlib::LMStopReason::LinearSolverLimit)
-        oem_diagnostics.status = OptimalEstimationStatus::LinearSolverLimit;
-    } else {
-      invlib::GaussNewton<Numeric, Solver> optimizer(stop_dx, iterations, solver);
-      // Both measurement solvers accept the lazy system.
-      if constexpr (std::is_same_v<Solver, oem::CG> or std::is_same_v<Solver, oem::DirectMeasurementSolver>) {
-        if (selected.measurement_space) {
-          oem::OEM_MFORM<Forward> retrieval(aw, xa_oem, Sa, Se);
-          run(retrieval, optimizer);
-          return;
-        }
-      }
-      oem::OEM_STANDARD<Forward> retrieval(aw, xa_oem, Sa, Se);
-      run(retrieval, optimizer);
-    }
-  };
-
-  if (selected.conjugate_gradient) {
-    oem::CG solver(T, apply_norm, cg_tolerance, 0, static_cast<int>(cg_max_iter));
-    solver.measurement_scales = measurement_vec_normalization;
-    bool warned               = false;
-    solver.set_iteration_limit_warning([&] {
-      if (not warned) {
-        errors.emplace_back("Warning: CG iteration limit reached; the unconverged step was rejected.");
-        warned = true;
-      }
-    });
-    solve(solver);
-  } else if (selected.measurement_space) {
-    oem::DirectMeasurementSolver solver{measurement_vec_normalization};
-    solve(solver);
+  if (selected.damped()) {
+    oem::LevenbergMarquardt optimizer(lm_ga_settings, stop_dx, iterations);
+    run(optimizer);
+    if (optimizer.stop_reason() == oem::LMStopReason::DampingLimit)
+      oem_diagnostics.status = OptimalEstimationStatus::DampingLimit;
+    else if (optimizer.stop_reason() == oem::LMStopReason::LinearSolverLimit)
+      oem_diagnostics.status = OptimalEstimationStatus::LinearSolverLimit;
   } else {
-    oem::Std solver(T, apply_norm);
-    solve(solver);
+    oem::GaussNewton optimizer(stop_dx, iterations);
+    run(optimizer);
+    // Gauss-Newton rejects a truncated CG solve and stops.
+    if (not optimizer.step_accepted()) oem_diagnostics.status = OptimalEstimationStatus::LinearSolverLimit;
   }
 }
 }  // namespace
@@ -423,7 +371,6 @@ void oemCalc(const Workspace&                 ws,
         measurement_vec.size(),
         measurement_vec_fit.size());
 
-  // TODO: Get this from invlib log.
   // Start value of cost function
   Numeric cost_start = NAN;
   if (selected.damped() || display_progress || max_start_cost > 0) {
@@ -447,18 +394,20 @@ void oemCalc(const Workspace&                 ws,
     if (clear_matrices) measurement_jac.resize(0, 0);
     //
     if (display_progress) {
-      std::cout << "\n   No OEM inversion, too high start cost:\n"
-                << "        Set limit : " << max_start_cost << '\n'
-                << "      Found value : " << cost_start << '\n'
-                << '\n';
+      std::println(
+          "\n   No OEM inversion, too high start cost:\n"
+          "        Set limit : {:.6g}\n"
+          "      Found value : {:.6g}\n",
+          max_start_cost,
+          cost_start);
     }
   }
   // Otherwise do inversion
   else {
-    oem::Vector        x_oem(model_state_vec);
+    Vector             x_oem = model_state_vec;
     oem::AgendaWrapper aw(&ws,
-                          static_cast<unsigned int>(m),
-                          static_cast<unsigned int>(n),
+                          m,
+                          n,
                           measurement_jac,
                           measurement_vec_fit,
                           model_state_vec,
@@ -485,8 +434,8 @@ void oemCalc(const Workspace&                 ws,
       // An already current Jacobian needs neither an agenda call nor a fit copy.
       if (!selected.linear() && !clear_matrices) aw.ensure_jacobian(x_oem);
     } catch (const std::exception& e) {
-      oem_diagnostics.status        = OptimalEstimationStatus::Error;
-      static_cast<::Vector&>(x_oem) = NAN;
+      oem_diagnostics.status = OptimalEstimationStatus::Error;
+      x_oem                  = NAN;
       for (const auto& message : oem::handle_nested_exception(e)) {
         std::stringstream stream{message};
         for (std::string line; std::getline(stream, line);) errors.push_back(line);
@@ -1021,8 +970,8 @@ void oemCalcReduced(const Workspace&                 ws,
                                  &jac_targets,
                                  &inversion_iterate_agenda);
   oem::ReducedAgendaWrapper reduced(full, model_state_vec_apriori, B, C, measurement_jac, state_identity);
-  oem::Vector               z(start);
-  model_state_vec = reduced.expand(z);
+  Vector                    z = start;
+  model_state_vec             = reduced.expand(z);
   reduced.ensure_jacobian(z);
 
   // Keep diagnostics in the original measurement space, including discarded residuals.

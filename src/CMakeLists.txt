@@ -181,7 +181,6 @@ add_library(artsworkspace STATIC
 
 target_include_directories(artsworkspace PUBLIC
   ${ARTS_SOURCE_DIR}/3rdparty/cdisort
-  ${ARTS_SOURCE_DIR}/3rdparty/invlib/src
 )
 
 if(ENABLE_PCH)
