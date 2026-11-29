@@ -16,6 +16,7 @@
 #include <functional>
 #include <limits>
 #include <optional>
+#include <utility>
 
 namespace oem {
 
@@ -113,6 +114,41 @@ class StepSystem {
                                             const CovarianceMatrix& Sa,
                                             const Vector&           v);
 
+/** Lower triangle of H = K^T Se^-1 K + Sa^-1; the strict upper triangle is unspecified.
+ *
+ * Sa must be prepared with explicit precision. A diagonal Se uses a symmetric rank-k update.
+ */
+[[nodiscard]] Matrix normal_equations_matrix(const Matrix& K, const CovarianceMatrix& Se, const CovarianceMatrix& Sa);
+
+/** Gain G = (K^T Se^-1 K + Sa^-1)^-1 K^T Se^-1, by one Cholesky solve.
+ *
+ * precision_factor may supply cholesky_inplace(normal_equations_matrix(K, Se, Sa)) for this K.
+ */
+[[nodiscard]] Matrix state_gain(const Matrix&           K,
+                                const CovarianceMatrix& Se,
+                                const CovarianceMatrix& Sa,
+                                const Matrix*           precision_factor = nullptr);
+
+/** Gain G = Sa K^T (K Sa K^T + Se)^-1, equal to state_gain but cheaper when m < n. */
+[[nodiscard]] Matrix measurement_gain(const Matrix& K, const CovarianceMatrix& Se, const CovarianceMatrix& Sa);
+
+/** Whether measurement_gain needs fewer operations than state_gain for an m-by-n Jacobian.
+ *
+ * Compares the leading dense operation counts: 3 n^2 m + n^3 / 3 for state_gain, or
+ * 2 n^2 m with a reused precision factor, against 4 m^2 n + m^3 / 3 for measurement_gain.
+ */
+[[nodiscard]] bool measurement_gain_is_cheaper(Index m, Index n, bool reused_factor);
+
+/** The gain by whichever of measurement_gain and state_gain needs fewer operations.
+ *
+ * Sa must be prepared with explicit precision unless
+ * measurement_gain_is_cheaper(m, n, precision_factor != nullptr) holds.
+ */
+[[nodiscard]] Matrix gain(const Matrix&           K,
+                          const CovarianceMatrix& Se,
+                          const CovarianceMatrix& Sa,
+                          const Matrix*           precision_factor = nullptr);
+
 /** State-space normal equations H = K^T Se^-1 K + Sa^-1 with damping D (Rodgers 5.8). */
 class StateSystem final : public StepSystem {
  public:
@@ -127,14 +163,18 @@ class StateSystem final : public StepSystem {
   [[nodiscard]] Vector solve(const Vector& b, Numeric lambda) override;
   [[nodiscard]] bool   solved() const override { return converged; }
 
+  /** Cholesky factor of the undamped H, if a direct solve formed one; leaves none behind. */
+  [[nodiscard]] std::optional<Matrix> take_precision_factor() { return std::exchange(precision_factor, std::nullopt); }
+
  private:
   const Matrix&               K;
   const CovarianceMatrix&     Se;
   const CovarianceMatrix&     Sa;
   const CovarianceMatrix*     damping;
   const LinearSolverSettings& settings;
-  // Dense H and D are formed on the first direct solve and reused by later trials of a step.
-  std::optional<Matrix> dense_hessian, dense_damping;
+  // Dense H, D and the undamped factor are formed on the first direct solve that needs
+  // them and reused by later trials of a step.
+  std::optional<Matrix> dense_hessian, dense_damping, precision_factor;
   bool                  converged = true;
 };
 
@@ -293,6 +333,11 @@ class MAP final : public Objective {
   Numeric cost_x     = std::numeric_limits<Numeric>::quiet_NaN();
   Numeric cost_y     = std::numeric_limits<Numeric>::quiet_NaN();
   Index   iterations = 0;
+
+  /** Cholesky factor of K^T Se^-1 K + Sa^-1 from the last state-space step, if its direct solve
+   * formed one. It describes that step's Jacobian, which a linear retrieval keeps.
+   */
+  std::optional<Matrix> precision_factor;
 
  private:
   [[nodiscard]] Vector        evaluate(const Vector& x);

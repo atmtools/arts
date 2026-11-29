@@ -31,7 +31,11 @@ for damping. Direct measurement-space ``li_m`` and ``gn_m`` use the
 measurement formulation with a direct solve. State normalization is rejected for measurement-space
 methods instead of applying state scales to a measurement-space system.
 State normalization scales only the CG iteration; direct state-space
-solves factorize the unscaled normal equations.
+solves factorize the unscaled normal equations.  Direct solves use Cholesky
+factorizations of their symmetric positive-definite systems, so a
+numerically indefinite system is reported as an error instead of being
+solved.  With a diagonal measurement covariance, the normal-equation matrix
+is formed by a symmetric rank-k update of one triangle.
 
 Measurement-space convergence uses the state-space Hessian metric
 (Rodgers 5.30), so it remains well-defined when the numbers of measurements
@@ -235,13 +239,12 @@ The following items require separate implementation and regression work.
    distinguish successful completion of a one-step linear solve from
    exhaustion of an iterative convergence budget.
 
-3. **Replace dense normalization and explicit gain inversion.**  Store
-   state scales as a vector and apply diagonal products without allocating
-   an :math:`n\times n` dense scaling matrix.  Compute the gain by solving
-   the posterior precision system for its right-hand sides.  Measure peak
-   memory as well as runtime, and retain the option to skip gain production.
-   Consider factorization reuse and a preconditioner appropriate to each
-   formulation only after correctness is established.
+3. **Decide on direct-solver normalization and measure memory.**  Direct
+   state-space solves ignore the state scales; applying them would change
+   results and needs representative cases.  Measure peak memory as well as
+   runtime, and retain the option to skip gain production.  Consider a
+   preconditioner appropriate to each formulation only after correctness is
+   established.
 
 4. **Make agenda state and failure behavior explicit.**  Validation,
    covariance inversion, and the initial agenda evaluation can still throw
@@ -503,8 +506,8 @@ factorization. This uses additional :math:`n\times m` temporary
 storage but avoids repeated covariance applications. CG remains matrix-free.
 The covariance multiplication takes the Jacobian's strided transposed
 view directly, avoiding an additional :math:`n\times m` Jacobian copy.
-Gain postprocessing remains state-space and must be included
-in performance comparisons. New methods share the affine, nonlinear,
+The gain form is chosen by operation count, independently of the method
+(see the gain section below). New methods share the affine, nonlinear,
 underdetermined, normalization and failure regression fixtures.
 
 Fused covariance addition and GEMM
@@ -516,6 +519,32 @@ calls ``mult`` with
 :math:`\alpha=1` and :math:`\beta=1`. Thus
 :math:`\mathbf{H}=\mathbf{J}\mathbf{B}+\mathbf{S}_\epsilon` needs one GEMM and no separate dense
 covariance temporary or post-GEMM addition pass.
+
+Gain computation and dense-path regressions
+-------------------------------------------
+
+``oem::gain`` takes whichever of ``oem::state_gain`` (one Cholesky solve
+for all measurement right-hand sides) and ``oem::measurement_gain``
+(:math:`\mathbf{S}_a\mathbf{K}^{\top}` times the inverse measurement-space
+system) needs fewer operations; both give the same matrix.  The choice
+depends only on the dimensions and on whether a factor is reused, so OEM
+knows before iterating whether the prior needs explicit precision.  A linear
+direct retrieval keeps its Jacobian and reuses the posterior-precision factor
+of its solve.  Nonlinear methods refresh the Jacobian at the returned state
+and factor again.
+
+``src/tests/test_oem_solver.cc`` guards the dense paths without the
+workspace.  ``cpp.fast.oem.solver_accuracy`` compares each optimized result
+with an independent formulation: both gain forms against each other and
+against the explicitly inverted normal equations, the selected form, the
+Cholesky step solves against LU solves of the explicitly formed systems, and
+covariance additions against the dense covariance.  It covers
+correlated and diagonal covariances with more, fewer and equally many
+measurements as states, and its tolerances scale with the condition numbers
+of the solved systems.  ``cpp.fast.oem.solver_speed`` times each optimized
+path against the algorithm it replaced in the same process and fails when
+a conservative share of the expected advantage is lost.  When changing these
+paths, keep the replaced algorithm as the reference and extend both modes.
 
 Diagonal covariance regressions
 ---------------------------------------
@@ -539,7 +568,8 @@ inverse cache. Sparse diagonals are inspected in :math:`\mathcal{O}(\mathrm{nnz}
 an exact off-diagonal scan. Structure is not cached because callers can hold
 mutable/shared block storage. Detection uses no threshold and never discards
 small correlations. These paths use :math:`\mathcal{O}(n)` scratch space rather than a full
-matrix-result temporary.
+matrix-result temporary. Adding a covariance, or its inverse with ``add_inv``,
+to a dense matrix touches only the stored entries of sparse blocks.
 
 Component solves now use an internal variant of diagonal values and dense
 Cholesky factors, grouped by exact block connectivity. Ordinary covariance
@@ -575,7 +605,8 @@ changed supplied inverses still receive the full deterministic consistency
 check; only identical previously validated contents skip that cubic work.
 
 ``prepared(true)`` requests explicit precision for consumers that need it.
-OEM requests this for state-space methods and gain output. Measurement error
+OEM requests this for state-space methods and when the gain is formed in
+state space. Measurement error
 covariance stays diagonal or factorized unless inverse blocks were supplied.
 Any supplied inverse currently selects inverse application for the entire
 covariance, with missing component inverses materialized; mixed inverse/factor
@@ -716,8 +747,8 @@ The reduced prior is :math:`(\mathbf{B}^{\top}\mathbf{S}_a^{-1}\mathbf{B})^{-1}`
 the noise is :math:`\mathbf{C}\mathbf{S}_\epsilon\mathbf{C}^{\top}`.
 Reduced covariance matrices can be dense even if the original covariances are sparse.
 Preparation applies the full covariance's structured solve/multiply paths.
-Only reduced state matrices are inverted to construct the reduced covariance
-and gain; the full prior is never densified for the reduction.
+Only reduced state matrices are inverted or factorized to construct the
+reduced covariance and gain; the full prior is never densified for the reduction.
 The ordinary LM inverse-diagonal preparation is still needed for damping.
 
 Final outputs are restored to the accepted full state, including after LI

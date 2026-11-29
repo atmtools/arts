@@ -244,6 +244,28 @@ extern "C" void zgeev_(char                 *jobvl,
                        int                  *lwork,
                        double               *rwork,
                        int                  *info);
+//! Cholesky factorization of a symmetric positive-definite matrix.
+/*!
+  \param[in] uplo 'U' or 'L': the triangle that is read and overwritten by the factor.
+  \param[in] n The size of the matrix.
+  \param[in,out] A The matrix; on return the selected triangle holds the factor.
+  \param[in] lda The leading dimension of A.
+  \param[out] info 0 on success; k > 0 if the leading minor of order k is not positive definite.
+*/
+extern "C" void dpotrf_(char *uplo, int *n, double *A, int *lda, int *info);
+
+//! Solve A X = B with the Cholesky factor of A from dpotrf_.
+/*!
+  \param[in] uplo The triangle passed to dpotrf_.
+  \param[in] n The size of the system.
+  \param[in] nrhs The number of right-hand sides.
+  \param[in] A The factor from dpotrf_.
+  \param[in] lda The leading dimension of A.
+  \param[in,out] B The right-hand sides; on return the solutions.
+  \param[in] ldb The leading dimension of B.
+  \param[out] info 0 on success; negative for an illegal argument.
+*/
+extern "C" void dpotrs_(char *uplo, int *n, int *nrhs, double *A, int *lda, double *B, int *ldb, int *info);
 }  // namespace lapack
 
 extern "C" void dgesv_(int *n, int *nrhs, double *A, int *lda, int *ipiv, double *b, int *ldb, int *info);

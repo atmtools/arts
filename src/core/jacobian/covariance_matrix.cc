@@ -428,20 +428,16 @@ void mult(StridedVectorView w, const Block &A, StridedConstVectorView v) {
 StridedMatrixView operator+=(StridedMatrixView A, const Block &B) {
   StridedMatrixView Aview(A[B.get_row_range(), B.get_column_range()]);
   StridedMatrixView ATview(A[B.get_column_range(), B.get_row_range()]);
+  const auto [i, j] = B.get_indices();
+
   if (B.is_dense()) {
     Aview += B.get_dense();
+    if (i != j) ATview += transpose(B.get_dense());
   } else {
-    Aview += static_cast<const Matrix>(B.get_sparse());
-  }
-
-  Index i, j;
-  std::tie(i, j) = B.get_indices();
-
-  if (i != j) {
-    if (B.is_dense()) {
-      ATview += transpose(B.get_dense());
-    } else {
-      ATview += transpose(static_cast<const Matrix>(B.get_sparse()));
+    // Only stored entries change the sum; a dense copy of the block is not needed.
+    for (const auto [row, col, value] : B.get_sparse() | by_elem) {
+      Aview[row, col] += value;
+      if (i != j) ATview[col, row] += value;
     }
   }
   return A;

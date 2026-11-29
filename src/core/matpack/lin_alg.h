@@ -21,6 +21,28 @@ void lubacksub(VectorView x, ConstMatrixView LU, ConstVectorView b, const ArrayO
 // Solve linear system
 void solve(VectorView x, ConstMatrixView A, ConstVectorView b);
 
+/** Cholesky factorization A = L L^T of a symmetric positive-definite matrix, in place.
+ *
+ * Reads only the lower triangle of A and overwrites it with L; the strict upper
+ * triangle is left unchanged. Throws if A is not numerically positive definite.
+ */
+void cholesky_inplace(MatrixView A);
+
+/** Solve A x = b in place, where L from cholesky_inplace factors A. */
+void cholesky_solve_inplace(VectorView x, ConstMatrixView L);
+
+/** Solve A x = b in place for every row b of B, where L from cholesky_inplace factors A. */
+void cholesky_solve_rows_inplace(MatrixView B, ConstMatrixView L);
+
+/** Solve A X = B in place, where L from cholesky_inplace factors A: each column of B is one right-hand side. */
+void cholesky_solve_columns_inplace(MatrixView B, ConstMatrixView L);
+
+/** C = A^T A in the lower triangle of C, at about half the cost of a general product.
+ *
+ * The strict upper triangle of C is left unchanged.
+ */
+void gram_lower(MatrixView C, ConstMatrixView A);
+
 /** Solve A*x=b and return an estimate of the reciprocal 1-norm condition
  * number. Inputs are preserved, except that x may alias b. Strided views are
  * supported. Throws for a singular A or rcond < min_rcond, and leaves x

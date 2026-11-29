@@ -142,8 +142,9 @@ void check_oem_inputs(const Vector&           x,
         "model_state_covmat_normalization is not supported for measurement-space methods; use li_cg or gn_cg with normalization.");
 }
 
-// Shared iteration dispatch for full and reduced forward-model adapters.
-void oem_compute(oem::ForwardModel&               model,
+// Shared iteration dispatch for full and reduced forward-model adapters. Returns the
+// Cholesky factor of the posterior precision from the last direct state-space step, if any.
+std::optional<Matrix> oem_compute(oem::ForwardModel&               model,
                  Vector&                          x,
                  OptimalEstimationDiagnostics&    oem_diagnostics,
                  const Vector&                    model_state_vec_apriori,
@@ -234,6 +235,7 @@ void oem_compute(oem::ForwardModel&               model,
     // Gauss-Newton rejects a truncated CG solve and stops.
     if (not optimizer.step_accepted()) oem_diagnostics.status = OptimalEstimationStatus::LinearSolverLimit;
   }
+  return std::move(retrieval.precision_factor);
 }
 }  // namespace
 
@@ -294,8 +296,12 @@ void oemCalc(const Workspace&                 ws,
   const auto& measurement_vec_normalization      = data.measurement_vec_normalization;
 
   const OEMMethod selected = parse_oem_method(method);
-  // Freeze covariance values and finish cache preparation before iteration.
-  const auto  state_snapshot = model_state_covmat_input.prepared(not selected.measurement_space or clear_matrices == 0);
+  // Freeze covariance values and finish cache preparation before iteration. Explicit prior
+  // precision serves state-space iterations and a gain formed in state space.
+  const bool state_space_gain = clear_matrices == 0 and
+                                not oem::measurement_gain_is_cheaper(
+                                    measurement_vec.size(), model_state_covmat_input.nrows(), false);
+  const auto state_snapshot = model_state_covmat_input.prepared(not selected.measurement_space or state_space_gain);
   const auto  measurement_snapshot         = measurement_vec_error_covmat_input.prepared();
   const auto& model_state_covmat           = *state_snapshot;
   const auto& measurement_vec_error_covmat = *measurement_snapshot;
@@ -418,18 +424,19 @@ void oemCalc(const Workspace&                 ws,
                           &subsurf_field,
                           &jac_targets,
                           &inversion_iterate_agenda);
+    std::optional<Matrix> precision_factor;
     try {
-      oem_compute(aw,
-                  x_oem,
-                  oem_diagnostics,
-                  model_state_vec_apriori,
-                  measurement_vec,
-                  model_state_covmat,
-                  measurement_vec_error_covmat,
-                  selected,
-                  model_state_covmat_normalization,
-                  measurement_vec_normalization,
-                  settings);
+      precision_factor = oem_compute(aw,
+                                     x_oem,
+                                     oem_diagnostics,
+                                     model_state_vec_apriori,
+                                     measurement_vec,
+                                     model_state_covmat,
+                                     measurement_vec_error_covmat,
+                                     selected,
+                                     model_state_covmat_normalization,
+                                     measurement_vec_normalization,
+                                     settings);
       // Ensure that the returned gain/Jacobian describe the retrieved state.
       // An already current Jacobian needs neither an agenda call nor a fit copy.
       if (!selected.linear() && !clear_matrices) aw.ensure_jacobian(x_oem);
@@ -451,13 +458,9 @@ void oemCalc(const Workspace&                 ws,
     } else if ((oem_diagnostics.status == OptimalEstimationStatus::Converged or
                 oem_diagnostics.status == OptimalEstimationStatus::IterationLimit or
                 oem_diagnostics.status == OptimalEstimationStatus::DampingLimit)) {
-      measurement_gain_mat.resize(n, m);
-      Matrix tmp1(n, m), tmp2(n, n), tmp3(n, n);
-      mult_inv(tmp1, transpose(measurement_jac), measurement_vec_error_covmat);
-      mult(tmp2, tmp1, measurement_jac);
-      add_inv(tmp2, model_state_covmat);
-      inv(tmp3, tmp2);
-      mult(measurement_gain_mat, tmp3, tmp1);
+      // A linear retrieval keeps its Jacobian, so its direct solve already factored this posterior precision.
+      const Matrix* factor = selected.linear() and precision_factor ? &*precision_factor : nullptr;
+      measurement_gain_mat = oem::gain(measurement_jac, measurement_vec_error_covmat, model_state_covmat, factor);
     }
   }
 }
@@ -852,8 +855,10 @@ void oemCalcReduced(const Workspace&                 ws,
     arts::user_error("ReducedOEM prior state must be finite.");
 
   const bool state_identity = B.is_identity();
+  // The reduced gain needs explicit reduced prior precision when formed in state space.
+  const bool reduced_state_space_gain = clear_matrices == 0 and not oem::measurement_gain_is_cheaper(q, r, false);
   const auto prior          = model_state_covmat_input.prepared(
-      state_identity ? (not selected.measurement_space or clear_matrices == 0) : selected.damped());
+      state_identity ? not selected.measurement_space or reduced_state_space_gain : selected.damped());
   const auto noise = measurement_vec_error_covmat_input.prepared();
   check_oem_inputs(model_state_vec,
                    measurement_vec_fit,
@@ -904,7 +909,7 @@ void oemCalcReduced(const Workspace&                 ws,
         covariance = std::move(values);
       }
       reduced_prior =
-          basis_covariance(std::move(covariance)).prepared(not selected.measurement_space or clear_matrices == 0);
+          basis_covariance(std::move(covariance)).prepared(not selected.measurement_space or reduced_state_space_gain);
     }
 
     reduced_noise = measurement_covariance_projection(C, *noise).prepared();
@@ -1012,12 +1017,7 @@ void oemCalcReduced(const Workspace&                 ws,
     } else {
       reduced.ensure_jacobian(z);
       const auto& jac = reduced.get_jacobian();
-      Matrix      rhs(r, q), hessian(r, r), posterior(r, r), gain(r, q);
-      mult_inv(rhs, transpose(jac), *reduced_noise);
-      mult(hessian, rhs, jac);
-      add_inv(hessian, *reduced_prior);
-      inv(posterior, hessian);
-      mult(gain, posterior, rhs);
+      const Matrix gain = oem::gain(jac, *reduced_noise, *reduced_prior);
       measurement_gain_mat.resize(n, m);
       if (state_identity)
         C.multiply_right(measurement_gain_mat, gain);

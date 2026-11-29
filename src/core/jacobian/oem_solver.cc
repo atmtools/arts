@@ -220,6 +220,71 @@ Vector normal_equations_apply(const Matrix&           K,
   return w;
 }
 
+Matrix normal_equations_matrix(const Matrix& K, const CovarianceMatrix& Se, const CovarianceMatrix& Sa) {
+  const Index m = K.nrows(), n = K.ncols();
+  Matrix      H(n, n, 0.0);
+  // Supplied inverse blocks are applied as given, so only a covariance without them takes the update.
+  const auto variances = Se.get_inverse_blocks().empty() ? Se.diagonal_if_diagonal() : std::nullopt;
+  if (variances) {
+    // K^T Se^-1 K = W^T W with W = Se^-1/2 K needs only one triangle.
+    Matrix W = K;
+    for (Index i = 0; i < m; ++i) W[i] *= 1.0 / std::sqrt((*variances)[i]);
+    gram_lower(H, W);
+  } else {
+    Matrix weighted(m, n);
+    mult_inv(weighted, Se, K);
+    mult(H, transpose(K), weighted);
+  }
+  add_inv(H, Sa);
+  return H;
+}
+
+Matrix state_gain(const Matrix&           K,
+                  const CovarianceMatrix& Se,
+                  const CovarianceMatrix& Sa,
+                  const Matrix*           precision_factor) {
+  const Index m = K.nrows(), n = K.ncols();
+
+  // The columns of K^T Se^-1 are the right-hand sides; the solve overwrites it with G.
+  Matrix G(n, m);
+  mult_inv(G, transpose(K), Se);
+  if (precision_factor) {
+    cholesky_solve_columns_inplace(G, *precision_factor);
+  } else {
+    Matrix factor = normal_equations_matrix(K, Se, Sa);
+    cholesky_inplace(factor);
+    cholesky_solve_columns_inplace(G, factor);
+  }
+  return G;
+}
+
+bool measurement_gain_is_cheaper(Index m, Index n, bool reused_factor) {
+  const auto M = static_cast<Numeric>(m), N = static_cast<Numeric>(n);
+  const Numeric state = reused_factor ? 2 * N * N * M : 3 * N * N * M + N * N * N / 3;
+  const Numeric measurement = 4 * M * M * N + M * M * M / 3;
+  return measurement < state;
+}
+
+Matrix gain(const Matrix& K, const CovarianceMatrix& Se, const CovarianceMatrix& Sa, const Matrix* precision_factor) {
+  return measurement_gain_is_cheaper(K.nrows(), K.ncols(), precision_factor != nullptr)
+             ? measurement_gain(K, Se, Sa)
+             : state_gain(K, Se, Sa, precision_factor);
+}
+
+Matrix measurement_gain(const Matrix& K, const CovarianceMatrix& Se, const CovarianceMatrix& Sa) {
+  const Index m = K.nrows(), n = K.ncols();
+
+  // Each row of Sa K^T times M^-1 is a row of G, so the solve overwrites Sa K^T with G.
+  Matrix G(n, m);
+  mult(G, Sa, transpose(K));
+  Matrix M(m, m, 0.0);
+  StridedMatrixView{M} += Se;
+  mult(M, K, G, 1.0, 1.0);
+  cholesky_inplace(M);
+  cholesky_solve_rows_inplace(G, M);
+  return G;
+}
+
 StateSystem::StateSystem(const Matrix&               K_,
                          const CovarianceMatrix&     Se_,
                          const CovarianceMatrix&     Sa_,
@@ -271,25 +336,23 @@ Vector StateSystem::solve(const Vector& b, Numeric lambda) {
   converged = true;
   if (std::ranges::all_of(b, [](Numeric value) { return value == 0.0; })) return b;
 
-  if (not dense_hessian) {
-    Matrix weighted(K.nrows(), K.ncols());
-    mult_inv(weighted, Se, K);
-    dense_hessian.emplace(K.ncols(), K.ncols());
-    mult(*dense_hessian, transpose(K), weighted);
-    add_inv(*dense_hessian, Sa);
-  }
-
-  // The LU factorization works on its own copy, so H itself is passed when undamped.
-  Vector x(b.size());
+  // H and H + lambda D are symmetric positive definite: Cholesky factors use the lower triangle.
+  if (not dense_hessian) dense_hessian = normal_equations_matrix(K, Se, Sa);
+  Vector x = b;
   if (lambda == 0.0) {
-    ::solve(x, *dense_hessian, b);
+    if (not precision_factor) {
+      precision_factor = *dense_hessian;
+      cholesky_inplace(*precision_factor);
+    }
+    cholesky_solve_inplace(x, *precision_factor);
     return x;
   }
   if (not dense_damping) dense_damping = damping->get_inverse();
   Matrix A  = *dense_damping;
   A        *= lambda;
   A        += *dense_hessian;
-  ::solve(x, A, b);
+  cholesky_inplace(A);
+  cholesky_solve_inplace(x, A);
   return x;
 }
 
@@ -344,17 +407,16 @@ Vector MeasurementSystem::solve(const Vector& b, Numeric lambda) {
   StridedMatrixView{A} += Se;
   mult(A, K, *covariance_jacobian, 1.0, 1.0);
 
-  Vector x(m);
-  if (d.empty()) {
-    ::solve(x, A, b);
-    return x;
+  // M is symmetric positive definite, and so is its symmetric scaling.
+  Vector x = b;
+  if (not d.empty()) {
+    x /= d;
+    for (Index i = 0; i < m; ++i)
+      for (Index j = 0; j <= i; ++j) A[i, j] = (A[i, j] / d[i]) / d[j];
   }
-  Vector rhs  = b;
-  rhs        /= d;
-  for (Index i = 0; i < m; ++i)
-    for (Index j = 0; j < m; ++j) A[i, j] = (A[i, j] / d[i]) / d[j];
-  ::solve(x, A, rhs);
-  x /= d;
+  cholesky_inplace(A);
+  cholesky_solve_inplace(x, A);
+  if (not d.empty()) x /= d;
   return x;
 }
 
@@ -606,6 +668,7 @@ bool MAP::compute(Vector&                     x,
   const Index n = model.state_size();
   const Index m = model.measurement_size();
   if (static_cast<Index>(x.size()) != n) x = xa;
+  precision_factor.reset();
 
   Vector        yi(m);
   const Matrix* K = &jacobian(x, yi);
@@ -631,7 +694,8 @@ bool MAP::compute(Vector&                     x,
       g                += covariance_solve(Sa, deviation);
 
       StateSystem  B(*K, Se, Sa, damping, solver);
-      const Vector dx = M.step(x, g, B, *this);
+      const Vector dx  = M.step(x, g, B, *this);
+      precision_factor = B.take_precision_factor();
       if (not M.step_accepted()) {
         ++iterations;
         break;

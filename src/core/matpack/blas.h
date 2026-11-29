@@ -56,6 +56,41 @@ extern "C" void dgemm_(char   *transa,
                        double *C,
                        int    *ldc);
 
+//! BLAS symmetric rank-k update.
+/*!
+  Computes one triangle of C = alpha * A * A^T + beta * C (trans = 'N', A is n-by-k)
+  or C = alpha * A^T * A + beta * C (trans = 'T', A is k-by-n), all column-major.
+  The other triangle of C is not referenced.
+ */
+extern "C" void dsyrk_(char   *uplo,
+                       char   *trans,
+                       int    *n,
+                       int    *k,
+                       double *alpha,
+                       double *A,
+                       int    *lda,
+                       double *beta,
+                       double *C,
+                       int    *ldc);
+
+//! BLAS triangular solve with multiple right-hand sides.
+/*!
+  Solves op(A) X = alpha B (side = 'L') or X op(A) = alpha B (side = 'R') for X,
+  which overwrites B. A is triangular (uplo), op(A) = A or A^T (transa), and
+  diag = 'U' assumes a unit diagonal. All matrices are column-major.
+ */
+extern "C" void dtrsm_(char   *side,
+                       char   *uplo,
+                       char   *transa,
+                       char   *diag,
+                       int    *m,
+                       int    *n,
+                       double *alpha,
+                       double *A,
+                       int    *lda,
+                       double *B,
+                       int    *ldb);
+
 extern "C" void zgemm_(char                 *transa,
                        char                 *transb,
                        int                  *m,
