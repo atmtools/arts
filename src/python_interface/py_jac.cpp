@@ -33,6 +33,10 @@ void py_jac(py::module_& m) try {
       &Jacobian::AtmTarget::type,
       "Type of target\n\n.. :class:`~pyarts3.arts.AtmKey | ~pyarts3.arts.SpeciesEnum | ~pyarts3.arts.SpeciesIsotope | ~pyarts3.arts.QuantumLevelIdentifier | ~pyarts3.arts.ScatteringSpeciesProperty`");
   atm.def_ro("d", &Jacobian::AtmTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
+  atm.def_ro(
+      "manual",
+      &Jacobian::AtmTarget::manual,
+      "Whether *measurement_jacPerturbationFromSensor* computes the derivative by perturbing the field, see *jac_targetsSetManualAtmTarget*\n\n.. :class:`bool`");
   atm.def_ro("target_pos", &Jacobian::AtmTarget::target_pos, "Target position\n\n.. :class:`~pyarts3.arts.Index`");
   atm.def_ro("x_start",
              &Jacobian::AtmTarget::x_start,
@@ -47,6 +51,10 @@ void py_jac(py::module_& m) try {
               &Jacobian::SurfaceTarget::type,
               "Type of target\n\n.. :class:`~pyarts3.arts.SurfaceKey | ~pyarts3.arts.SurfacePropertyTag`");
   surf.def_ro("d", &Jacobian::SurfaceTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
+  surf.def_ro(
+      "manual",
+      &Jacobian::SurfaceTarget::manual,
+      "Whether *measurement_jacPerturbationFromSensor* computes the derivative by perturbing the field, see *jac_targetsSetManualSurfaceTarget*\n\n.. :class:`bool`");
   surf.def_ro("target_pos", &Jacobian::SurfaceTarget::target_pos, "Target position\n\n.. :class:`~pyarts3.arts.Index`");
   surf.def_ro("x_start",
               &Jacobian::SurfaceTarget::x_start,
@@ -62,6 +70,10 @@ void py_jac(py::module_& m) try {
                  "Type of target\n\n.. :class:`~pyarts3.arts.SubsurfaceKey | ~pyarts3.arts.SubsurfacePropertyTag`");
   subsurf.def_ro("d", &Jacobian::SubsurfaceTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
   subsurf.def_ro(
+      "manual",
+      &Jacobian::SubsurfaceTarget::manual,
+      "Whether *measurement_jacPerturbationFromSensor* computes the derivative by perturbing the field, see *jac_targetsSetManualSubsurfaceTarget*\n\n.. :class:`bool`");
+  subsurf.def_ro(
       "target_pos", &Jacobian::SubsurfaceTarget::target_pos, "Target position\n\n.. :class:`~pyarts3.arts.Index`");
   subsurf.def_ro("x_start",
                  &Jacobian::SubsurfaceTarget::x_start,
@@ -72,28 +84,36 @@ void py_jac(py::module_& m) try {
 
   // The spectral targets of the spectral fields, which have no transformations
   const auto bind_spectral_target =
-      [&m]<typename T>(std::type_identity<T>, const char* name, const char* doc, const char* type_doc) {
+      [&m]<typename T>(
+          std::type_identity<T>, const char* name, const char* doc, const char* type_doc, const char* manual_doc) {
         py::class_<T> c(m, name);
         generic_interface(c);
         c.doc() = doc;
         c.def_ro("type", &T::type, type_doc);
         c.def_ro("d", &T::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
+        c.def_ro("manual", &T::manual, manual_doc);
         c.def_ro("target_pos", &T::target_pos, "Target position\n\n.. :class:`~pyarts3.arts.Index`");
         c.def_ro("x_start", &T::x_start, "Start index of target in state vector\n\n.. :class:`~pyarts3.arts.Index`");
         c.def_ro("x_size", &T::x_size, "Size of target in state vector\n\n.. :class:`~pyarts3.arts.Index`");
       };
-  bind_spectral_target(std::type_identity<Jacobian::AtmSpectralTarget>{},
-                       "JacobianAtmSpectralTarget",
-                       "Spectral atmospheric target",
-                       "Type of target\n\n.. :class:`~pyarts3.arts.AtmSpectralPropertyTag`");
-  bind_spectral_target(std::type_identity<Jacobian::SurfaceSpectralTarget>{},
-                       "JacobianSurfaceSpectralTarget",
-                       "Spectral surface target",
-                       "Type of target\n\n.. :class:`~pyarts3.arts.SurfaceSpectralPropertyTag`");
-  bind_spectral_target(std::type_identity<Jacobian::SubsurfaceSpectralTarget>{},
-                       "JacobianSubsurfaceSpectralTarget",
-                       "Spectral subsurface target",
-                       "Type of target\n\n.. :class:`~pyarts3.arts.SubsurfaceSpectralPropertyTag`");
+  bind_spectral_target(
+      std::type_identity<Jacobian::AtmSpectralTarget>{},
+      "JacobianAtmSpectralTarget",
+      "Spectral atmospheric target",
+      "Type of target\n\n.. :class:`~pyarts3.arts.AtmSpectralPropertyTag`",
+      "Whether *measurement_jacPerturbationFromSensor* computes the derivative by perturbing the field, see *jac_targetsSetManualAtmSpectralTarget*\n\n.. :class:`bool`");
+  bind_spectral_target(
+      std::type_identity<Jacobian::SurfaceSpectralTarget>{},
+      "JacobianSurfaceSpectralTarget",
+      "Spectral surface target",
+      "Type of target\n\n.. :class:`~pyarts3.arts.SurfaceSpectralPropertyTag`",
+      "Whether *measurement_jacPerturbationFromSensor* computes the derivative by perturbing the field, see *jac_targetsSetManualSurfaceSpectralTarget*\n\n.. :class:`bool`");
+  bind_spectral_target(
+      std::type_identity<Jacobian::SubsurfaceSpectralTarget>{},
+      "JacobianSubsurfaceSpectralTarget",
+      "Spectral subsurface target",
+      "Type of target\n\n.. :class:`~pyarts3.arts.SubsurfaceSpectralPropertyTag`",
+      "Whether *measurement_jacPerturbationFromSensor* computes the derivative by perturbing the field, see *jac_targetsSetManualSubsurfaceSpectralTarget*\n\n.. :class:`bool`");
 
   py::class_<Jacobian::LineTarget> line(m, "JacobianLineTarget");
   generic_interface(line);

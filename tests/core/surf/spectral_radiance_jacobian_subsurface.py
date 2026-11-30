@@ -35,20 +35,36 @@ ws.spectral_rad_observer_agendaSet(option="Emission")
 ws.ray_path_observer_agendaSetGeometric()
 ws.atm_fieldInit(toa=0.0)
 
+ws.fourier_mode_dimension = 1
+ws.legendre_polynomial_dimension = 1
+ws.quadrature_dimension = NQUAD
+
+
+@pyarts.arts_agenda(ws=ws, fix=False)
+def spectral_rad_surface_agenda(ws):
+    ws.spectral_radSubsurfaceDisortEmission(depth_profile=z)
+    ws.spectral_rad_jacEmpty()
+
+
+ws.measurement_sensorsSimple(pos=[0, 0, 0], los=[180, 0])
+
+D = 0.1
 ws.jac_targetsInit()
 ws.jac_targetsAddSubsurface(target="t")
-ws.measurement_sensors = []
 ws.jac_targetsFinalize()
+ws.jac_targetsSetManualSubsurfaceTarget(key="t", d=D)
 
-ws.ray_point.pos = [0, 0, 0]
-ws.ray_point.los = [0, 0]
+ws.measurement_vecFromSensor()
+ws.measurement_jacPerturbationFromSensor()
 
-ws.spectral_radSubsurfaceDisortEmissionWithJacobian(fourier_mode_dimension=1,
-                                                         legendre_polynomial_dimension=1,
-                                                         quadrature_dimension=NQUAD,
-                                                         depth_profile=z)
-ws.spectral_radApplyUnit()
-
-j = ws.spectral_rad_jac.flatten()[::4]
+y = np.array(ws.measurement_vec)
+j = np.array(ws.measurement_jac).flatten()
 plt.semilogx(j, tf.grids[0])
-print(ws.spectral_rad)
+print(y)
+
+# The emission is nearly linear in temperature, so changing the temperature
+# at all depths changes the measurement by the sum of the derivatives
+ws.subsurf_field["t"].data += D
+ws.measurement_vecFromSensor()
+change = (np.array(ws.measurement_vec) - y) / D
+assert np.allclose(change, j.sum(), rtol=1e-4), (change, j.sum())

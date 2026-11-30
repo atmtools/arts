@@ -45,7 +45,7 @@ def radiance_jac(poslos, freq, nx):
     return np.stack([(j + 1) * i - j * f for j in range(nx)]) if nx else np.zeros((0, *i.shape))
 
 
-def forward(freq_grid, targets, pos, los, atm, surf, subsurf):
+def forward(freq_grid, targets, pos, los, atm, surf, subsurf, atm_spectral, surf_spectral, subsurf_spectral):
     poslos = np.concatenate([np.array(pos), np.array(los)])[None]
     freq = np.array(freq_grid)
     return (arts.StokvecVector(radiance(poslos, freq)[0]),

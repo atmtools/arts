@@ -39,11 +39,13 @@ ws.atm_fieldInit(toa=0.0)
 
 @pyarts.arts_agenda(ws=ws, fix=False)
 def spectral_rad_surface_agenda(ws):
-    ws.spectral_radSubsurfaceDisortEmissionWithJacobian(depth_profile=z)
+    ws.spectral_radSubsurfaceDisortEmission(depth_profile=z)
+    ws.spectral_rad_jacEmpty()
 
 
 ws.oemInit()
 ws.oemAddSubsurface(target="t", matrix=np.diag(1e-1 * np.ones_like(z)))
+ws.jac_targetsSetManualSubsurfaceTarget(key="t", d=0.1)
 
 pos = [0, 0, 0]
 los = [120.0, 0.0]

@@ -36,6 +36,14 @@ if(OEM_SUPPORT)
     add_test(NAME "cpp.fast.oem.${method}" COMMAND test_oem_methods "${method}")
     set_tests_properties("cpp.fast.oem.${method}" PROPERTIES TIMEOUT 30)
   endforeach()
+
+  # Dense solver paths against independent formulations (accuracy) and the
+  # algorithms they replaced (speed, timed in the same process).
+  add_executable(test_oem_solver test_oem_solver.cc)
+  target_link_libraries(test_oem_solver PRIVATE jacobian)
+  add_dependencies(check-deps test_oem_solver)
+  add_test(NAME "cpp.fast.oem.solver_accuracy" COMMAND test_oem_solver accuracy)
+  set_tests_properties("cpp.fast.oem.solver_accuracy" PROPERTIES TIMEOUT 60)
 endif()
 
 # Covariance storage and numerical checks also apply without OEM support.

@@ -20,7 +20,7 @@ ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
 ws.spectral_rad_surface_agendaSet(option="Blackbody")
 
 
-@pyarts.arts_agenda(ws=ws, fix=False)
+@pyarts.arts_agenda(ws=ws, fix=True)
 def spectral_rad_observer_agenda(ws):
     ws.spectral_radMonteCarlo(mc_seed=9182, mc_min_iter=8, mc_max_iter=8)
 
@@ -65,7 +65,7 @@ ws.jac_targetsAddSensorFrequencyPolyOffset(d=1e6, sensor_elem=0)
 ws.jac_targetsFinalize()
 
 ws.measurement_vecFromSensor()
-ws.measurement_jacAddSensorJacobianPerturbations()
+ws.measurement_jacPerturbationFromSensor()
 scattering_jac = np.asarray(ws.measurement_jac).copy()
 assert np.all(np.isfinite(scattering_jac))
 assert np.any(scattering_jac != 0.0)
@@ -73,5 +73,5 @@ assert np.any(scattering_jac[:, 0] != 0.0)
 assert np.any(scattering_jac[:2, 1] != 0.0)
 assert np.all(scattering_jac[2:, 1] == 0.0)
 ws.measurement_vecFromSensor()
-ws.measurement_jacAddSensorJacobianPerturbations()
+ws.measurement_jacPerturbationFromSensor()
 assert np.array_equal(scattering_jac, np.asarray(ws.measurement_jac))

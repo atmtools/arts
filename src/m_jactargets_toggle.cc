@@ -25,6 +25,22 @@ void toggle(std::vector<T>& targets, const decltype(T::type)& key, const auto& m
     make(*t);
   }
 }
+
+//! Marks the target of key to have its derivative computed by perturbing its field by d
+template <typename T> void set_manual(std::vector<T>& targets, const decltype(T::type)& key, const Numeric d) {
+  ARTS_TIME_REPORT
+
+  const auto t = stdr::find(targets, key, &T::type);
+  if (t == targets.end()) arts::user_error("Could not find target {}", key);
+
+  if constexpr (requires { t->overlap_key; }) {
+    if (t->overlap)
+      arts::user_error("Target {0} shares the model state of {1}.  Set {1} as manual instead.", key, t->overlap_key);
+  }
+
+  t->manual = true;
+  t->d      = d;
+}
 }  // namespace
 
 // Relative
@@ -131,4 +147,46 @@ void jac_targetsToggleRelativeHumidityAtmTarget(JacobianTargets&                
         toggle<rhinv>(jac_targets.atm, *selected, [&](auto& t) { make_rhfit(t, f, psat, nonnegative != 0); });
       },
       key);
+}
+
+// Manual derivatives
+
+void jac_targetsSetManualAtmTarget(JacobianTargets&                    jac_targets,
+                                   const Generic<const AtmKey,
+                                                 const QuantumLevelIdentifier,
+                                                 const ScatteringSpeciesProperty,
+                                                 const SpeciesEnum,
+                                                 const SpeciesIsotope> key,
+                                   const Numeric&                      d) {
+  std::visit([&](const auto& selected) { set_manual(jac_targets.atm, AtmKeyVal{*selected}, d); }, key);
+}
+
+void jac_targetsSetManualSurfaceTarget(JacobianTargets&                                          jac_targets,
+                                       const Generic<const SurfaceKey, const SurfacePropertyTag> key,
+                                       const Numeric&                                            d) {
+  std::visit([&](const auto& selected) { set_manual(jac_targets.surf, SurfaceKeyVal{*selected}, d); }, key);
+}
+
+void jac_targetsSetManualSubsurfaceTarget(JacobianTargets&                                                jac_targets,
+                                          const Generic<const SubsurfaceKey, const SubsurfacePropertyTag> key,
+                                          const Numeric&                                                  d) {
+  std::visit([&](const auto& selected) { set_manual(jac_targets.subsurf, SubsurfaceKeyVal{*selected}, d); }, key);
+}
+
+void jac_targetsSetManualAtmSpectralTarget(JacobianTargets&              jac_targets,
+                                           const AtmSpectralPropertyTag& key,
+                                           const Numeric&                d) {
+  set_manual(jac_targets.atm_spectral, key, d);
+}
+
+void jac_targetsSetManualSurfaceSpectralTarget(JacobianTargets&                  jac_targets,
+                                               const SurfaceSpectralPropertyTag& key,
+                                               const Numeric&                    d) {
+  set_manual(jac_targets.surf_spectral, key, d);
+}
+
+void jac_targetsSetManualSubsurfaceSpectralTarget(JacobianTargets&                     jac_targets,
+                                                  const SubsurfaceSpectralPropertyTag& key,
+                                                  const Numeric&                       d) {
+  set_manual(jac_targets.subsurf_spectral, key, d);
 }

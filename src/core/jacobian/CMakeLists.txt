@@ -9,6 +9,7 @@ add_library(jacobian STATIC
     jacobian.cc
     jacobian_names.cc
     oem_settings.cc
+    oem_solver.cc
     retrieval_target.cc
 )
 

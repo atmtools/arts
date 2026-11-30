@@ -39,7 +39,7 @@ void vdisort_spectral_rad_fieldCalc(VDisortRadiance&       vdisort_spectral_rad_
   Tensor4 u(np, nphi, nquad, 4);
 
   String error;
-#pragma omp parallel for if (not arts_omp_in_parallel()) firstprivate(dis, u)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nv))) firstprivate(dis, u)
   for (Index iv = 0; iv < nv; iv++) {
     try {
       vdisort_settings.set(dis, iv);
@@ -73,7 +73,7 @@ void spectral_flux_components_profileVDisortCalc(FluxComponentsProfile& spectral
 
   String error;
 
-#pragma omp parallel for if (not arts_omp_in_parallel()) firstprivate(dis)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nv))) firstprivate(dis)
   for (Index iv = 0; iv < nv; iv++) {
     try {
       vdisort_settings.set(dis, iv);
@@ -156,7 +156,8 @@ void vdisort_spectral_rad_fieldApplyUnit(VDisortRadiance&                       
 
   std::string error{};
 
-#pragma omp parallel for if (not arts_omp_in_parallel()) collapse(3) firstprivate(spectral_rad, spectral_rad_jac)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(np * nz * nq))) collapse(3) \
+    firstprivate(spectral_rad, spectral_rad_jac)
   for (Index i = 0; i < np; i++) {
     for (Index j = 0; j < nz; j++) {
       for (Index k = 0; k < nq; k++) {
@@ -193,6 +194,8 @@ void spectral_radSubsurfaceVDisort(const Workspace&               ws,
                                    const AtmField&                atm_field,
                                    const SurfaceField&            surf_field,
                                    const SubsurfaceField&         subsurf_field,
+                                   const AtmSpectralField&        atm_spectral_field,
+                                   const SurfaceSpectralField&    surf_spectral_field,
                                    const SubsurfaceSpectralField& subsurf_spectral_field,
                                    const JacobianTargets&         jac_targets,
                                    const PropagationPathPoint&    ray_point,
@@ -203,11 +206,6 @@ void spectral_radSubsurfaceVDisort(const Workspace&               ws,
                                    const Agenda&                  subsurf_vdisort_settings_agenda,
                                    const DescendingGrid&          depth_profile) try {
   ARTS_TIME_REPORT
-
-  if (not jac_targets.surf.empty() or not jac_targets.subsurf.empty() or not jac_targets.subsurf_spectral.empty())
-    arts::user_error(
-        "The derivatives of the subsurface radiance by surface, subsurface and spectral subsurface targets are not "
-        "implemented");
 
   const Size nf = freq_grid.size();
 
@@ -237,6 +235,9 @@ void spectral_radSubsurfaceVDisort(const Workspace&               ws,
                                       atm_field,
                                       surf_field,
                                       subsurf_field,
+                                      atm_spectral_field,
+                                      surf_spectral_field,
+                                      subsurf_spectral_field,
                                       spectral_rad_observer_agenda);
 
   // The radiation within the subsurface, at the interface
@@ -276,7 +277,7 @@ void spectral_radSubsurfaceVDisort(const Workspace&               ws,
   const Index        L    = vdisort_settings.legendre_polynomial_dimension;
 
   String error;
-#pragma omp parallel for if (not arts_omp_in_parallel()) firstprivate(dis)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nf))) firstprivate(dis)
   for (Size iv = 0; iv < nf; iv++) {
     try {
       // The radiance within that refracts into the outgoing ray, at the interface, propagating towards it.  It is

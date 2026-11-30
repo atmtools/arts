@@ -120,18 +120,21 @@ surf_field:
 }
 ARTS_METHOD_ERROR_CATCH
 
-void spectral_radSurfaceReflectance(const Workspace&            ws,
-                                    StokvecVector&              spectral_rad,
-                                    StokvecMatrix&              spectral_rad_jac,
-                                    const AscendingGrid&        freq_grid,
-                                    const AtmField&             atm_field,
-                                    const SurfaceField&         surf_field,
-                                    const SubsurfaceField&      subsurf_field,
-                                    const JacobianTargets&      jac_targets,
-                                    const PropagationPathPoint& ray_point,
-                                    const Agenda&               spectral_rad_observer_agenda,
-                                    const Agenda&               spectral_rad_closed_surface_agenda,
-                                    const Agenda&               spectral_surf_refl_agenda) try {
+void spectral_radSurfaceReflectance(const Workspace&               ws,
+                                    StokvecVector&                 spectral_rad,
+                                    StokvecMatrix&                 spectral_rad_jac,
+                                    const AscendingGrid&           freq_grid,
+                                    const AtmField&                atm_field,
+                                    const SurfaceField&            surf_field,
+                                    const SubsurfaceField&         subsurf_field,
+                                    const AtmSpectralField&        atm_spectral_field,
+                                    const SurfaceSpectralField&    surf_spectral_field,
+                                    const SubsurfaceSpectralField& subsurf_spectral_field,
+                                    const JacobianTargets&         jac_targets,
+                                    const PropagationPathPoint&    ray_point,
+                                    const Agenda&                  spectral_rad_observer_agenda,
+                                    const Agenda&                  spectral_rad_closed_surface_agenda,
+                                    const Agenda&                  spectral_surf_refl_agenda) try {
   ARTS_TIME_REPORT
 
   const Size         NF         = freq_grid.size();
@@ -169,6 +172,9 @@ void spectral_radSurfaceReflectance(const Workspace&            ws,
                                       atm_field,
                                       surf_field,
                                       subsurf_field,
+                                      atm_spectral_field,
+                                      surf_spectral_field,
+                                      subsurf_spectral_field,
                                       spectral_rad_observer_agenda);
 
   spectral_rad_surface_agendaExecute(ws,

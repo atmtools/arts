@@ -199,8 +199,7 @@ void make_polyoffset(Jacobian::SensorTarget& x, const Size polyorder, const Arra
 
   const polyfit_sensor_offset_t pfit{.fit = polyfit_t{.st = st, .polyorder = polyorder}, .key = x.type};
   const polyinv_sensor_offset_t pinv{.inv = polyinv_t{.st = st, .polyorder = polyorder}, .key = x.type};
-  x.x_size        = polyorder + 1;
-  x.inverse_state = pinv;
-  // No inverse_jacobian: measurement_jacAddSensorJacobianPerturbations perturbs the coefficients directly
+  x.x_size          = polyorder + 1;
+  x.inverse_state   = pinv;
   x.transform_state = pfit;
 }

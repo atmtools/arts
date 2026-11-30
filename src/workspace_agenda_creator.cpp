@@ -114,7 +114,7 @@ Agenda get_spectral_rad_observer_agenda(const std::string_view option) {
     case MonteCarlo: agenda.add("spectral_radMonteCarlo"); break;
   }
 
-  return std::move(agenda).finalize(false);
+  return std::move(agenda).finalize(true);
 }
 
 Agenda get_spectral_rad_space_agenda(const std::string_view option) {
@@ -182,7 +182,7 @@ Agenda get_measurement_inversion_agenda(const std::string_view option) {
     case LowMemory:
       agenda.add("measurement_vec_errorFromModelState");
       agenda.add("measurement_vecFromSensor", SetWsv("kernel", "Low Memory"s));
-      agenda.add("measurement_jacAddSensorJacobianPerturbations", SetWsv("kernel", "Low Memory"s));
+      agenda.add("measurement_jacPerturbationFromSensor", SetWsv("kernel", "Low Memory"s));
       agenda.add("measurement_jacTransformations");
       agenda.add("measurement_vecAddError");
       agenda.add("measurement_vec_fitFromMeasurement");
@@ -190,7 +190,7 @@ Agenda get_measurement_inversion_agenda(const std::string_view option) {
     case HighPerformance:
       agenda.add("measurement_vec_errorFromModelState");
       agenda.add("measurement_vecFromSensor", SetWsv("kernel", "High Performance"s));
-      agenda.add("measurement_jacAddSensorJacobianPerturbations", SetWsv("kernel", "High Performance"s));
+      agenda.add("measurement_jacPerturbationFromSensor", SetWsv("kernel", "High Performance"s));
       agenda.add("measurement_jacTransformations");
       agenda.add("measurement_vecAddError");
       agenda.add("measurement_vec_fitFromMeasurement");
@@ -198,7 +198,7 @@ Agenda get_measurement_inversion_agenda(const std::string_view option) {
     case Indexed:
       agenda.add("measurement_vec_errorFromModelState");
       agenda.add("measurement_vecFromSensor", SetWsv("kernel", "Indexed"s));
-      agenda.add("measurement_jacAddSensorJacobianPerturbations", SetWsv("kernel", "Indexed"s));
+      agenda.add("measurement_jacPerturbationFromSensor", SetWsv("kernel", "Indexed"s));
       agenda.add("measurement_jacTransformations");
       agenda.add("measurement_vecAddError");
       agenda.add("measurement_vec_fitFromMeasurement");

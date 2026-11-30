@@ -73,6 +73,8 @@ struct AtmTarget {
   bool      overlap{false};
   AtmKeyVal overlap_key{};
 
+  bool manual{false};
+
   void update_model(AtmField& y, cv x) const;
   void update_state(VectorView x, const AtmField& y) const;
   void update_jac(MatrixView dy, cv x, const AtmField& y) const;
@@ -109,6 +111,8 @@ struct SurfaceTarget {
   bool          overlap{false};
   SurfaceKeyVal overlap_key{};
 
+  bool manual{false};
+
   void update_model(SurfaceField& y, cv x) const;
   void update_state(VectorView x, const SurfaceField& y) const;
   void update_jac(MatrixView dy, cv x, const SurfaceField& y) const;
@@ -144,6 +148,8 @@ struct SubsurfaceTarget {
 
   bool             overlap{false};
   SubsurfaceKeyVal overlap_key{};
+
+  bool manual{false};
 
   void update_model(SubsurfaceField& y, cv x) const;
   void update_state(VectorView x, const SubsurfaceField& y) const;
@@ -283,6 +289,8 @@ template <typename Tag, typename Field> struct SpectralTarget {
   Size target_pos{std::numeric_limits<Size>::max()};
   Size x_start{std::numeric_limits<Size>::max()};
   Size x_size{std::numeric_limits<Size>::max()};
+
+  bool manual{false};
 
   void update_model(Field& y, cv x) const;
   void update_state(VectorView x, const Field& y) const;
@@ -538,19 +546,21 @@ template <Jacobian::target_type T> struct std::formatter<T> {
     if (tags.short_str) return tags.format(ctx, v.type);
 
     const std::string_view sep = tags.sep();
-    return tags.format(ctx,
-                       v.type,
-                       ": "sv,
-                       v.d,
-                       sep,
-                       "target_pos: "sv,
-                       v.target_pos,
-                       sep,
-                       "x_start: "sv,
-                       v.x_start,
-                       sep,
-                       "x_size: "sv,
-                       v.x_size);
+    tags.format(ctx,
+                v.type,
+                ": "sv,
+                v.d,
+                sep,
+                "target_pos: "sv,
+                v.target_pos,
+                sep,
+                "x_start: "sv,
+                v.x_start,
+                sep,
+                "x_size: "sv,
+                v.x_size);
+    if constexpr (requires { v.manual; }) tags.format(ctx, sep, "manual: "sv, v.manual);
+    return ctx.out();
   }
 };
 

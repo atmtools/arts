@@ -28,6 +28,7 @@
 #include <string_view>
 #include <vector>
 
+#include "blas.h"
 #include "lapack.h"
 #include "matpack_mdspan_helpers_eigen.h"
 #include "matpack_mdspan_helpers_matrix.h"
@@ -224,6 +225,84 @@ void solve(VectorView x, ConstMatrixView A, ConstVectorView b) {
 
   // Solve the system using backsubstitution.
   lubacksub(x, LU, b, indx);
+}
+
+// Row-major storage of a matrix is the column-major storage of its transpose.
+// For the symmetric matrices below, the row-major lower triangle is therefore
+// the column-major upper triangle ('U'), and a row-major k-by-n matrix is a
+// column-major n-by-k matrix with leading dimension n.
+
+void cholesky_inplace(MatrixView A) {
+  const Index n = A.nrows();
+  assert(A.ncols() == n);
+  if (n == 0) return;
+
+  char uplo  = 'U';
+  int  n_int = static_cast<int>(n), info = 0;
+  lapack::dpotrf_(&uplo, &n_int, A.data_handle(), &n_int, &info);
+  if (info < 0) arts::user_error("DPOTRF received an illegal value for argument {}.", -info);
+  if (info > 0)
+    arts::user_error(
+        "DPOTRF requires a positive-definite matrix, but its leading minor of order {} of {} is not.", info, n);
+}
+
+void cholesky_solve_inplace(VectorView x, ConstMatrixView L) {
+  const Index n = L.nrows();
+  assert(L.ncols() == n and static_cast<Index>(x.size()) == n and x.stride(0) == 1);
+  if (n == 0) return;
+
+  char uplo  = 'U';
+  int  n_int = static_cast<int>(n), nrhs = 1, info = 0;
+  lapack::dpotrs_(&uplo, &n_int, &nrhs, const_cast<double*>(L.data_handle()), &n_int, x.data_handle(), &n_int, &info);
+  if (info != 0) arts::user_error("DPOTRS received an illegal value for argument {}.", -info);
+}
+
+void cholesky_solve_rows_inplace(MatrixView B, ConstMatrixView L) {
+  const Index n = L.nrows();
+  assert(L.ncols() == n and B.ncols() == n);
+  if (n == 0 or B.nrows() == 0) return;
+
+  // Each row of the row-major B is one column of the column-major right-hand side.
+  char uplo  = 'U';
+  int  n_int = static_cast<int>(n), nrhs = static_cast<int>(B.nrows()), info = 0;
+  lapack::dpotrs_(&uplo, &n_int, &nrhs, const_cast<double*>(L.data_handle()), &n_int, B.data_handle(), &n_int, &info);
+  if (info != 0) arts::user_error("DPOTRS received an illegal value for argument {}.", -info);
+}
+
+void cholesky_solve_columns_inplace(MatrixView B, ConstMatrixView L) {
+  const Index n = L.nrows(), k = B.ncols();
+  assert(L.ncols() == n and B.nrows() == n);
+  if (n == 0 or k == 0) return;
+
+  // The row-major n-by-k B is the column-major k-by-n B^T, and A X = B is X^T A = B^T.
+  // With the column-major factor A = U^T U, solve Z U = B^T, then X^T U^T = Z.
+  char   side = 'R', uplo = 'U', no_trans = 'N', trans = 'T', diag = 'N';
+  int    n_int = static_cast<int>(n), k_int = static_cast<int>(k);
+  double one = 1.0;
+  auto*  U   = const_cast<double*>(L.data_handle());
+  dtrsm_(&side, &uplo, &no_trans, &diag, &k_int, &n_int, &one, U, &n_int, B.data_handle(), &k_int);
+  dtrsm_(&side, &uplo, &trans, &diag, &k_int, &n_int, &one, U, &n_int, B.data_handle(), &k_int);
+}
+
+void gram_lower(MatrixView C, ConstMatrixView A) {
+  const Index k = A.nrows(), n = A.ncols();
+  assert(C.nrows() == n and C.ncols() == n);
+  if (n == 0) return;
+
+  // The row-major k-by-n A is the column-major n-by-k A^T, so C = (A^T)(A^T)^T is trans = 'N'.
+  char   uplo = 'U', trans = 'N';
+  int    n_int = static_cast<int>(n), k_int = static_cast<int>(k), lda = n_int;
+  double alpha = 1.0, beta = 0.0;
+  dsyrk_(&uplo,
+         &trans,
+         &n_int,
+         &k_int,
+         &alpha,
+         const_cast<double*>(A.data_handle()),
+         &lda,
+         &beta,
+         C.data_handle(),
+         &n_int);
 }
 
 Numeric solve(StridedComplexVectorView      x,

@@ -32,7 +32,7 @@ void disort_spectral_rad_fieldCalc(DisortRadiance&       disort_spectral_rad_fie
       disort_settings.freq_grid, disort_settings.alt_grid, phis, ZenGrid{quadrature.grid<0>()});
 
   String error;
-#pragma omp parallel for if (not arts_omp_in_parallel()) firstprivate(dis, tms, ims)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nv))) firstprivate(dis, tms, ims)
   for (Index iv = 0; iv < nv; iv++) {
     try {
       disort_settings.set(dis, iv);
@@ -62,7 +62,7 @@ void spectral_flux_components_profileDisortCalc(FluxComponentsProfile& spectral_
 
   String error;
 
-#pragma omp parallel for if (not arts_omp_in_parallel()) firstprivate(dis)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nv))) firstprivate(dis)
   for (Index iv = 0; iv < nv; iv++) {
     try {
       disort_settings.set(dis, iv);
@@ -115,7 +115,7 @@ void disort_spectral_rad_fieldCoupledCalc(DisortRadiance&       disort_spectral_
       subsurf_disort_settings.freq_grid, subsurf_disort_settings.alt_grid, phis, quadrature.grid<0>());
 
   String error;
-#pragma omp parallel for if (not arts_omp_in_parallel()) firstprivate(dis_atm, dis_subsurf, tms, ims)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nv))) firstprivate(dis_atm, dis_subsurf, tms, ims)
   for (Index iv = 0; iv < nv; iv++) {
     try {
       atm_disort_settings.set(dis_atm, iv);
@@ -170,7 +170,7 @@ void spectral_flux_components_profileDisortCoupledCalc(FluxComponentsProfile& sp
 
   String error;
 
-#pragma omp parallel for if (not arts_omp_in_parallel()) firstprivate(dis_atm, dis_subsurf)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nv))) firstprivate(dis_atm, dis_subsurf)
   for (Index iv = 0; iv < nv; iv++) {
     try {
       atm_disort_settings.set(dis_atm, iv);
@@ -264,7 +264,8 @@ void disort_spectral_rad_fieldApplyUnit(DisortRadiance&                         
 
   std::string error{};
 
-#pragma omp parallel for if (not arts_omp_in_parallel()) collapse(3) firstprivate(spectral_rad, spectral_rad_jac)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(np * nz * nq))) collapse(3) \
+    firstprivate(spectral_rad, spectral_rad_jac)
   for (Index i = 0; i < np; i++) {
     for (Index j = 0; j < nz; j++) {
       for (Index k = 0; k < nq; k++) {

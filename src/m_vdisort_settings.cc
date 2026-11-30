@@ -136,7 +136,7 @@ void vdisort_settingsLayerThermalEmissionLinearInTau(VDisortSettings&       vdis
 
   vdisort_settings.source_polynomial.resize(nv, N - 1, 2);
 
-#pragma omp parallel for if (not arts_omp_in_parallel())
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nv)))
   for (Size iv = 0; iv < nv; iv++) {
     const Numeric& f = freq_grid[iv];
 
@@ -168,7 +168,7 @@ void vdisort_settingsLayerNonThermalEmissionLinearInTau(VDisortSettings&        
 
   vdisort_settings.source_polynomial.resize(nv, N - 1, 2);
 
-#pragma omp parallel for if (not arts_omp_in_parallel())
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nv)))
   for (Size iv = 0; iv < nv; iv++) {
     const Numeric& f = freq_grid[iv];
 
@@ -252,6 +252,9 @@ void vdisort_settingsDownwellingObserver(const Workspace&                   ws,
                                          const AtmField&                    atm_field,
                                          const SurfaceField&                surf_field,
                                          const SubsurfaceField&             subsurf_field,
+                                         const AtmSpectralField&            atm_spectral_field,
+                                         const SurfaceSpectralField&        surf_spectral_field,
+                                         const SubsurfaceSpectralField&     subsurf_spectral_field,
                                          const Agenda&                      spectral_rad_observer_agenda) {
   ARTS_TIME_REPORT
 
@@ -276,7 +279,8 @@ void vdisort_settingsDownwellingObserver(const Workspace&                   ws,
 
   String error{};
 
-#pragma omp parallel for if (not arts_omp_in_parallel()) firstprivate(spectral_rad, spectral_rad_jac, ray_path_up)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(N))) \
+    firstprivate(spectral_rad, spectral_rad_jac, ray_path_up)
   for (Index i = 0; i < N; i++) {
     try {
       spectral_rad_observer_agendaExecute(ws,
@@ -290,6 +294,9 @@ void vdisort_settingsDownwellingObserver(const Workspace&                   ws,
                                           atm_field,
                                           surf_field,
                                           subsurf_field,
+                                          atm_spectral_field,
+                                          surf_spectral_field,
+                                          subsurf_spectral_field,
                                           spectral_rad_observer_agenda);
 
       for (Index iv = 0; iv < nv; iv++) set_mode_zero(limit[iv], i, spectral_rad[iv]);
@@ -343,7 +350,7 @@ void vdisort_settingsLegendreCoefficientsFromPath(
   Vector invfac(L);
   for (Index j = 0; j < L; j++) { invfac[j] = 1.0 / std::sqrt(2 * j + 1); }
 
-#pragma omp parallel for if (not arts_omp_in_parallel()) collapse(2)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(N * F))) collapse(2)
   for (Size i = 0; i < N; i++) {
     for (Index iv = 0; iv < F; iv++) {
       auto c = vdisort_settings.legendre_coefficients[iv, i];
@@ -787,7 +794,7 @@ void vdisort_settingsSingleScatteringAlbedoFromPath(VDisortSettings&            
                      std::array{F, static_cast<Index>(N)},
                      vdisort_settings.single_scattering_albedo.shape());
 
-#pragma omp parallel for if (not arts_omp_in_parallel()) collapse(2)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(N * F))) collapse(2)
   for (Size i = 0; i < N; i++) {
     for (Index iv = 0; iv < F; iv++) {
       const Numeric ext = std::midpoint(spectral_propmat_path[i].K[iv][0], spectral_propmat_path[i + 1].K[iv][0]);

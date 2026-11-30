@@ -29,7 +29,7 @@ def check_kernel(option):
 
     seen = []
 
-    def forward(freq_grid, targets, pos, los, atm, surf, subsurf):
+    def forward(freq_grid, targets, pos, los, atm, surf, subsurf, atm_spectral, surf_spectral, subsurf_spectral):
         nf = len(freq_grid)
         nx = targets.x_size()
         temperature = float(surf["t"].data)
