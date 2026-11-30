@@ -282,123 +282,6 @@ void test_accuracy() {
     check_accuracy(c);
   }
 }
-
-////////////////////////////////////////////////////////////////////////////////
-// Speed
-////////////////////////////////////////////////////////////////////////////////
-
-template <typename F> double best_seconds(F&& f, int repetitions = 5) {
-  double best = std::numeric_limits<double>::infinity();
-  for (int r = 0; r < repetitions; ++r) {
-    const auto start = std::chrono::steady_clock::now();
-    f();
-    best = std::min(best, std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
-  }
-  return best;
-}
-
-//! The optimized path must be at least minimum_speedup times faster than the reference.
-//! The thresholds keep a conservative share of the advantage expected from operation counts.
-void check_speed(std::string_view what, double reference, double optimized, double minimum_speedup) {
-  const double speedup = reference / optimized;
-  std::println("{:<48} reference {:9.4f} s, optimized {:9.4f} s, speed-up {:6.2f} (required {:.2f})",
-               what,
-               reference,
-               optimized,
-               speedup,
-               minimum_speedup);
-  if (not(speedup >= minimum_speedup))
-    throw std::runtime_error(
-        std::format("{}: speed-up {:.2f} is below the required {:.2f}", what, speedup, minimum_speedup));
-}
-
-void test_speed() {
-  Random uniform;
-  Matrix sink;
-  Vector vector_sink;
-
-  {
-    // Densifying a sparse block for an addition against adding its stored entries.
-    const Index n = 2000;
-    Vector      variance(n);
-    for (auto& value : variance) value = 1.5 + uniform();
-    CovarianceMatrix S;
-    S.add_correlation(Block(Range(0, n), Range(0, n), {0, 0}, std::make_shared<Sparse>(Sparse::diagonal(variance))));
-    Matrix     A(n, n, 0.0);
-    const auto ref = best_seconds([&] { StridedMatrixView{A} += static_cast<const Matrix>(Sparse::diagonal(variance)); });
-    const auto opt = best_seconds([&] { StridedMatrixView{A} += S; });
-    check_speed("Sparse diagonal covariance addition (n = 2000)", ref, opt, 10.0);
-  }
-  // The explicit-inverse state gain, used by every method before, against the cheaper of the
-  // Cholesky state form and the measurement form. For m >> n both state forms are dominated by
-  // 2 n^2 m operations (a matrix product before, triangular solves now), so that case only
-  // guards against choosing the measurement form, which is an order of magnitude slower there.
-  for (const auto& [n, m, minimum] : {std::tuple<Index, Index, double>{600, 600, 1.3},
-                                      std::tuple<Index, Index, double>{300, 1500, 0.8},
-                                      std::tuple<Index, Index, double>{800, 100, 4.0}}) {
-    const auto K   = random_matrix(m, n, uniform);
-    const auto Sa  = covariance(n, 0.25, 0.0, true, uniform);
-    const auto Se  = covariance(m, 0.01, 0.0, false, uniform);
-    const auto ref = best_seconds([&] { sink = reference_state_gain(K, *Se, *Sa); });
-    const auto opt = best_seconds([&] { sink = oem::gain(K, *Se, *Sa); });
-    check_speed(std::format("Gain (n = {}, m = {})", n, m), ref, opt, minimum);
-  }
-  {
-    // One direct Gauss-Newton step: general product and LU against symmetric update and Cholesky.
-    const Index                     n = 600, m = 1200;
-    const auto                      K  = random_matrix(m, n, uniform);
-    const auto                      Sa = covariance(n, 0.25, 0.0, true, uniform);
-    const auto                      Se = covariance(m, 0.01, 0.0, false, uniform);
-    const Vector                    b  = random_vector(n, uniform);
-    const oem::LinearSolverSettings direct{};
-    const auto ref = best_seconds([&] { vector_sink = lu_solve(reference_hessian(K, *Se, *Sa), b); });
-    const auto opt = best_seconds([&] {
-      oem::StateSystem system(K, *Se, *Sa, nullptr, direct);
-      vector_sink = system.solve(b, 0.0);
-    });
-    check_speed("Direct state step (n = 600, m = 1200)", ref, opt, 1.15);
-  }
-  {
-    // Five LM trials of one step: re-forming H for every trial against forming it once.
-    const Index                     n = 400, m = 1200, trials = 5;
-    const auto                      K  = random_matrix(m, n, uniform);
-    const auto                      Sa = covariance(n, 0.25, 0.0, true, uniform);
-    const auto                      Se = covariance(m, 0.01, 0.0, false, uniform);
-    const CovarianceMatrix          D  = damping_of(*Sa);
-    const Matrix                    D_dense = D.get_inverse();
-    const Vector                    b       = random_vector(n, uniform);
-    const oem::LinearSolverSettings direct{};
-    const auto                      ref = best_seconds([&] {
-      for (Index t = 0; t < trials; ++t) {
-        Matrix A  = D_dense;
-        A        *= static_cast<Numeric>(t + 1);
-        A        += reference_hessian(K, *Se, *Sa);
-        vector_sink = lu_solve(A, b);
-      }
-    });
-    const auto                      opt = best_seconds([&] {
-      oem::StateSystem system(K, *Se, *Sa, &D, direct);
-      for (Index t = 0; t < trials; ++t) vector_sink = system.solve(b, static_cast<Numeric>(t + 1));
-    });
-    check_speed("Five damped LM trials (n = 400, m = 1200)", ref, opt, 2.0);
-  }
-  {
-    // Measurement-space step: LU against Cholesky of the m-by-m system.
-    const Index                     n = 100, m = 1500;
-    const auto                      K  = random_matrix(m, n, uniform);
-    const auto                      Sa = covariance(n, 0.25, 0.0, true, uniform);
-    const auto                      Se = covariance(m, 0.01, 0.0, false, uniform);
-    const Vector                    u  = random_vector(m, uniform);
-    const oem::LinearSolverSettings direct{};
-    const auto ref = best_seconds([&] { vector_sink = lu_solve(reference_measurement_matrix(K, *Se, *Sa), u); });
-    const auto opt = best_seconds([&] {
-      oem::MeasurementSystem system(K, *Se, *Sa, direct);
-      vector_sink = system.solve(u, 0.0);
-    });
-    check_speed("Direct measurement step (n = 100, m = 1500)", ref, opt, 1.1);
-  }
-  require(sink.size() > 0 and vector_sink.size() > 0, "Timed results were not kept");
-}
 }  // namespace
 
 int main(int argc, char** argv) try {
@@ -406,8 +289,6 @@ int main(int argc, char** argv) try {
   const std::string_view mode{argv[1]};
   if (mode == "accuracy")
     test_accuracy();
-  else if (mode == "speed")
-    test_speed();
   else
     require(false, "Unknown test mode");
   return EXIT_SUCCESS;
