@@ -92,11 +92,12 @@ Matrix full_symmetric(const Matrix& lower) {
 
 //! Condition number of a symmetric positive-definite matrix.
 Numeric condition(const Matrix& A) {
-  const Index n = A.nrows();
+  const Index     n = A.nrows();
   Eigen::MatrixXd copy(n, n);
   for (Index i = 0; i < n; ++i)
     for (Index j = 0; j < n; ++j) copy(i, j) = A[i, j];
-  const Eigen::VectorXd values = Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd>(copy, Eigen::EigenvaluesOnly).eigenvalues();
+  const Eigen::VectorXd values =
+      Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd>(copy, Eigen::EigenvaluesOnly).eigenvalues();
   require(values.minCoeff() > 0, "Reference system is not positive definite");
   return values.maxCoeff() / values.minCoeff();
 }
@@ -174,9 +175,9 @@ struct Case {
 
 void check_accuracy(const Case& c) {
   Random     uniform;
-  const auto K  = random_matrix(c.m, c.n, uniform);
-  const auto Sa = covariance(c.n, 0.25, c.prior_rho, true, uniform);
-  const auto Se = covariance(c.m, 0.01, c.noise_rho, false, uniform);
+  const auto K     = random_matrix(c.m, c.n, uniform);
+  const auto Sa    = covariance(c.n, 0.25, c.prior_rho, true, uniform);
+  const auto Se    = covariance(c.m, 0.01, c.noise_rho, false, uniform);
   const auto label = [&](std::string_view what) { return std::format("{} ({})", what, c.name); };
 
   // Rounding is amplified by the solved system and by the noise covariance applied to K.
@@ -188,7 +189,8 @@ void check_accuracy(const Case& c) {
   // Normal-equation matrix: the symmetric update (diagonal Se) or product (correlated Se), lower triangle.
   {
     const Matrix H = full_symmetric(oem::normal_equations_matrix(K, *Se, *Sa));
-    check_close(relative_difference(H, H_ref), 16 * static_cast<Numeric>(c.m) * eps * cond_e, label("Normal-equation matrix"));
+    check_close(
+        relative_difference(H, H_ref), 16 * static_cast<Numeric>(c.m) * eps * cond_e, label("Normal-equation matrix"));
   }
 
   // Gains: Cholesky state form, reused factor and measurement form against the explicit inverse.
@@ -197,7 +199,8 @@ void check_accuracy(const Case& c) {
   {
     Matrix factor = oem::normal_equations_matrix(K, *Se, *Sa);
     cholesky_inplace(factor);
-    check_close(relative_difference(oem::state_gain(K, *Se, *Sa, &factor), G_ref), tol, label("Gain from reused factor"));
+    check_close(
+        relative_difference(oem::state_gain(K, *Se, *Sa, &factor), G_ref), tol, label("Gain from reused factor"));
   }
   const Matrix  M_ref  = reference_measurement_matrix(K, *Se, *Sa);
   const Numeric cond_m = condition(M_ref);
@@ -253,19 +256,21 @@ void test_covariance_addition() {
   for (Index i = 0; i < n1; i += 3) coupling->rw(i, (5 * i) % n2) = 0.1 * uniform();
   CovarianceMatrix S;
   S.add_correlation(Block(Range(0, n1), Range(0, n1), {0, 0}, std::make_shared<Sparse>(Sparse::diagonal(variance))));
-  S.add_correlation(Block(Range(n1, n2), Range(n1, n2), {1, 1}, std::make_shared<Matrix>(random_matrix(n2, n2, uniform))));
+  S.add_correlation(
+      Block(Range(n1, n2), Range(n1, n2), {1, 1}, std::make_shared<Matrix>(random_matrix(n2, n2, uniform))));
   S.add_correlation(Block(Range(0, n1), Range(n1, n2), {0, 1}, coupling));
 
-  const Matrix A = random_matrix(n, n, uniform);
+  const Matrix A          = random_matrix(n, n, uniform);
   Matrix       sparse_sum = A, dense_sum = A;
   StridedMatrixView{sparse_sum} += S;
-  dense_sum += static_cast<Matrix>(S);
-  check_close(relative_difference(sparse_sum, dense_sum), 0, "Covariance addition with sparse diagonal and cross blocks");
+  dense_sum                     += static_cast<Matrix>(S);
+  check_close(
+      relative_difference(sparse_sum, dense_sum), 0, "Covariance addition with sparse diagonal and cross blocks");
 
   // The inverse of a diagonal covariance is held as a sparse diagonal of reciprocals.
   CovarianceMatrix D;
   D.add_correlation(Block(Range(0, n1), Range(0, n1), {0, 0}, std::make_shared<Sparse>(Sparse::diagonal(variance))));
-  const auto prepared = D.prepared(true);
+  const auto prepared     = D.prepared(true);
   Matrix     with_inverse = random_matrix(n1, n1, uniform), expected = with_inverse;
   add_inv(with_inverse, *prepared);
   for (Index i = 0; i < n1; ++i) expected[i, i] += 1 / variance[i];

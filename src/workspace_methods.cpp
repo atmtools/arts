@@ -2304,6 +2304,9 @@ The refractive index lives under the *SurfacePropertyTag* key "scalar refractive
                          "atm_field",
                          "surf_field",
                          "subsurf_field",
+                         "atm_spectral_field",
+                         "surf_spectral_field",
+                         "subsurf_spectral_field",
                          "jac_targets",
                          "ray_point",
                          "spectral_rad_observer_agenda",
@@ -2979,6 +2982,48 @@ Overwrites all other functional toggles.
       .gin_desc  = {"Key to toggle"},
   };
 
+  {
+    //! The record of a method that sets a target of one field as manual
+    const auto set_manual =
+        [](const std::string& field, const std::string& key_type, ArrayOfArrayOfIndex python_generic_sorting) {
+          return WorkspaceMethodInternalRecord{
+              .desc                   = arts::format(R"--(Sets a target of *{0}* as manual.
+
+*measurement_jacPerturbationFromSensor* overwrites the derivative of a manual
+target.  It perturbs the data of the target in *{0}* by ``d``, one
+element at a time, and divides the change of *measurement_vec* by ``d``.
+The analytical derivative of the target is still computed before it is
+overwritten, so no work is saved.
+
+The perturbation is of the field itself, so the derivative is with regards to
+the field.  *measurement_jacTransformations* turns it into the derivative with
+regards to the model state, as it does for analytical derivatives.
+)--",
+                                                     field),
+              .author                 = {"Richard Larsson"},
+              .out                    = {"jac_targets"},
+              .in                     = {"jac_targets"},
+              .gin                    = {"key", "d"},
+              .gin_type               = {key_type, "Numeric"},
+              .python_generic_sorting = std::move(python_generic_sorting),
+              .gin_value              = {std::nullopt, std::nullopt},
+              .gin_desc               = {"Key of the target", "The perturbation of the field"},
+          };
+        };
+
+    auto atm  = set_manual("atm_field", AtmKeyValStruct{}.str, {AtmKeyValStruct{}.ord, {}});
+    atm.desc += "\nTargets that overlap the target share its model state and are perturbed with it.\n";
+    wsm_data["jac_targetsSetManualAtmTarget"]     = std::move(atm);
+    wsm_data["jac_targetsSetManualSurfaceTarget"] = set_manual("surf_field", "SurfaceKey,SurfacePropertyTag", {});
+    wsm_data["jac_targetsSetManualSubsurfaceTarget"] =
+        set_manual("subsurf_field", "SubsurfaceKey,SubsurfacePropertyTag", {});
+    wsm_data["jac_targetsSetManualAtmSpectralTarget"] = set_manual("atm_spectral_field", "AtmSpectralPropertyTag", {});
+    wsm_data["jac_targetsSetManualSurfaceSpectralTarget"] =
+        set_manual("surf_spectral_field", "SurfaceSpectralPropertyTag", {});
+    wsm_data["jac_targetsSetManualSubsurfaceSpectralTarget"] =
+        set_manual("subsurf_spectral_field", "SubsurfaceSpectralPropertyTag", {});
+  }
+
   wsm_data["jac_targetsInit"] = {
       .desc   = R"--(Initialize or reset the *jac_targets*.
 )--",
@@ -3088,7 +3133,7 @@ and so on, where :math:`t` is :math:`f_0` mapped to :math:`[-1, 1]` over the
 grid.  So all coefficients are frequency shifts, :math:`a` at the centre of
 the grid and :math:`a \pm b` at its edges.  The derivatives that are added
 to the *model_state_vec* are those with regards to a, b, etc..
-*measurement_jacAddSensorJacobianPerturbations* computes them.
+*measurement_jacPerturbationFromSensor* computes them.
 
 The GIN ``sensor_elem`` is the index of the sensor in *measurement_sensors*.
 )--",
@@ -4668,7 +4713,7 @@ The core calculations happens inside the *spectral_rad_observer_agenda*.
    the number of cores.
 
 The derivatives with regards to the sensor targets of *jac_targets* are
-left as zero, see *measurement_jacAddSensorJacobianPerturbations*.
+left as zero, see *measurement_jacPerturbationFromSensor*.
 )--",
       .author    = {"Richard Larsson"},
       .out       = {"measurement_vec", "measurement_jac"},
@@ -4677,6 +4722,9 @@ left as zero, see *measurement_jacAddSensorJacobianPerturbations*.
                     "atm_field",
                     "surf_field",
                     "subsurf_field",
+                    "atm_spectral_field",
+                    "surf_spectral_field",
+                    "subsurf_spectral_field",
                     "spectral_rad_transform_operator",
                     "spectral_rad_observer_agenda"},
       .gin       = {"kernel"},
@@ -4686,19 +4734,32 @@ left as zero, see *measurement_jacAddSensorJacobianPerturbations*.
       .pass_workspace = true,
   };
 
-  wsm_data["measurement_jacAddSensorJacobianPerturbations"] = {
+  wsm_data["measurement_jacPerturbationFromSensor"] = {
       .desc =
-          R"--(Adds the derivatives with regards to the sensor targets of *jac_targets* to *measurement_jac*.
+          R"--(Overwrites the derivatives of the manual targets of *jac_targets* in *measurement_jac*.
+
+A manual target has its derivative computed by perturbation instead of
+analytically.  Targets of the fields are manual when set so, e.g., by
+*jac_targetsSetManualAtmTarget*.  Sensor targets are always manual.  The
+analytical derivatives of the manual targets are overwritten, so no work is
+saved by setting a target as manual.
+
+Each element of a manual target of a field is perturbed by the ``d`` of the
+target, in a copy of the field, and *measurement_vec* is simulated again by
+*measurement_vecFromSensor* without Jacobian targets.  Its change, divided by
+``d``, is the derivative.  It is with regards to the field, as the analytical
+derivatives are, so call this method before *measurement_jacTransformations*.
+Targets that overlap a manual target share its model state and are perturbed
+with it.
 
 Each sensor target changes the frequency grid or the geometries of one sensor
 in *measurement_sensors* by a polynomial offset.  For each coefficient of the
-polynomial, that sensor is perturbed by the target's perturbation times the
-term of the coefficient and simulated again by *measurement_vecFromSensor*,
-without Jacobian targets.  Its change from *measurement_vec*, divided by the
-perturbation, is the derivative.
+polynomial, that sensor is perturbed by ``d`` times the term of the coefficient
+and simulated again.  Only the derivatives of the measurements of that sensor
+are overwritten.
 
 *measurement_vec* must be the result of *measurement_vecFromSensor* for the
-same *measurement_sensors*, so call this method directly after it.
+same inputs, so call this method directly after it.
 )--",
       .author         = {"Richard Larsson"},
       .out            = {"measurement_jac"},
@@ -4709,12 +4770,15 @@ same *measurement_sensors*, so call this method directly after it.
                          "atm_field",
                          "surf_field",
                          "subsurf_field",
+                         "atm_spectral_field",
+                         "surf_spectral_field",
+                         "subsurf_spectral_field",
                          "spectral_rad_transform_operator",
                          "spectral_rad_observer_agenda"},
       .gin            = {"kernel"},
       .gin_type       = {"String"},
       .gin_value      = {String{"Indexed"}},
-      .gin_desc       = {"The kernel of *measurement_vecFromSensor* for the perturbed sensors."},
+      .gin_desc       = {"The kernel of *measurement_vecFromSensor* for the perturbed simulations."},
       .pass_workspace = true,
   };
 
@@ -5693,13 +5757,24 @@ system (reduced dimensions for oemCalcReduced).
 
 )",
       .author           = {"Patrick Eriksson"},
-      .out              = {"oem", "atm_field", "abs_bands", "measurement_sensors", "surf_field", "subsurf_field"},
+      .out              = {"oem",
+                           "atm_field",
+                           "abs_bands",
+                           "measurement_sensors",
+                           "surf_field",
+                           "subsurf_field",
+                           "atm_spectral_field",
+                           "surf_spectral_field",
+                           "subsurf_spectral_field"},
       .in               = {"oem",
                            "atm_field",
                            "abs_bands",
                            "measurement_sensors",
                            "surf_field",
                            "subsurf_field",
+                           "atm_spectral_field",
+                           "surf_spectral_field",
+                           "subsurf_spectral_field",
                            "jac_targets",
                            "inversion_iterate_agenda"},
       .gin              = {"settings"},
@@ -6107,6 +6182,9 @@ Supply observations with *oemSetMeasurement* before calling this method.
                          "atm_field",
                          "surf_field",
                          "subsurf_field",
+                         "atm_spectral_field",
+                         "surf_spectral_field",
+                         "subsurf_spectral_field",
                          "spectral_rad_observer_agenda"},
       .gin            = {"pol"},
       .gin_type       = {"Stokvec"},
@@ -6122,38 +6200,6 @@ Supply observations with *oemSetMeasurement* before calling this method.
     vdisort.gin_value.clear();
     vdisort.gin_desc.clear();
     wsm_data["vdisort_settingsDownwellingObserver"] = std::move(vdisort);
-  }
-
-  {
-    const auto& other                                            = wsm_data.at("ray_pathFromPointAndDepth");
-    wsm_data["spectral_radSubsurfaceDisortEmissionWithJacobian"] = {
-        .desc           = R"--(Gets the spectral radiance from the path.
-
-The Jacobian is computed by perturbations.  Sensor and absorption data are
-not considered as part of the perturbations.
-
-The method wraps calling *spectral_radSubsurfaceDisortEmission* by perturbing
-*model_state_vec* for Jacobian calculations using *model_state_vecPerturbations*.
-)--",
-        .author         = {"Richard Larsson"},
-        .out            = {"spectral_rad", "spectral_rad_jac"},
-        .in             = {"freq_grid",
-                           "atm_field",
-                           "surf_field",
-                           "subsurf_field",
-                           "jac_targets",
-                           "ray_point",
-                           "quadrature_dimension",
-                           "fourier_mode_dimension",
-                           "legendre_polynomial_dimension",
-                           "disort_settings_agenda",
-                           "disort_settings_downwelling_wrapper_agenda"},
-        .gin            = {other.gin[0]},
-        .gin_type       = {other.gin_type[0]},
-        .gin_value      = {other.gin_value[0]},
-        .gin_desc       = {other.gin_desc[0]},
-        .pass_workspace = true,
-    };
   }
 
   wsm_data["disort_settingsOpticalThicknessFromPath"] = {
@@ -6398,8 +6444,8 @@ s across the plane of incidence:
 The sum is rotated into the basis of the outgoing ray.
 
 The derivatives are those of the reflected radiance by the targets of
-*spectral_rad_observer_agenda*.  Derivatives by surface, subsurface and
-spectral subsurface targets are not implemented.
+*spectral_rad_observer_agenda*.  It does not support analytical derivatives
+by surface, subsurface and spectral subsurface targets.
 )--",
       .author         = {"Richard Larsson"},
       .out            = {"spectral_rad", "spectral_rad_jac"},
@@ -6407,6 +6453,8 @@ spectral subsurface targets are not implemented.
                          "atm_field",
                          "surf_field",
                          "subsurf_field",
+                         "atm_spectral_field",
+                         "surf_spectral_field",
                          "subsurf_spectral_field",
                          "jac_targets",
                          "ray_point",

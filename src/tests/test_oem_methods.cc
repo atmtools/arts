@@ -69,6 +69,9 @@ struct Retrieval {
   ArrayOfSensor                 sensor;
   SurfaceField                  surf;
   SubsurfaceField               subsurf;
+  AtmSpectralField              atm_spectral;
+  SurfaceSpectralField          surf_spectral;
+  SubsurfaceSpectralField       subsurf_spectral;
   OptimalEstimationDiagnostics& diagnostics = data.diagnostics;
   JacobianTargets               targets;
   Vector&                       xa = data.model_state_vec_apriori;
@@ -154,6 +157,9 @@ struct Retrieval {
             sensor,
             surf,
             subsurf,
+            atm_spectral,
+            surf_spectral,
+            subsurf_spectral,
             targets,
             agenda,
             OptimalEstimationSettings{.method           = to<OptimalEstimationMethod>(method),
@@ -717,11 +723,25 @@ void test_failed_evaluation_invalidates_cache() {
   r.track_physical_state = true;
   r.forward(r.x, r.yf, r.jac, true);
   r.surf.ellipsoid[0] = r.x[0];
-  oem::AgendaWrapper wrapper(
-      &r.ws, 1, 1, r.jac, r.yf, r.x, &r.atm, &r.bands, &r.sensor, &r.surf, &r.subsurf, &r.targets, &r.agenda);
-  const Vector accepted = r.x;
-  const Vector trial    = Vector{2};
-  Vector       fit;
+  oem::AgendaWrapper wrapper(&r.ws,
+                             1,
+                             1,
+                             r.jac,
+                             r.yf,
+                             r.x,
+                             &r.atm,
+                             &r.bands,
+                             &r.sensor,
+                             &r.surf,
+                             &r.subsurf,
+                             &r.atm_spectral,
+                             &r.surf_spectral,
+                             &r.subsurf_spectral,
+                             &r.targets,
+                             &r.agenda);
+  const Vector       accepted = r.x;
+  const Vector       trial    = Vector{2};
+  Vector             fit;
   static_cast<void>(wrapper.jacobian(accepted, fit));
   static_cast<void>(wrapper.evaluate(accepted));
   require(r.calls == 0, "An initial cached pair must serve both derivative and value requests");
@@ -1015,9 +1035,9 @@ void test_cg_termination() {
   // Two distinct eigenvalues require two CG steps for this RHS. Hitting
   // the budget returns the current iterate and reports a warning.
   oem::ConjugateGradient limited(1e-12, 1);
-  int                    warnings  = 0;
-  limited.iteration_limit_warning  = [&] { ++warnings; };
-  const auto partial               = limited.solve(dense_operator(diagonal), rhs);
+  int                    warnings = 0;
+  limited.iteration_limit_warning = [&] { ++warnings; };
+  const auto partial              = limited.solve(dense_operator(diagonal), rhs);
   require(warnings == 1, "CG budget exhaustion did not warn");
   require(limited.stop_reason() == oem::CGStopReason::IterationLimit,
           "CG budget exhaustion did not retain its stop reason");

@@ -62,16 +62,8 @@ extern "C" void dgemm_(char   *transa,
   or C = alpha * A^T * A + beta * C (trans = 'T', A is k-by-n), all column-major.
   The other triangle of C is not referenced.
  */
-extern "C" void dsyrk_(char   *uplo,
-                       char   *trans,
-                       int    *n,
-                       int    *k,
-                       double *alpha,
-                       double *A,
-                       int    *lda,
-                       double *beta,
-                       double *C,
-                       int    *ldc);
+extern "C" void dsyrk_(
+    char *uplo, char *trans, int *n, int *k, double *alpha, double *A, int *lda, double *beta, double *C, int *ldc);
 
 //! BLAS triangular solve with multiple right-hand sides.
 /*!

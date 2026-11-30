@@ -106,10 +106,10 @@ assert len(ws.oem.measurement_vec_error_covmat.blocks) == 1
 
 evaluations = []
 
-def forward(atm, bands, sensors, surf, subsurf, state_targets, targets, state):
+def forward(atm, bands, sensors, surf, subsurf, atm_spectral, surf_spectral, subsurf_spectral, state_targets, targets, state):
     evaluations.append(True)
     jac = J if targets.x_size() else np.empty((0, 0))
-    return atm, bands, sensors, surf, subsurf, arts.Vector(J @ np.asarray(state)), arts.Matrix(jac)
+    return atm, bands, sensors, surf, subsurf, atm_spectral, surf_spectral, subsurf_spectral, arts.Vector(J @ np.asarray(state)), arts.Matrix(jac)
 
 
 ws.inversion_iterate_agendaSetOperator(f=forward)

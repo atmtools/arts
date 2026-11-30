@@ -75,19 +75,22 @@ class AgendaWrapper final : public ForwardModel {
    * \param[in] initial_state State described by arts_y and arts_jacobian, if they have matching sizes.
    * \param[in] inversion_iterate_agenda Pointer to the agenda.
    */
-  AgendaWrapper(const Workspace *const ws,
-                Index                  measurement_space_dimension,
-                Index                  state_space_dimension,
-                ::Matrix              &arts_jacobian,
-                ::Vector              &arts_y,
-                const ::Vector        &initial_state,
-                AtmField              *atm_field,
-                AbsorptionBands       *abs_bands,
-                ArrayOfSensor         *measurement_sensors,
-                SurfaceField          *surf_field,
-                SubsurfaceField       *subsurf_field,
-                const JacobianTargets *jac_targets,
-                const Agenda          *inversion_iterate_agenda)
+  AgendaWrapper(const Workspace *const   ws,
+                Index                    measurement_space_dimension,
+                Index                    state_space_dimension,
+                ::Matrix                &arts_jacobian,
+                ::Vector                &arts_y,
+                const ::Vector          &initial_state,
+                AtmField                *atm_field,
+                AbsorptionBands         *abs_bands,
+                ArrayOfSensor           *measurement_sensors,
+                SurfaceField            *surf_field,
+                SubsurfaceField         *subsurf_field,
+                AtmSpectralField        *atm_spectral_field,
+                SurfaceSpectralField    *surf_spectral_field,
+                SubsurfaceSpectralField *subsurf_spectral_field,
+                const JacobianTargets   *jac_targets,
+                const Agenda            *inversion_iterate_agenda)
       : m(measurement_space_dimension),
         n(state_space_dimension),
         inversion_iterate_agenda_(inversion_iterate_agenda),
@@ -97,6 +100,9 @@ class AgendaWrapper final : public ForwardModel {
         sensor(measurement_sensors),
         surf(surf_field),
         subsurf(subsurf_field),
+        atm_spectral(atm_spectral_field),
+        surf_spectral(surf_spectral_field),
+        subsurf_spectral(subsurf_spectral_field),
         jacobian_(arts_jacobian),
         ws_(ws),
         yi_(arts_y),
@@ -163,6 +169,9 @@ class AgendaWrapper final : public ForwardModel {
                                     *sensor,
                                     *surf,
                                     *subsurf,
+                                    *atm_spectral,
+                                    *surf_spectral,
+                                    *subsurf_spectral,
                                     yi_,
                                     jacobian,
                                     *jacs,
@@ -181,15 +190,18 @@ class AgendaWrapper final : public ForwardModel {
     measurement_valid_ = true;
   }
 
-  const Index            m;
-  const Index            n;
-  const Agenda          *inversion_iterate_agenda_;
-  const JacobianTargets *jacs;
-  AtmField              *atm;
-  AbsorptionBands       *absdata;
-  ArrayOfSensor         *sensor;
-  SurfaceField          *surf;
-  SubsurfaceField       *subsurf;
+  const Index              m;
+  const Index              n;
+  const Agenda            *inversion_iterate_agenda_;
+  const JacobianTargets   *jacs;
+  AtmField                *atm;
+  AbsorptionBands         *absdata;
+  ArrayOfSensor           *sensor;
+  SurfaceField            *surf;
+  SubsurfaceField         *subsurf;
+  AtmSpectralField        *atm_spectral;
+  SurfaceSpectralField    *surf_spectral;
+  SubsurfaceSpectralField *subsurf_spectral;
   // Borrow the workspace outputs rather than copying them into and out of the adapter.
   ::Matrix              &jacobian_;
   const Workspace *const ws_;

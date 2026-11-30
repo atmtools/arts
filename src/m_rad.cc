@@ -143,6 +143,9 @@ void simulate(const Workspace                         &ws,
               const AtmField                          &atm_field,
               const SurfaceField                      &surf_field,
               const SubsurfaceField                   &subsurf_field,
+              const AtmSpectralField                  &atm_spectral_field,
+              const SurfaceSpectralField              &surf_spectral_field,
+              const SubsurfaceSpectralField           &subsurf_spectral_field,
               const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
               const Agenda                            &spectral_rad_observer_agenda) {
   ArrayOfPropagationPathPoint ray_path;
@@ -158,6 +161,9 @@ void simulate(const Workspace                         &ws,
                                                        atm_field,
                                                        surf_field,
                                                        subsurf_field,
+                                                       atm_spectral_field,
+                                                       surf_spectral_field,
+                                                       subsurf_spectral_field,
                                                        spectral_rad_observer_agenda,
                                                        lws);
   if (lws) *lws = std::move(used);
@@ -174,6 +180,9 @@ void low_memory(const Workspace                         &ws,
                 const AtmField                          &atm_field,
                 const SurfaceField                      &surf_field,
                 const SubsurfaceField                   &subsurf_field,
+                const AtmSpectralField                  &atm_spectral_field,
+                const SurfaceSpectralField              &surf_spectral_field,
+                const SubsurfaceSpectralField           &subsurf_spectral_field,
                 const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
                 const Agenda                            &spectral_rad_observer_agenda) {
   ARTS_TIME_REPORT
@@ -208,6 +217,9 @@ void low_memory(const Workspace                         &ws,
                    atm_field,
                    surf_field,
                    subsurf_field,
+                   atm_spectral_field,
+                   surf_spectral_field,
+                   subsurf_spectral_field,
                    spectral_rad_transform_operator,
                    spectral_rad_observer_agenda);
 
@@ -243,6 +255,9 @@ void high_performance(const Workspace                         &ws,
                       const AtmField                          &atm_field,
                       const SurfaceField                      &surf_field,
                       const SubsurfaceField                   &subsurf_field,
+                      const AtmSpectralField                  &atm_spectral_field,
+                      const SurfaceSpectralField              &surf_spectral_field,
+                      const SubsurfaceSpectralField           &subsurf_spectral_field,
                       const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
                       const Agenda                            &spectral_rad_observer_agenda) {
   ARTS_TIME_REPORT
@@ -283,6 +298,9 @@ void high_performance(const Workspace                         &ws,
                    atm_field,
                    surf_field,
                    subsurf_field,
+                   atm_spectral_field,
+                   surf_spectral_field,
+                   subsurf_spectral_field,
                    spectral_rad_transform_operator,
                    spectral_rad_observer_agenda);
         } catch (const std::exception &e) {
@@ -338,6 +356,9 @@ void indexed(const Workspace                         &ws,
              const AtmField                          &atm_field,
              const SurfaceField                      &surf_field,
              const SubsurfaceField                   &subsurf_field,
+             const AtmSpectralField                  &atm_spectral_field,
+             const SurfaceSpectralField              &surf_spectral_field,
+             const SubsurfaceSpectralField           &subsurf_spectral_field,
              const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
              const Agenda                            &spectral_rad_observer_agenda) {
   ARTS_TIME_REPORT
@@ -381,6 +402,9 @@ void indexed(const Workspace                         &ws,
                    atm_field,
                    surf_field,
                    subsurf_field,
+                   atm_spectral_field,
+                   surf_spectral_field,
+                   subsurf_spectral_field,
                    spectral_rad_transform_operator,
                    spectral_rad_observer_agenda);
 
@@ -448,6 +472,9 @@ void measurement_vecFromSensor(const Workspace                         &ws,
                                const AtmField                          &atm_field,
                                const SurfaceField                      &surf_field,
                                const SubsurfaceField                   &subsurf_field,
+                               const AtmSpectralField                  &atm_spectral_field,
+                               const SurfaceSpectralField              &surf_spectral_field,
+                               const SubsurfaceSpectralField           &subsurf_spectral_field,
                                const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
                                const Agenda                            &spectral_rad_observer_agenda,
                                const String                            &kernel) try {
@@ -476,6 +503,9 @@ void measurement_vecFromSensor(const Workspace                         &ws,
                  atm_field,
                  surf_field,
                  subsurf_field,
+                 atm_spectral_field,
+                 surf_spectral_field,
+                 subsurf_spectral_field,
                  spectral_rad_transform_operator,
                  spectral_rad_observer_agenda);
       break;
@@ -488,6 +518,9 @@ void measurement_vecFromSensor(const Workspace                         &ws,
                        atm_field,
                        surf_field,
                        subsurf_field,
+                       atm_spectral_field,
+                       surf_spectral_field,
+                       subsurf_spectral_field,
                        spectral_rad_transform_operator,
                        spectral_rad_observer_agenda);
       break;
@@ -500,6 +533,9 @@ void measurement_vecFromSensor(const Workspace                         &ws,
               atm_field,
               surf_field,
               subsurf_field,
+              atm_spectral_field,
+              surf_spectral_field,
+              subsurf_spectral_field,
               spectral_rad_transform_operator,
               spectral_rad_observer_agenda);
       break;
@@ -507,18 +543,89 @@ void measurement_vecFromSensor(const Workspace                         &ws,
 }
 ARTS_METHOD_ERROR_CATCH
 
-void measurement_jacAddSensorJacobianPerturbations(
-    const Workspace                         &ws,
-    Matrix                                  &measurement_jac,
-    const Vector                            &measurement_vec,
-    const ArrayOfSensor                     &measurement_sensors,
-    const JacobianTargets                   &jac_targets,
-    const AtmField                          &atm_field,
-    const SurfaceField                      &surf_field,
-    const SubsurfaceField                   &subsurf_field,
-    const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
-    const Agenda                            &spectral_rad_observer_agenda,
-    const String                            &kernel) try {
+namespace {
+/** Overwrites the derivatives of the manual targets of a field by perturbing copies of the field
+ *
+ * The elements of the model state of all manual targets are perturbed in
+ * parallel, each thread in its own copy of the field.  Each element is restored
+ * after its simulation, so one copy serves all elements that a thread perturbs.
+ * The data of a target and of the targets that overlap it share its model
+ * state, so they are perturbed together.
+ *
+ * simulate returns the measurement vector for the perturbed field.
+ */
+template <typename Target, typename Field> void perturb_field(Matrix                    &measurement_jac,
+                                                              const Vector              &measurement_vec,
+                                                              const std::vector<Target> &targets,
+                                                              const Field               &field,
+                                                              const auto                &simulate) {
+  //! The manual elements, as the index of the target and the element of its model state
+  std::vector<std::pair<Size, Size>> elements;
+  for (Size it = 0; it < targets.size(); it++) {
+    const Target &target = targets[it];
+    if (not target.manual or Jacobian::is_overlap(target)) continue;
+    for (Size k = 0; k < target.x_size; k++) elements.emplace_back(it, k);
+  }
+
+  if (elements.empty()) return;
+
+  std::string error{};
+
+#pragma omp parallel if (arts_omp_parallel(elements.size()))
+  {
+    Field perturbed = field;
+
+#pragma omp for schedule(dynamic)
+    for (Size ie = 0; ie < elements.size(); ie++) {
+      const Target &target = targets[elements[ie].first];
+      const Size    k      = elements[ie].second;
+
+      try {
+        std::vector<VectorView> data{perturbed[target.type].flat_view()};
+        if constexpr (requires { target.overlap_key; }) {
+          for (const Target &other : targets) {
+            if (other.overlap and other.overlap_key == target.type) data.push_back(perturbed[other.type].flat_view());
+          }
+        }
+
+        Vector original(data.size());
+        for (Size i = 0; i < data.size(); i++) {
+          original[i]  = data[i][k];
+          data[i][k]  += target.d;
+        }
+
+        const Vector y = simulate(perturbed);
+
+        for (Size i = 0; i < data.size(); i++) data[i][k] = original[i];
+
+        for (Size iy = 0; iy < y.size(); iy++) {
+          measurement_jac[iy, target.x_start + k] = (y[iy] - measurement_vec[iy]) / target.d;
+        }
+      } catch (const std::exception &e) {
+#pragma omp critical
+        if (error.empty()) error = arts::format("Target {}, element {}:\n{}", target.type, k, e.what());
+      }
+    }
+  }
+
+  if (not error.empty()) arts::user_error("{}", error);
+}
+}  // namespace
+
+void measurement_jacPerturbationFromSensor(const Workspace                         &ws,
+                                           Matrix                                  &measurement_jac,
+                                           const Vector                            &measurement_vec,
+                                           const ArrayOfSensor                     &measurement_sensors,
+                                           const JacobianTargets                   &jac_targets,
+                                           const AtmField                          &atm_field,
+                                           const SurfaceField                      &surf_field,
+                                           const SubsurfaceField                   &subsurf_field,
+                                           const AtmSpectralField                  &atm_spectral_field,
+                                           const SurfaceSpectralField              &surf_spectral_field,
+                                           const SubsurfaceSpectralField           &subsurf_spectral_field,
+                                           const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
+                                           const Agenda                            &spectral_rad_observer_agenda,
+                                           const String                            &kernel) try {
   ARTS_TIME_REPORT
 
   const Size ny = measurement_size(measurement_sensors);
@@ -530,7 +637,91 @@ void measurement_jacAddSensorJacobianPerturbations(
 
   const JacobianTargets no_targets{};
 
-  for (const auto &target : jac_targets.sensor) {
+  //! The measurement vector of sensors for the fields, without derivatives
+  const auto measurement = [&](const ArrayOfSensor           &sensors,
+                               const AtmField                &atm,
+                               const SurfaceField            &surf,
+                               const SubsurfaceField         &subsurf,
+                               const AtmSpectralField        &atm_spectral,
+                               const SurfaceSpectralField    &surf_spectral,
+                               const SubsurfaceSpectralField &subsurf_spectral) {
+    Vector y;
+    Matrix jac;
+    measurement_vecFromSensor(ws,
+                              y,
+                              jac,
+                              sensors,
+                              no_targets,
+                              atm,
+                              surf,
+                              subsurf,
+                              atm_spectral,
+                              surf_spectral,
+                              subsurf_spectral,
+                              spectral_rad_transform_operator,
+                              spectral_rad_observer_agenda,
+                              kernel);
+    return y;
+  };
+
+  perturb_field(measurement_jac, measurement_vec, jac_targets.atm, atm_field, [&](const AtmField &f) {
+    return measurement(measurement_sensors,
+                       f,
+                       surf_field,
+                       subsurf_field,
+                       atm_spectral_field,
+                       surf_spectral_field,
+                       subsurf_spectral_field);
+  });
+  perturb_field(measurement_jac, measurement_vec, jac_targets.surf, surf_field, [&](const SurfaceField &f) {
+    return measurement(measurement_sensors,
+                       atm_field,
+                       f,
+                       subsurf_field,
+                       atm_spectral_field,
+                       surf_spectral_field,
+                       subsurf_spectral_field);
+  });
+  perturb_field(measurement_jac, measurement_vec, jac_targets.subsurf, subsurf_field, [&](const SubsurfaceField &f) {
+    return measurement(
+        measurement_sensors, atm_field, surf_field, f, atm_spectral_field, surf_spectral_field, subsurf_spectral_field);
+  });
+  perturb_field(
+      measurement_jac, measurement_vec, jac_targets.atm_spectral, atm_spectral_field, [&](const AtmSpectralField &f) {
+        return measurement(
+            measurement_sensors, atm_field, surf_field, subsurf_field, f, surf_spectral_field, subsurf_spectral_field);
+      });
+  perturb_field(
+      measurement_jac,
+      measurement_vec,
+      jac_targets.surf_spectral,
+      surf_spectral_field,
+      [&](const SurfaceSpectralField &f) {
+        return measurement(
+            measurement_sensors, atm_field, surf_field, subsurf_field, atm_spectral_field, f, subsurf_spectral_field);
+      });
+  perturb_field(
+      measurement_jac,
+      measurement_vec,
+      jac_targets.subsurf_spectral,
+      subsurf_spectral_field,
+      [&](const SubsurfaceSpectralField &f) {
+        return measurement(
+            measurement_sensors, atm_field, surf_field, subsurf_field, atm_spectral_field, surf_spectral_field, f);
+      });
+
+  //! The polynomial offset of each sensor target, and the sensor grid that it offsets
+  struct SensorOffset {
+    Size   isensor;
+    Size   start;
+    Matrix dgrid;
+    Vector grid;
+  };
+
+  std::vector<SensorOffset>          offsets;
+  std::vector<std::pair<Size, Size>> coefficients;
+  for (Size it = 0; it < jac_targets.sensor.size(); it++) {
+    const auto &target = jac_targets.sensor[it];
     if (target.type.sensor_elem < 0 or static_cast<Size>(target.type.sensor_elem) >= measurement_sensors.size())
       arts::user_error("Bad sensor {}, out-of-bounds", target);
 
@@ -541,45 +732,58 @@ void measurement_jacAddSensorJacobianPerturbations(
     const auto *poly = target.inverse_state.target<polyinv_sensor_offset_t>();
     if (poly == nullptr)
       arts::user_error(R"(Sensor "{}": target {} has no polynomial offset model)", sensor.name(), target.type);
-    const Matrix dgrid = poly->normalized()();
-    const Vector grid  = sensor.flat(target.type.type);
-    if (static_cast<Size>(dgrid.nrows()) != grid.size() or static_cast<Size>(dgrid.ncols()) != target.x_size)
+
+    auto &offset = offsets.emplace_back(SensorOffset{.isensor = isensor,
+                                                     .start   = measurement_start(measurement_sensors, isensor),
+                                                     .dgrid   = poly->normalized()(),
+                                                     .grid    = sensor.flat(target.type.type)});
+    if (static_cast<Size>(offset.dgrid.nrows()) != offset.grid.size() or
+        static_cast<Size>(offset.dgrid.ncols()) != target.x_size)
       arts::user_error(
           R"(Sensor "{}": target {} has a polynomial offset model of shape {:B,} for {} grid points and {} coefficients)",
           sensor.name(),
           target.type,
-          dgrid.shape(),
-          grid.size(),
+          offset.dgrid.shape(),
+          offset.grid.size(),
           target.x_size);
 
-    const Size    start = measurement_start(measurement_sensors, isensor);
-    const Numeric d     = target.d;
+    for (Size k = 0; k < target.x_size; k++) coefficients.emplace_back(it, k);
+  }
 
-    for (Size k = 0; k < target.x_size; k++) {
-      ArrayOfSensor perturbed{sensor};
+  std::string error{};
 
-      Vector x = grid;
-      for (Size i = 0; i < x.size(); i++) x[i] += d * dgrid[i, k];
+  //! Each coefficient of each sensor target perturbs and simulates a copy of its sensor only
+#pragma omp parallel for if (arts_omp_parallel(coefficients.size())) schedule(dynamic)
+  for (Size ic = 0; ic < coefficients.size(); ic++) {
+    const auto         &target = jac_targets.sensor[coefficients[ic].first];
+    const SensorOffset &offset = offsets[coefficients[ic].first];
+    const Size          k      = coefficients[ic].second;
+
+    try {
+      ArrayOfSensor perturbed{measurement_sensors[offset.isensor]};
+
+      Vector x = offset.grid;
+      for (Size i = 0; i < x.size(); i++) x[i] += target.d * offset.dgrid[i, k];
       perturbed.front().unflatten(x, target.type.type);
 
-      Vector y;
-      Matrix jac;
-      measurement_vecFromSensor(ws,
-                                y,
-                                jac,
-                                perturbed,
-                                no_targets,
-                                atm_field,
-                                surf_field,
-                                subsurf_field,
-                                spectral_rad_transform_operator,
-                                spectral_rad_observer_agenda,
-                                kernel);
+      const Vector y = measurement(perturbed,
+                                   atm_field,
+                                   surf_field,
+                                   subsurf_field,
+                                   atm_spectral_field,
+                                   surf_spectral_field,
+                                   subsurf_spectral_field);
 
       for (Size ie = 0; ie < y.size(); ie++) {
-        measurement_jac[start + ie, target.x_start + k] += (y[ie] - measurement_vec[start + ie]) / d;
+        measurement_jac[offset.start + ie, target.x_start + k] =
+            (y[ie] - measurement_vec[offset.start + ie]) / target.d;
       }
+    } catch (const std::exception &e) {
+#pragma omp critical
+      if (error.empty()) error = arts::format("Target {}, coefficient {}:\n{}", target.type, k, e.what());
     }
   }
+
+  if (not error.empty()) arts::user_error("{}", error);
 }
 ARTS_METHOD_ERROR_CATCH

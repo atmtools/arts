@@ -239,10 +239,10 @@ class GaussNewton final : public Optimizer {
 
   [[nodiscard]] Vector step(const Vector& x, const Vector& g, StepSystem& B, Objective& J) override;
 
-  [[nodiscard]] bool    step_accepted() const override { return accepted; }
-  [[nodiscard]] bool    stop_iteration() const override { return not accepted; }
-  [[nodiscard]] Numeric tolerance() const override { return tol; }
-  [[nodiscard]] Index   maximum_iterations() const override { return max_iter; }
+  [[nodiscard]] bool        step_accepted() const override { return accepted; }
+  [[nodiscard]] bool        stop_iteration() const override { return not accepted; }
+  [[nodiscard]] Numeric     tolerance() const override { return tol; }
+  [[nodiscard]] Index       maximum_iterations() const override { return max_iter; }
   [[nodiscard]] const char* name() const override { return "Gauss-Newton"; }
 
  private:
@@ -273,8 +273,8 @@ class LevenbergMarquardt final : public Optimizer {
   [[nodiscard]] bool stop_iteration() const override { return stop != LMStopReason::None; }
   [[nodiscard]] bool converged() const override { return stop == LMStopReason::Stationary; }
   /** Zero while the damping exceeds the convergence damping limit, so no state change can converge. */
-  [[nodiscard]] Numeric tolerance() const override;
-  [[nodiscard]] Index   maximum_iterations() const override { return max_iter; }
+  [[nodiscard]] Numeric                tolerance() const override;
+  [[nodiscard]] Index                  maximum_iterations() const override { return max_iter; }
   [[nodiscard]] const char*            name() const override { return "Levenberg-Marquardt"; }
   [[nodiscard]] std::optional<Numeric> damping() const override { return lambda; }
 

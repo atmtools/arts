@@ -457,8 +457,8 @@ void mult(StridedVectorView y, const Sparse& M, StridedConstVectorView x) {
 
   // Typedefs for Eigen interface
   using EigenColumnVector = Eigen::Matrix<Numeric, Eigen::Dynamic, 1, Eigen::ColMajor>;
-  using Stride = Eigen::Stride<1, Eigen::Dynamic>;
-  using ColumnMap = Eigen::Map<EigenColumnVector, 0, Stride>;
+  using Stride            = Eigen::Stride<1, Eigen::Dynamic>;
+  using ColumnMap         = Eigen::Map<EigenColumnVector, 0, Stride>;
 
   Numeric* data;
   data = const_cast<Numeric*>(x.data_handle());
@@ -491,8 +491,8 @@ void transpose_mult(StridedVectorView y, const Sparse& M, StridedConstVectorView
 
   // Typedefs for Eigen interface
   using EigenColumnVector = Eigen::Matrix<Numeric, 1, Eigen::Dynamic, Eigen::RowMajor>;
-  using Stride = Eigen::Stride<1, Eigen::Dynamic>;
-  using ColumnMap = Eigen::Map<EigenColumnVector, 0, Stride>;
+  using Stride            = Eigen::Stride<1, Eigen::Dynamic>;
+  using ColumnMap         = Eigen::Map<EigenColumnVector, 0, Stride>;
 
   Numeric* data;
   data = const_cast<Numeric*>(x.data_handle());
@@ -529,8 +529,8 @@ void mult(StridedMatrixView A, const Sparse& B, const StridedConstMatrixView& C)
 
   // Typedefs for Eigen interface
   using EigenMatrix = Eigen::Matrix<Numeric, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
-  using Stride = Eigen::Stride<Eigen::Dynamic, Eigen::Dynamic>;
-  using MatrixMap = Eigen::Map<EigenMatrix, 0, Stride>;
+  using Stride      = Eigen::Stride<Eigen::Dynamic, Eigen::Dynamic>;
+  using MatrixMap   = Eigen::Map<EigenMatrix, 0, Stride>;
 
   Index row_stride, column_stride;
   row_stride    = C.stride(0);
@@ -576,8 +576,8 @@ void mult(StridedMatrixView A, const StridedConstMatrixView& B, const Sparse& C)
 
   // Typedefs for Eigen interface.
   using EigenMatrix = Eigen::Matrix<Numeric, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
-  using Stride = Eigen::Stride<Eigen::Dynamic, Eigen::Dynamic>;
-  using MatrixMap = Eigen::Map<EigenMatrix, 0, Stride>;
+  using Stride      = Eigen::Stride<Eigen::Dynamic, Eigen::Dynamic>;
+  using MatrixMap   = Eigen::Map<EigenMatrix, 0, Stride>;
 
   Index row_stride, column_stride;
   row_stride    = B.stride(0);

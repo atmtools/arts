@@ -32,13 +32,13 @@ retained_jac = arts.Matrix(jac_values)
 retained_inputs = []
 
 
-def forward(atm, bands, sensor, surf, subsurf, state_targets, targets, state):
+def forward(atm, bands, sensor, surf, subsurf, atm_spectral, surf_spectral, subsurf_spectral, state_targets, targets, state):
     np.testing.assert_array_equal(state, [0.5, -0.25])
     np.testing.assert_array_equal(surf.ellipsoid, [2, 1])
     retained_inputs.append((state, surf))
     jac = retained_jac if targets.x_size() else arts.Matrix()
     # The same Python objects can be returned repeatedly and kept by the caller.
-    return atm, bands, sensor, surf, subsurf, retained_fit, jac
+    return atm, bands, sensor, surf, subsurf, atm_spectral, surf_spectral, subsurf_spectral, retained_fit, jac
 
 
 operator = arts.inversion_iterate_agendaOperator(forward)

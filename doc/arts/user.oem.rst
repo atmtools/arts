@@ -118,6 +118,24 @@ description states.  Examples are the scattering species' derivatives by
 their spectral properties (see :doc:`user.scattering_species`) and
 ``spectral_radSurfaceDepolarization``'s by its depolarization factor.
 
+Derivatives by perturbation
+===========================
+
+A target can be set as manual with a perturbation ``d``, e.g., by
+``jac_targetsSetManualSubsurfaceTarget``.
+``measurement_jacPerturbationFromSensor``, which the predefined
+``measurement_inversion_agenda`` calls after ``measurement_vecFromSensor``,
+then overwrites the derivatives of the target.  It perturbs the field of the
+target by ``d``, one element at a time, and simulates the measurement again.
+The analytical derivatives are still computed first, so setting a target as
+manual saves no work.  It gives the derivatives that the methods in use do not
+compute.  Sensor targets are always computed this way.
+
+.. code-block:: python
+
+   ws.oemAddSubsurface(target="t", matrix=np.diag(np.full(nz, 1e-1)))
+   ws.jac_targetsSetManualSubsurfaceTarget(key="t", d=0.1)
+
 Checking manually edited data
 =============================
 

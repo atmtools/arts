@@ -111,7 +111,7 @@ template <typename T> void disort_settingsLayerThermalEmissionLinearInTauImpl(Di
   if (not same_shape({nv, N - 1}, disort_settings.optical_thicknesses))
     arts::user_error("Incorrect shape: [{}, {}] vs {:B,}", nv, N - 1, disort_settings.optical_thicknesses.shape());
 
-#pragma omp parallel for if (not arts_omp_in_parallel())
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nv)))
   for (Size iv = 0; iv < nv; iv++) {
     const Numeric& f = freq_grid[iv];
 
@@ -159,7 +159,7 @@ void disort_settingsLayerNonThermalEmissionLinearInTau(DisortSettings&          
   if (not same_shape({nv, N - 1}, disort_settings.optical_thicknesses))
     arts::user_error("Incorrect shape: [{}, {}] vs {:B,}", nv, N - 1, disort_settings.optical_thicknesses.shape());
 
-#pragma omp parallel for if (not arts_omp_in_parallel())
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nv)))
   for (Size iv = 0; iv < nv; iv++) {
     const Numeric& f = freq_grid[iv];
 
@@ -304,6 +304,9 @@ void disort_settingsDownwellingObserver(const Workspace&                   ws,
                                         const AtmField&                    atm_field,
                                         const SurfaceField&                surf_field,
                                         const SubsurfaceField&             subsurf_field,
+                                        const AtmSpectralField&            atm_spectral_field,
+                                        const SurfaceSpectralField&        surf_spectral_field,
+                                        const SubsurfaceSpectralField&     subsurf_spectral_field,
                                         const Agenda&                      spectral_rad_observer_agenda,
                                         const Stokvec&                     pol) {
   ARTS_TIME_REPORT
@@ -333,7 +336,8 @@ void disort_settingsDownwellingObserver(const Workspace&                   ws,
 
   String error{};
 
-#pragma omp parallel for if (not arts_omp_in_parallel()) firstprivate(spectral_rad, spectral_rad_jac, ray_path_up)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(N))) \
+    firstprivate(spectral_rad, spectral_rad_jac, ray_path_up)
   for (Index i = 0; i < N; i++) {
     try {
       spectral_rad_observer_agendaExecute(ws,
@@ -347,6 +351,9 @@ void disort_settingsDownwellingObserver(const Workspace&                   ws,
                                           atm_field,
                                           surf_field,
                                           subsurf_field,
+                                          atm_spectral_field,
+                                          surf_spectral_field,
+                                          subsurf_spectral_field,
                                           spectral_rad_observer_agenda);
 
       for (Index iv = 0; iv < nv; iv++) { limit[iv, 0, i] = dot(spectral_rad[iv], pol); }
@@ -846,7 +853,7 @@ void disort_settingsLegendreCoefficientsFromPath(
   Vector invfac(L);
   for (Index j = 0; j < L; j++) { invfac[j] = 1.0 / std::sqrt(2 * j + 1); }
 
-#pragma omp parallel for if (not arts_omp_in_parallel()) collapse(3)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(N * F * L))) collapse(3)
   for (Size i = 0; i < N; i++) {
     for (Index iv = 0; iv < F; iv++) {
       for (Index j = 0; j < L; j++) {
@@ -857,7 +864,7 @@ void disort_settingsLegendreCoefficientsFromPath(
     }
   }
 
-#pragma omp parallel for if (not arts_omp_in_parallel()) collapse(2)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(N * F))) collapse(2)
   for (Size i = 0; i < N; i++) {
     for (Index iv = 0; iv < F; iv++) {
       // Disort wants the first value to be 1.0, so we normalize
@@ -924,7 +931,7 @@ void disort_settingsSingleScatteringAlbedoFromPath(DisortSettings&              
                      std::array{F, static_cast<Index>(N)},
                      disort_settings.single_scattering_albedo.shape());
 
-#pragma omp parallel for if (not arts_omp_in_parallel()) collapse(2)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(N * F))) collapse(2)
   for (Size i = 0; i < N; i++) {
     for (Index iv = 0; iv < F; iv++) {
       const Numeric ext_upper      = spectral_propmat_path[i].K[iv][0];

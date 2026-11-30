@@ -278,8 +278,8 @@ void cholesky_solve_columns_inplace(MatrixView B, ConstMatrixView L) {
   // With the column-major factor A = U^T U, solve Z U = B^T, then X^T U^T = Z.
   char   side = 'R', uplo = 'U', no_trans = 'N', trans = 'T', diag = 'N';
   int    n_int = static_cast<int>(n), k_int = static_cast<int>(k);
-  double one   = 1.0;
-  auto*  U     = const_cast<double*>(L.data_handle());
+  double one = 1.0;
+  auto*  U   = const_cast<double*>(L.data_handle());
   dtrsm_(&side, &uplo, &no_trans, &diag, &k_int, &n_int, &one, U, &n_int, B.data_handle(), &k_int);
   dtrsm_(&side, &uplo, &trans, &diag, &k_int, &n_int, &one, U, &n_int, B.data_handle(), &k_int);
 }
@@ -293,7 +293,16 @@ void gram_lower(MatrixView C, ConstMatrixView A) {
   char   uplo = 'U', trans = 'N';
   int    n_int = static_cast<int>(n), k_int = static_cast<int>(k), lda = n_int;
   double alpha = 1.0, beta = 0.0;
-  dsyrk_(&uplo, &trans, &n_int, &k_int, &alpha, const_cast<double*>(A.data_handle()), &lda, &beta, C.data_handle(), &n_int);
+  dsyrk_(&uplo,
+         &trans,
+         &n_int,
+         &k_int,
+         &alpha,
+         const_cast<double*>(A.data_handle()),
+         &lda,
+         &beta,
+         C.data_handle(),
+         &n_int);
 }
 
 Numeric solve(StridedComplexVectorView      x,

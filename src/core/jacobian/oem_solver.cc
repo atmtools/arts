@@ -259,8 +259,8 @@ Matrix state_gain(const Matrix&           K,
 }
 
 bool measurement_gain_is_cheaper(Index m, Index n, bool reused_factor) {
-  const auto M = static_cast<Numeric>(m), N = static_cast<Numeric>(n);
-  const Numeric state = reused_factor ? 2 * N * N * M : 3 * N * N * M + N * N * N / 3;
+  const auto    M = static_cast<Numeric>(m), N = static_cast<Numeric>(n);
+  const Numeric state       = reused_factor ? 2 * N * N * M : 3 * N * N * M + N * N * N / 3;
   const Numeric measurement = 4 * M * M * N + M * M * M / 3;
   return measurement < state;
 }

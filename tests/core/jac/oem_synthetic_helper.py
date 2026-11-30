@@ -66,7 +66,7 @@ def workspace(nonlinear=False, *, calls=None, fail_at=None, evaluator=None):
         ws.oem.model_state_covmat = arts.CovarianceMatrix(SA)
         ws.oem.measurement_vec_error_covmat = arts.CovarianceMatrix(SE)
 
-    def forward(atm, bands, sensors, surf, subsurf, state_targets, targets, state):
+    def forward(atm, bands, sensors, surf, subsurf, atm_spectral, surf_spectral, subsurf_spectral, state_targets, targets, state):
         state = np.asarray(state)
         if calls is not None:
             calls.append((state.copy(), targets.x_size() != 0))
@@ -82,7 +82,7 @@ def workspace(nonlinear=False, *, calls=None, fail_at=None, evaluator=None):
             fit, derivative = evaluator(state)
         if not targets.x_size():
             derivative = np.empty((0, 0))
-        return atm, bands, sensors, surf, subsurf, arts.Vector(fit), arts.Matrix(derivative)
+        return atm, bands, sensors, surf, subsurf, atm_spectral, surf_spectral, subsurf_spectral, arts.Vector(fit), arts.Matrix(derivative)
 
     ws.inversion_iterate_agendaSetOperator(f=forward)
     return ws

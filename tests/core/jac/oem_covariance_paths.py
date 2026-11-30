@@ -89,10 +89,10 @@ def workspace():
     ws.oemFinalizeDiagonal()
     prior = np.array(ws.oem.model_state_vec_apriori, copy=True)
 
-    def forward(atm, bands, sensors, surf, subsurf, state_targets, targets, state):
+    def forward(atm, bands, sensors, surf, subsurf, atm_spectral, surf_spectral, subsurf_spectral, state_targets, targets, state):
         fit = K @ ((np.asarray(state) - prior) / SCALE)
         jac = K / SCALE if targets.x_size() else np.empty((0, 0))
-        return atm, bands, sensors, surf, subsurf, arts.Vector(fit), arts.Matrix(jac)
+        return atm, bands, sensors, surf, subsurf, atm_spectral, surf_spectral, subsurf_spectral, arts.Vector(fit), arts.Matrix(jac)
 
     ws.inversion_iterate_agendaSetOperator(f=forward)
     return ws, prior

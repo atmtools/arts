@@ -145,17 +145,17 @@ void check_oem_inputs(const Vector&           x,
 // Shared iteration dispatch for full and reduced forward-model adapters. Returns the
 // Cholesky factor of the posterior precision from the last direct state-space step, if any.
 std::optional<Matrix> oem_compute(oem::ForwardModel&               model,
-                 Vector&                          x,
-                 OptimalEstimationDiagnostics&    oem_diagnostics,
-                 const Vector&                    model_state_vec_apriori,
-                 const Vector&                    measurement_vec,
-                 const CovarianceMatrix&          model_state_covmat,
-                 const CovarianceMatrix&          measurement_vec_error_covmat,
-                 const OEMMethod&                 selected,
-                 const Vector&                    model_state_covmat_normalization,
-                 const Vector&                    measurement_vec_normalization,
-                 const OptimalEstimationSettings& settings,
-                 const BlockMatrix*               projected_damping = nullptr) {
+                                  Vector&                          x,
+                                  OptimalEstimationDiagnostics&    oem_diagnostics,
+                                  const Vector&                    model_state_vec_apriori,
+                                  const Vector&                    measurement_vec,
+                                  const CovarianceMatrix&          model_state_covmat,
+                                  const CovarianceMatrix&          measurement_vec_error_covmat,
+                                  const OEMMethod&                 selected,
+                                  const Vector&                    model_state_covmat_normalization,
+                                  const Vector&                    measurement_vec_normalization,
+                                  const OptimalEstimationSettings& settings,
+                                  const BlockMatrix*               projected_damping = nullptr) {
   const auto& [method,
                max_iter,
                stop_dx,
@@ -267,6 +267,9 @@ void oemCalc(const Workspace&                 ws,
              ArrayOfSensor&                   measurement_sensors,
              SurfaceField&                    surf_field,
              SubsurfaceField&                 subsurf_field,
+             AtmSpectralField&                atm_spectral_field,
+             SurfaceSpectralField&            surf_spectral_field,
+             SubsurfaceSpectralField&         subsurf_spectral_field,
              const JacobianTargets&           jac_targets,
              const Agenda&                    inversion_iterate_agenda,
              const OptimalEstimationSettings& settings) {
@@ -298,10 +301,10 @@ void oemCalc(const Workspace&                 ws,
   const OEMMethod selected = parse_oem_method(method);
   // Freeze covariance values and finish cache preparation before iteration. Explicit prior
   // precision serves state-space iterations and a gain formed in state space.
-  const bool state_space_gain = clear_matrices == 0 and
-                                not oem::measurement_gain_is_cheaper(
-                                    measurement_vec.size(), model_state_covmat_input.nrows(), false);
-  const auto state_snapshot = model_state_covmat_input.prepared(not selected.measurement_space or state_space_gain);
+  const bool state_space_gain =
+      clear_matrices == 0 and
+      not oem::measurement_gain_is_cheaper(measurement_vec.size(), model_state_covmat_input.nrows(), false);
+  const auto  state_snapshot = model_state_covmat_input.prepared(not selected.measurement_space or state_space_gain);
   const auto  measurement_snapshot         = measurement_vec_error_covmat_input.prepared();
   const auto& model_state_covmat           = *state_snapshot;
   const auto& measurement_vec_error_covmat = *measurement_snapshot;
@@ -353,6 +356,9 @@ void oemCalc(const Workspace&                 ws,
                                     measurement_sensors,
                                     surf_field,
                                     subsurf_field,
+                                    atm_spectral_field,
+                                    surf_spectral_field,
+                                    subsurf_spectral_field,
                                     measurement_vec_fit,
                                     measurement_jac,
                                     jac_targets,
@@ -410,20 +416,23 @@ void oemCalc(const Workspace&                 ws,
   }
   // Otherwise do inversion
   else {
-    Vector             x_oem = model_state_vec;
-    oem::AgendaWrapper aw(&ws,
-                          m,
-                          n,
-                          measurement_jac,
-                          measurement_vec_fit,
-                          model_state_vec,
-                          &atm_field,
-                          &abs_bands,
-                          &measurement_sensors,
-                          &surf_field,
-                          &subsurf_field,
-                          &jac_targets,
-                          &inversion_iterate_agenda);
+    Vector                x_oem = model_state_vec;
+    oem::AgendaWrapper    aw(&ws,
+                             m,
+                             n,
+                             measurement_jac,
+                             measurement_vec_fit,
+                             model_state_vec,
+                             &atm_field,
+                             &abs_bands,
+                             &measurement_sensors,
+                             &surf_field,
+                             &subsurf_field,
+                             &atm_spectral_field,
+                             &surf_spectral_field,
+                             &subsurf_spectral_field,
+                             &jac_targets,
+                             &inversion_iterate_agenda);
     std::optional<Matrix> precision_factor;
     try {
       precision_factor = oem_compute(aw,
@@ -809,6 +818,9 @@ void oemCalcReduced(const Workspace&                 ws,
                     ArrayOfSensor&                   measurement_sensors,
                     SurfaceField&                    surf_field,
                     SubsurfaceField&                 subsurf_field,
+                    AtmSpectralField&                atm_spectral_field,
+                    SurfaceSpectralField&            surf_spectral_field,
+                    SubsurfaceSpectralField&         subsurf_spectral_field,
                     const JacobianTargets&           jac_targets,
                     const Agenda&                    inversion_iterate_agenda,
                     const OptimalEstimationSettings& settings) {
@@ -857,7 +869,7 @@ void oemCalcReduced(const Workspace&                 ws,
   const bool state_identity = B.is_identity();
   // The reduced gain needs explicit reduced prior precision when formed in state space.
   const bool reduced_state_space_gain = clear_matrices == 0 and not oem::measurement_gain_is_cheaper(q, r, false);
-  const auto prior          = model_state_covmat_input.prepared(
+  const auto prior                    = model_state_covmat_input.prepared(
       state_identity ? not selected.measurement_space or reduced_state_space_gain : selected.damped());
   const auto noise = measurement_vec_error_covmat_input.prepared();
   check_oem_inputs(model_state_vec,
@@ -972,6 +984,9 @@ void oemCalcReduced(const Workspace&                 ws,
                                  &measurement_sensors,
                                  &surf_field,
                                  &subsurf_field,
+                                 &atm_spectral_field,
+                                 &surf_spectral_field,
+                                 &subsurf_spectral_field,
                                  &jac_targets,
                                  &inversion_iterate_agenda);
   oem::ReducedAgendaWrapper reduced(full, model_state_vec_apriori, B, C, measurement_jac, state_identity);
@@ -1016,7 +1031,7 @@ void oemCalcReduced(const Workspace&                 ws,
       full.ensure_measurement(reduced.expand(z));
     } else {
       reduced.ensure_jacobian(z);
-      const auto& jac = reduced.get_jacobian();
+      const auto&  jac  = reduced.get_jacobian();
       const Matrix gain = oem::gain(jac, *reduced_noise, *reduced_prior);
       measurement_gain_mat.resize(n, m);
       if (state_identity)
