@@ -1,5 +1,6 @@
 add_library(geodesy STATIC
   geodetic.cpp
+  irregular_spherical_grid.cpp
 )
 
 target_link_libraries(geodesy PUBLIC matpack)

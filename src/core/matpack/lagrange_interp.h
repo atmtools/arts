@@ -85,11 +85,14 @@ concept cyclic =
     std::same_as<decltype(T::cycle()), Numeric> and T::cycle() > 0.0 and std::same_as<decltype(T::midpoint()), Numeric>;
 
 template <typename T>
-concept lagrange_type = requires(T a) {
-  a.indx;
-  a.data;
-  a.size();
-};
+concept lagrange_type = requires(const T a, Index i) {
+  { T::runtime } -> std::convertible_to<bool>;
+  { a.size() } -> std::convertible_to<Size>;
+  { a.indx[i] } -> std::convertible_to<Index>;
+  { a.data[i] } -> std::convertible_to<Numeric>;
+} and (T::runtime or requires {
+                          { T::size() } -> std::convertible_to<Size>;
+                        });
 
 template <typename T>
 concept constant_lagrange_type = lagrange_type<T> and not T::runtime;

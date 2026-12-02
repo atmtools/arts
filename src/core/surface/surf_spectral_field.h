@@ -2,6 +2,7 @@
 
 #include <enumsInterpolationExtrapolation.h>
 #include <field_concepts.h>
+#include <irregular_spherical_grid.h>
 #include <matpack.h>
 #include <operators.h>
 
@@ -26,7 +27,8 @@ template <> struct hash<SurfaceSpectralPropertyTag> {
 namespace Surf {
 //! A function of frequency [Hz], latitude [deg], and longitude [deg]
 using SpectralFunctionalData = NumericTernaryOperator;
-using SpectralFieldData      = std::variant<SpectralGeodeticField3, Numeric, SpectralFunctionalData>;
+using SpectralFieldData =
+    std::variant<SpectralGeodeticField3, IrregularSpectralGeodeticData2, Numeric, SpectralFunctionalData>;
 
 /** One parameter of the surface as a function of frequency and position
  *
@@ -34,8 +36,10 @@ using SpectralFieldData      = std::variant<SpectralGeodeticField3, Numeric, Spe
  * and frequency is the slowest dimension of its flat view.  Outside a grid,
  * the extrapolation of that side of that dimension applies: None throws, Zero
  * gives zero, Nearest uses the edge of the grid, and Linear extrapolates
- * linearly.  With log_interpolation, the logarithm of the data is interpolated
- * instead, in all dimensions.
+ * linearly.  Irregular data is weighted by the inverse squared angular
+ * distance to its positions, so the latitude and longitude extrapolations do
+ * not apply to it.  With log_interpolation, the logarithm of the data is
+ * interpolated instead, in all dimensions.
  *
  * See field_concepts.h for the flat weights.
  */
@@ -63,6 +67,9 @@ struct SpectralData {
 
   explicit SpectralData(SpectralGeodeticField3 x);
   SpectralData &operator=(SpectralGeodeticField3 x);
+
+  explicit SpectralData(IrregularSpectralGeodeticData2 x);
+  SpectralData &operator=(IrregularSpectralGeodeticData2 x);
 
   explicit SpectralData(SpectralFunctionalData x);
   SpectralData &operator=(SpectralFunctionalData x);
