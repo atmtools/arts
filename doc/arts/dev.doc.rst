@@ -213,6 +213,7 @@ These rules are:
       ``**bold**`` text, or to create a ``*link*`` to an existing
       workspace item.  You cannot generate ``*italics*`` text in
       these files.  If you need italics, use ``emphasis:``.
+      See :ref:`dev-doc-links-and-types` for what a link may name.
 
 3. Only workspace groups document any information beyond
    the python-visible (via ``item?``) builtin documentation.
@@ -256,3 +257,60 @@ These rules are:
       are considered related to the variable. The keywords
       are defined in the
       ``src/workspace_variables_keywords.cc`` file.
+
+.. _dev-doc-links-and-types:
+
+Links and type information in the builtin documentation
+=======================================================
+
+Two rules about the builtin documentation are not visible from the text
+itself.  Breaking either of them stops the build or the ``check`` target, not
+the documentation build only.
+
+Links in the workspace registry
+-------------------------------
+
+In the raw strings of the workspace registry, ``*Name*`` must name an existing
+workspace group, group friend, variable, method or agenda.  The registry is
+``src/workspace_groups.cpp``, ``src/workspace_group_friends.cpp``,
+``src/workspace_variables.cpp``, ``src/workspace_methods.cpp``,
+``src/workspace_agendas.cpp`` and alike.  The Python binding generator turns
+each link into a reference to the named item and stops the build with
+"Could not unwrap stars" when no item has that name.
+
+* To refer to a type that is none of these, add it as a workspace group friend
+  in ``src/workspace_group_friends.cpp``.  Do not write around the reference.
+* The ``desc`` of a group or a group friend becomes the docstring of its Python
+  class.  Do not also set ``.doc()`` in the Python binding, as that replaces
+  the ``desc``.
+
+The raw strings in ``src/python_interface/py_*.cpp`` are not part of the
+registry.  There, ``*`` is plain reStructuredText, and a type is referred to
+as ``:class:`~pyarts3.arts.Name```.
+
+Type information of Python attributes
+-------------------------------------
+
+The docstring of every attribute bound in ``src/python_interface/py_*.cpp``,
+whether through ``def_rw``, ``def_ro``, ``def_prop_rw`` or ``def_prop_ro``,
+starts with a short description.  Then follows one line per type that the
+attribute can hold, each its own paragraph:
+
+.. code-block:: text
+
+   The data.
+
+   .. :class:`~pyarts3.arts.GeodeticField3`
+
+   .. :class:`~pyarts3.arts.Numeric`
+
+An attribute that holds a variant lists every alternative of the variant.
+When a type is added to the variant, its line is added to the docstring of
+every attribute that holds the variant.
+
+``python/doc/gen_pyarts_arts_autoclass_rst.py`` reads these lines to build
+the attribute tables of the generated class pages.  It reports an attribute
+without them as lacking type-info, and a class, method or attribute without a
+docstring as lacking a short doc.  When CMake finds Sphinx, the ``check``
+target runs this generator before the tests.  Running ``ctest`` alone does
+not, so run the ``check`` target after changing a Python binding.

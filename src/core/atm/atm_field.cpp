@@ -54,32 +54,34 @@ bool Atm::is_temperature(const Atm::KeyVal &key) {
       key);
 }
 
+namespace {
+//! Dimensions of one grid point, or without a grid, are always taken at their nearest value
+void adjust_(Atm::Data &d, const GeodeticField3 &field) {
+  using enum InterpolationExtrapolation;
+  if (field.grid<0>().size() == 1) d.alt_upp = d.alt_low = Nearest;
+  if (field.grid<1>().size() == 1) d.lat_upp = d.lat_low = Nearest;
+  if (field.grid<2>().size() == 1) d.lon_upp = d.lon_low = Nearest;
+}
+
+void adjust_(Atm::Data &d, const IrregularGeodeticData3 &field) {
+  using enum InterpolationExtrapolation;
+  if (std::get<0>(field.grids).size() == 1) d.alt_upp = d.alt_low = Nearest;
+  d.lat_upp = d.lat_low = d.lon_upp = d.lon_low = Nearest;
+}
+
+void adjust_(Atm::Data &d, const Numeric &) {
+  using enum InterpolationExtrapolation;
+  d.alt_upp = d.alt_low = d.lat_upp = d.lat_low = d.lon_upp = d.lon_low = Nearest;
+}
+
+void adjust_(Atm::Data &d, const Atm::FunctionalData &) {
+  using enum InterpolationExtrapolation;
+  d.alt_upp = d.alt_low = d.lat_upp = d.lat_low = d.lon_upp = d.lon_low = Nearest;
+}
+}  // namespace
+
 void Atm::Data::adjust_interpolation_extrapolation() {
-  if (std::holds_alternative<GeodeticField3>(data)) {
-    auto &field = std::get<GeodeticField3>(data);
-
-    if (field.grid<0>().size() == 1) {
-      alt_upp = InterpolationExtrapolation::Nearest;
-      alt_low = InterpolationExtrapolation::Nearest;
-    }
-
-    if (field.grid<1>().size() == 1) {
-      lat_upp = InterpolationExtrapolation::Nearest;
-      lat_low = InterpolationExtrapolation::Nearest;
-    }
-
-    if (field.grid<2>().size() == 1) {
-      lon_upp = InterpolationExtrapolation::Nearest;
-      lon_low = InterpolationExtrapolation::Nearest;
-    }
-  } else {
-    alt_upp = InterpolationExtrapolation::Nearest;
-    alt_low = InterpolationExtrapolation::Nearest;
-    lat_upp = InterpolationExtrapolation::Nearest;
-    lat_low = InterpolationExtrapolation::Nearest;
-    lon_upp = InterpolationExtrapolation::Nearest;
-    lon_low = InterpolationExtrapolation::Nearest;
-  }
+  std::visit([this](const auto &x) { adjust_(*this, x); }, data);
 }
 
 AtmKey to_wind(const String &x) {
@@ -329,12 +331,15 @@ Size Field::nother() const { return other.size(); }
 
 Size Field::size() const { return nspec() + nnlte() + nother() + npart() + nisot(); }
 
-String Data::data_type() const {
-  if (std::holds_alternative<GeodeticField3>(data)) return "GeodeticField3";
-  if (std::holds_alternative<Numeric>(data)) return "Numeric";
-  if (std::holds_alternative<FunctionalData>(data)) return "FunctionalData";
+namespace {
+String data_type_(const GeodeticField3 &) { return "GeodeticField3"; }
+String data_type_(const IrregularGeodeticData3 &) { return "IrregularGeodeticData3"; }
+String data_type_(const Numeric &) { return "Numeric"; }
+String data_type_(const FunctionalData &) { return "FunctionalData"; }
+}  // namespace
 
-  arts::user_error("Cannot understand data type; is this a new type");
+String Data::data_type() const {
+  return std::visit([](const auto &x) { return data_type_(x); }, data);
 }
 
 namespace {
@@ -363,6 +368,12 @@ Limits find_limits(const GeodeticField3 &gf3) {
           .lat_upp = gf3.grid<1>().back(),
           .lon_low = gf3.grid<2>().front(),
           .lon_upp = gf3.grid<2>().back()};
+}
+
+//! The irregular grid has no edges in latitude and longitude
+Limits find_limits(const IrregularGeodeticData3 &x) {
+  const auto &alt = std::get<0>(x.grids);
+  return {.alt_low = alt.front(), .alt_upp = alt.back()};
 }
 
 template <Index poly_alt, Index poly_lat, Index poly_lon> struct interp_helper {
@@ -614,51 +625,78 @@ Numeric &Point::operator[](const KeyVal &k) {
   return std::visit([this](auto &key) -> Numeric & { return const_cast<Point *>(this)->operator[](key); }, k);
 }
 
+namespace {
+ConstVectorView flat_view_(const GeodeticField3 &x) { return x.data.view_as(x.data.size()); }
+ConstVectorView flat_view_(const IrregularGeodeticData3 &x) { return x.data.view_as(x.data.size()); }
+ConstVectorView flat_view_(const Numeric &x) { return ConstVectorView{x}; }
+ConstVectorView flat_view_(const FunctionalData &x) { return ternary::get_xc(x.f); }
+
+VectorView flat_view_(GeodeticField3 &x) { return x.data.view_as(x.data.size()); }
+VectorView flat_view_(IrregularGeodeticData3 &x) { return x.data.view_as(x.data.size()); }
+VectorView flat_view_(Numeric &x) { return VectorView{x}; }
+VectorView flat_view_(FunctionalData &x) { return ternary::get_xm(x.f); }
+}  // namespace
+
 ConstVectorView Data::flat_view() const {
-  return std::visit(
-      [](auto &X) -> ConstVectorView {
-        using T = std::remove_cvref_t<decltype(X)>;
-        if constexpr (std::same_as<T, GeodeticField3>)
-          return X.data.view_as(X.data.size());
-        else if constexpr (std::same_as<T, Numeric>)
-          return ConstVectorView{X};
-        else if constexpr (std::same_as<T, FunctionalData>)
-          return ternary::get_xc(X.f);
-        std::unreachable();
-      },
-      data);
+  return std::visit([](const auto &x) -> ConstVectorView { return flat_view_(x); }, data);
 }
 
 VectorView Data::flat_view() {
-  return std::visit(
-      [](auto &X) -> VectorView {
-        using T = std::remove_cvref_t<decltype(X)>;
-        if constexpr (std::same_as<T, GeodeticField3>)
-          return X.data.view_as(X.data.size());
-        else if constexpr (std::same_as<T, Numeric>)
-          return VectorView{X};
-        else if constexpr (std::same_as<T, FunctionalData>)
-          return ternary::get_xm(X.f);
-        std::unreachable();
-      },
-      data);
+  return std::visit([](auto &x) -> VectorView { return flat_view_(x); }, data);
 }
 
 namespace {
+//! The derivative of the log-interpolated value v = exp(sum w ln x) by a stored x is w v / x
+void log_scale(std::vector<std::pair<Index, Numeric>> &weights, const ConstVectorView x) {
+  Numeric ln_v = 0.0;
+  for (const auto &[j, w] : weights) ln_v += w * std::log(x[j]);
+  const Numeric v = std::exp(ln_v);
+  for (auto &[j, w] : weights) w *= v / x[j];
+}
+
 void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
                   const GeodeticField3                   &data,
                   Numeric                                 alt,
                   Numeric                                 lat,
-                  Numeric                                 lon) {
+                  Numeric                                 lon,
+                  bool                                    log) {
   interp::flat_weight(weights, data, alt, lat, lon);
+  if (log) log_scale(weights, data.data.view_as(data.data.size()));
 }
 
-void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights, Numeric, Numeric, Numeric, Numeric) {
+void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
+                  const IrregularGeodeticData3           &data,
+                  Numeric                                 alt,
+                  Numeric                                 lat,
+                  Numeric                                 lon,
+                  bool                                    log) {
+  data.check();
+  const auto  w = std::get<1>(data.grids).weights({lat, lon});
+  const Index n = w.size();
+
+  std::visit(
+      [&](const auto &al) {
+        for (Index i = 0; i < al.size(); i++) {
+          for (Index j = 0; j < n; j++) weights.emplace_back(al.indx[i] * n + w.indx[j], al.data[i] * w.data[j]);
+        }
+      },
+      interp::altlag(std::get<0>(data.grids), alt));
+
+  if (log) log_scale(weights, data.data.view_as(data.data.size()));
+}
+
+//! The value is the same with and without log interpolation
+void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights, Numeric, Numeric, Numeric, Numeric, bool) {
   weights.emplace_back(0, 1.0);
 }
 
-void flat_weight_(
-    std::vector<std::pair<Index, Numeric>> &weights, const FunctionalData &f, Numeric alt, Numeric lat, Numeric lon) {
+//! Functional data is not log interpolated
+void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
+                  const FunctionalData                   &f,
+                  Numeric                                 alt,
+                  Numeric                                 lat,
+                  Numeric                                 lon,
+                  bool) {
   weights.append_range(ternary::get_w(f.f, alt, lat, lon));
 }
 }  // namespace
@@ -668,30 +706,34 @@ void Data::flat_weight(std::vector<std::pair<Index, Numeric>> &weights,
                        const Numeric                           lat,
                        const Numeric                           lon) const {
   weights.clear();
-  std::visit([&](auto &v) { flat_weight_(weights, v, alt, lat, lon); }, data);
-  // The derivative of the log-interpolated value v = exp(sum w ln x) by a stored x is w v / x
-  if (log_interpolation and std::holds_alternative<GeodeticField3>(data)) {
-    const ConstVectorView x    = flat_view();
-    Numeric               ln_v = 0.0;
-    for (const auto &[j, w] : weights) ln_v += w * std::log(x[j]);
-    const Numeric v = std::exp(ln_v);
-    for (auto &[j, w] : weights) w *= v / x[j];
-  }
+  std::visit([&](auto &v) { flat_weight_(weights, v, alt, lat, lon, log_interpolation); }, data);
 }
 
 void Data::flat_weight(std::vector<std::pair<Index, Numeric>> &weights, const Vector3 pos) const {
   flat_weight(weights, pos[0], pos[1], pos[2]);
 }
 
-bool Data::ok() const {
-  if (std::holds_alternative<GeodeticField3>(data)) {
-    auto &v = *std::get_if<GeodeticField3>(&data);
-    return v.ok() and lagrange_interp::loncross::cycle(v.grid<2>().front()) == v.grid<2>().front() and
-           lagrange_interp::loncross::cycle(v.grid<2>().back()) == v.grid<2>().back() and v.grid<1>().front() >= -90 and
-           v.grid<1>().back() <= 90;
-  }
+namespace {
+bool ok_(const GeodeticField3 &v) {
+  return v.ok() and lagrange_interp::loncross::cycle(v.grid<2>().front()) == v.grid<2>().front() and
+         lagrange_interp::loncross::cycle(v.grid<2>().back()) == v.grid<2>().back() and v.grid<1>().front() >= -90 and
+         v.grid<1>().back() <= 90;
+}
 
-  return true;
+bool ok_(const IrregularGeodeticData3 &v) {
+  const auto &pos = std::get<1>(v.grids).grid;
+  return v.data.shape() ==
+             std::array{static_cast<Index>(std::get<0>(v.grids).size()), static_cast<Index>(pos.size())} and
+         stdr::all_of(pos, [](const Vector2 &p) { return p[0] >= -90 and p[0] <= 90; });
+}
+
+constexpr bool ok_(const Numeric &) { return true; }
+
+constexpr bool ok_(const FunctionalData &) { return true; }
+}  // namespace
+
+bool Data::ok() const {
+  return std::visit([](const auto &x) { return ok_(x); }, data);
 }
 
 void Data::regrid(const AscendingGrid &alt, const LatGrid &lat, const LonGrid &lon) {
@@ -725,6 +767,8 @@ Data::Data(Numeric x) : data(x) { adjust_interpolation_extrapolation(); }
 
 Data::Data(GeodeticField3 x) : data(std::move(x)) { adjust_interpolation_extrapolation(); }
 
+Data::Data(IrregularGeodeticData3 x) : data(std::move(x)) { adjust_interpolation_extrapolation(); }
+
 Data::Data(FunctionalData x) : data(std::move(x)) { adjust_interpolation_extrapolation(); }
 
 Data &Data::operator=(Numeric x) {
@@ -734,6 +778,12 @@ Data &Data::operator=(Numeric x) {
 }
 
 Data &Data::operator=(GeodeticField3 x) {
+  data = std::move(x);
+  adjust_interpolation_extrapolation();
+  return *this;
+}
+
+Data &Data::operator=(IrregularGeodeticData3 x) {
   data = std::move(x);
   adjust_interpolation_extrapolation();
   return *this;
@@ -769,6 +819,14 @@ bool operator==(const ScatteringSpeciesProperty &key, const AtmKeyVal &keyval) {
 
 namespace Atm {
 namespace interp {
+template <lagrange_interp::value_transformer transform>
+Numeric get(const IrregularGeodeticData3 &f, const Numeric alt, const Numeric lat, const Numeric lon) {
+  f.check();
+  const auto w = std::get<1>(f.grids).weights({lat, lon});
+  return std::visit([&data = f.data, &w](const auto &al) { return lagrange_interp::interp<transform>(data, al, w); },
+                    altlag(std::get<0>(f.grids), alt));
+}
+
 namespace {
 struct PositionalNumeric {
   const FieldData &data;

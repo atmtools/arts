@@ -1,12 +1,17 @@
 #include <geodetic.h>
 #include <nanobind/stl/pair.h>
+#include <nanobind/stl/string.h>
+#include <nanobind/stl/tuple.h>
 #include <nanobind/stl/vector.h>
 
+#include <vector>
+
+#include "hpy_arts.h"
 #include "python_interface.h"
 
 namespace Python {
-void py_geodesy(py::module_& main_module) {
-  auto geo  = main_module.def_submodule("geodetic");
+void py_geodesy(py::module_& m) {
+  auto geo  = m.def_submodule("geodetic");
   geo.doc() = "Contains various helper functions to deal with geodesy";
 
   geo.def("ecef2geocentric",
@@ -556,6 +561,90 @@ Returns
 pos : ~pyarts3.arts.Vector3
   Geocentric position (r,lat,lon)
 )");
+
+  py::class_<geodesy::distance_lag_t> irrlag(m, "DistanceLag");
+  irrlag.def(py::init<>())
+      .def_rw("indx",
+              &geodesy::distance_lag_t::indx,
+              "The indices of the weighted positions\n\n.. :class:`~pyarts3.arts.ArrayOfIndex`")
+      .def_rw("data", &geodesy::distance_lag_t::data, "The weights\n\n.. :class:`~pyarts3.arts.Vector`")
+      .def("size", &geodesy::distance_lag_t::size, "The number of weights")
+      .def("resize", &geodesy::distance_lag_t::resize, "N"_a, "Resize to N weights of the positions 0 to N - 1")
+      .doc() = "A distance lag structure";
+  generic_interface(irrlag);
+
+  py::class_<IrregularSphericalGrid> irr(m, "IrregularSphericalGrid");
+  irr.def(py::init<>())
+      .def(py::init<std::vector<Vector2>>())
+      .def("size", &IrregularSphericalGrid::size, "The number of positions")
+      .def(
+          "weights",
+          [](const IrregularSphericalGrid& self, const Vector2& a) { return self.weights(a); },
+          "latlon"_a,
+          "The inverse squared angular distance weights of all positions at a latitude and longitude [deg]")
+      .doc() = "An irregular spherical grid";
+  generic_interface(irr);
+
+  py::class_<IrregularGeodeticData2> irgd2(m, "IrregularGeodeticData2");
+  irgd2.def(py::init<>())
+      .def(py::init<Vector, std::tuple<IrregularSphericalGrid>, String>(), "data"_a, "grids"_a, "data_name"_a = ""s)
+      .def(
+          "interp",
+          [](const IrregularGeodeticData2& self, const Vector2& a) { return self.interp(a); },
+          "latlon"_a,
+          "Interpolate to a latitude and longitude [deg]")
+      .doc() = "An irregular geodetic data structure with one grid";
+  generic_interface(irgd2);
+
+  py::class_<IrregularGeodeticData3> irgd3(m, "IrregularGeodeticData3");
+  irgd3.def(py::init<>())
+      .def(py::init<Matrix, std::tuple<AscendingGrid, IrregularSphericalGrid>, String>(),
+           "data"_a,
+           "grids"_a,
+           "data_name"_a = ""s)
+      .def(
+          "interp",
+          [](const IrregularGeodeticData3& self, const Numeric alt, const Vector2& a) { return self.interp(alt, a); },
+          "alt"_a,
+          "latlon"_a,
+          "Interpolate to an altitude [m], latitude and longitude [deg]")
+      .doc() = "An irregular geodetic data structure with altitude and one grid";
+  generic_interface(irgd3);
+
+  py::class_<IrregularSpectralGeodeticData2> irsgd2(m, "IrregularSpectralGeodeticData2");
+  irsgd2.def(py::init<>())
+      .def(py::init<Matrix, std::tuple<FreqGrid, IrregularSphericalGrid>, String>(),
+           "data"_a,
+           "grids"_a,
+           "data_name"_a = ""s)
+      .def(
+          "interp",
+          [](const IrregularSpectralGeodeticData2& self, const Numeric freq, const Vector2& a) {
+            return self.interp(freq, a);
+          },
+          "freq"_a,
+          "latlon"_a,
+          "Interpolate to a frequency [Hz], latitude and longitude [deg]")
+      .doc() = "An irregular geodetic data structure with frequency and one grid";
+  generic_interface(irsgd2);
+
+  py::class_<IrregularSpectralGeodeticData3> irsgd3(m, "IrregularSpectralGeodeticData3");
+  irsgd3.def(py::init<>())
+      .def(py::init<Tensor3, std::tuple<FreqGrid, AscendingGrid, IrregularSphericalGrid>, String>(),
+           "data"_a,
+           "grids"_a,
+           "data_name"_a = ""s)
+      .def(
+          "interp",
+          [](const IrregularSpectralGeodeticData3& self, const Numeric freq, const Numeric alt, const Vector2& a) {
+            return self.interp(freq, alt, a);
+          },
+          "freq"_a,
+          "alt"_a,
+          "latlon"_a,
+          "Interpolate to a frequency [Hz], altitude [m], latitude and longitude [deg]")
+      .doc() = "An irregular geodetic data structure with frequency, altitude, and one grid";
+  generic_interface(irsgd3);
 }
 
 }  // namespace Python

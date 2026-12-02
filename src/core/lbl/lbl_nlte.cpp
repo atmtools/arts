@@ -27,6 +27,20 @@ GeodeticField3 level_density(const GeodeticField3& T, Numeric g, Numeric E, cons
 
   return out;
 }
+
+IrregularGeodeticData3 level_density(const IrregularGeodeticData3& T,
+                                     Numeric                       g,
+                                     Numeric                       E,
+                                     const SpeciesIsotope&         spec) {
+  IrregularGeodeticData3 out(T);
+  out.data_name = "NLTE";
+
+  stdr::transform(T.data | by_elem, out.data.elem_begin(), [g, E, spec](Numeric T) -> Numeric {
+    return level_density(T, g, E, spec);
+  });
+
+  return out;
+}
 }  // namespace
 
 namespace lbl::nlte {
@@ -76,6 +90,12 @@ std::unordered_map<QuantumLevelIdentifier, AtmData> from_lte(const AtmField&    
           continue;
         }
 
+        auto* irhs = std::get_if<IrregularGeodeticData3>(&data.data);
+        if (auto* lhs = std::get_if<IrregularGeodeticData3>(&x.data); lhs and irhs) {
+          lhs->data += irhs->data;
+          continue;
+        }
+
         auto* nrhs = std::get_if<Numeric>(&data.data);
         if (auto* lhs = std::get_if<Numeric>(&x.data); lhs and nrhs) {
           *lhs += *nrhs;
@@ -84,7 +104,7 @@ std::unordered_map<QuantumLevelIdentifier, AtmData> from_lte(const AtmField&    
 
         throw std::runtime_error(
             arts::format("Unsupported types or type mismatch {} and {}, "
-                         "please use GeodeticField3 or Numeric for NonLTE",
+                         "please use GeodeticField3, IrregularGeodeticData3 or Numeric for NonLTE",
                          data.data_type(),
                          x.data_type()));
       }
@@ -96,6 +116,11 @@ std::unordered_map<QuantumLevelIdentifier, AtmData> from_lte(const AtmField&    
         continue;
       }
 
+      if (auto* ptr = std::get_if<IrregularGeodeticData3>(&data.data); ptr) {
+        ptr->data /= normalizing_factor;
+        continue;
+      }
+
       if (auto* ptr = std::get_if<Numeric>(&data.data); ptr) {
         *ptr /= normalizing_factor;
         continue;
@@ -103,7 +128,7 @@ std::unordered_map<QuantumLevelIdentifier, AtmData> from_lte(const AtmField&    
 
       throw std::runtime_error(
           arts::format("Unsupported type: {}\n"
-                       "Please use GeodeticField3 or Numeric for NonLTE",
+                       "Please use GeodeticField3, IrregularGeodeticData3 or Numeric for NonLTE",
                        data.data_type()));
     }
 
@@ -115,6 +140,13 @@ std::unordered_map<QuantumLevelIdentifier, AtmData> from_lte(const AtmField&    
         continue;
       }
 
+      if (auto lhs = std::get_if<IrregularGeodeticData3>(&data.data),
+          rhs      = std::get_if<IrregularGeodeticData3>(&x.data);
+          lhs and rhs) {
+        lhs->data /= rhs->data;
+        continue;
+      }
+
       if (auto lhs = std::get_if<Numeric>(&data.data), rhs = std::get_if<Numeric>(&x.data); lhs and rhs) {
         *lhs /= *rhs;
         continue;
@@ -122,7 +154,7 @@ std::unordered_map<QuantumLevelIdentifier, AtmData> from_lte(const AtmField&    
 
       throw std::runtime_error(
           arts::format("Unsupported types or type mismatch {} and {}, "
-                       "please use GeodeticField3 or Numeric for NonLTE",
+                       "please use GeodeticField3, IrregularGeodeticData3 or Numeric for NonLTE",
                        data.data_type(),
                        x.data_type()));
     }

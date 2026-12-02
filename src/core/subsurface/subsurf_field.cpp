@@ -66,32 +66,34 @@ Data::Data(Data &&) noexcept            = default;
 Data &Data::operator=(const Data &)     = default;
 Data &Data::operator=(Data &&) noexcept = default;
 
+namespace {
+//! Dimensions of one grid point, or without a grid, are always taken at their nearest value
+void adjust_(Data &d, const GeodeticField3 &field) {
+  using enum InterpolationExtrapolation;
+  if (field.grid<0>().size() == 1) d.alt_upp = d.alt_low = Nearest;
+  if (field.grid<1>().size() == 1) d.lat_upp = d.lat_low = Nearest;
+  if (field.grid<2>().size() == 1) d.lon_upp = d.lon_low = Nearest;
+}
+
+void adjust_(Data &d, const IrregularGeodeticData3 &field) {
+  using enum InterpolationExtrapolation;
+  if (std::get<0>(field.grids).size() == 1) d.alt_upp = d.alt_low = Nearest;
+  d.lat_upp = d.lat_low = d.lon_upp = d.lon_low = Nearest;
+}
+
+void adjust_(Data &d, const Numeric &) {
+  using enum InterpolationExtrapolation;
+  d.alt_upp = d.alt_low = d.lat_upp = d.lat_low = d.lon_upp = d.lon_low = Nearest;
+}
+
+void adjust_(Data &d, const FunctionalData &) {
+  using enum InterpolationExtrapolation;
+  d.alt_upp = d.alt_low = d.lat_upp = d.lat_low = d.lon_upp = d.lon_low = Nearest;
+}
+}  // namespace
+
 void Data::adjust_interpolation_extrapolation() {
-  if (std::holds_alternative<GeodeticField3>(data)) {
-    auto &field = std::get<GeodeticField3>(data);
-
-    if (field.grid<0>().size() == 1) {
-      alt_upp = InterpolationExtrapolation::Nearest;
-      alt_low = InterpolationExtrapolation::Nearest;
-    }
-
-    if (field.grid<1>().size() == 1) {
-      lat_upp = InterpolationExtrapolation::Nearest;
-      lat_low = InterpolationExtrapolation::Nearest;
-    }
-
-    if (field.grid<2>().size() == 1) {
-      lon_upp = InterpolationExtrapolation::Nearest;
-      lon_low = InterpolationExtrapolation::Nearest;
-    }
-  } else {
-    alt_upp = InterpolationExtrapolation::Nearest;
-    alt_low = InterpolationExtrapolation::Nearest;
-    lat_upp = InterpolationExtrapolation::Nearest;
-    lat_low = InterpolationExtrapolation::Nearest;
-    lon_upp = InterpolationExtrapolation::Nearest;
-    lon_low = InterpolationExtrapolation::Nearest;
-  }
+  std::visit([this](const auto &x) { adjust_(*this, x); }, data);
 }
 
 Data::Data(Numeric x) : data(x) { adjust_interpolation_extrapolation(); }
@@ -110,6 +112,14 @@ Data &Data::operator=(GeodeticField3 x) {
   return *this;
 }
 
+Data::Data(IrregularGeodeticData3 x) : data(std::move(x)) { adjust_interpolation_extrapolation(); }
+
+Data &Data::operator=(IrregularGeodeticData3 x) {
+  data = std::move(x);
+  adjust_interpolation_extrapolation();
+  return *this;
+}
+
 Data::Data(FunctionalData x) : data(std::move(x)) { adjust_interpolation_extrapolation(); }
 
 Data &Data::operator=(FunctionalData x) {
@@ -118,12 +128,15 @@ Data &Data::operator=(FunctionalData x) {
   return *this;
 }
 
-String Data::data_type() const {
-  if (std::holds_alternative<GeodeticField3>(data)) return "GeodeticField3";
-  if (std::holds_alternative<Numeric>(data)) return "Numeric";
-  if (std::holds_alternative<FunctionalData>(data)) return "FunctionalData";
+namespace {
+String data_type_(const GeodeticField3 &) { return "GeodeticField3"; }
+String data_type_(const IrregularGeodeticData3 &) { return "IrregularGeodeticData3"; }
+String data_type_(const Numeric &) { return "Numeric"; }
+String data_type_(const FunctionalData &) { return "FunctionalData"; }
+}  // namespace
 
-  arts::user_error("Cannot understand data type; is this a new type");
+String Data::data_type() const {
+  return std::visit([](const auto &x) { return data_type_(x); }, data);
 }
 
 namespace interp {
@@ -161,6 +174,12 @@ Limits find_limits(const GeodeticField3 &gf3) {
           .lat_upp = gf3.grid<1>().back(),
           .lon_low = gf3.grid<2>().front(),
           .lon_upp = gf3.grid<2>().back()};
+}
+
+//! The irregular grid has no edges in latitude and longitude
+Limits find_limits(const IrregularGeodeticData3 &x) {
+  const auto &alt = std::get<0>(x.grids);
+  return {.alt_low = alt.front(), .alt_upp = alt.back()};
 }
 
 struct ComputeLimit {
@@ -248,6 +267,15 @@ Numeric get(const GeodeticField3 &gf3, const Numeric alt, const Numeric lat, con
       gf3.grid<2>().size() == 1 ? lonlags{gf3.grid<2>().lag<0, lc>(lon)} : lonlags{gf3.grid<2>().lag<1, lc>(lon)});
 }
 
+Numeric get(const IrregularGeodeticData3 &f, const Numeric alt, const Numeric lat, const Numeric lon) {
+  f.check();
+  const auto &alts = std::get<0>(f.grids);
+  const auto  w    = std::get<1>(f.grids).weights({lat, lon});
+  return std::visit([&data = f.data, &w](const auto &al) { return lagrange_interp::interp(data, al, w); },
+                    alts.size() == 1 ? altlags{alts.lag<0, lagrange_interp::grid_identity>(alt)}
+                                     : altlags{alts.lag<1, lagrange_interp::grid_identity>(alt)});
+}
+
 constexpr Numeric get(const Numeric num, const Numeric, const Numeric, const Numeric) { return num; }
 
 Numeric get(const FunctionalData &fd, const Numeric alt, const Numeric lat, const Numeric lon) {
@@ -315,6 +343,26 @@ void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
       nlat == 1 ? latlags{gf3.grid<1>().lag<0, id>(lat)} : latlags{gf3.grid<1>().lag<1, id>(lat)},
       nlon == 1 ? lonlags{gf3.grid<2>().lag<0, lc>(lon)} : lonlags{gf3.grid<2>().lag<1, lc>(lon)});
 }
+
+void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
+                  const IrregularGeodeticData3           &f,
+                  const Numeric                           alt,
+                  const Numeric                           lat,
+                  const Numeric                           lon) {
+  f.check();
+  const auto &alts = std::get<0>(f.grids);
+  const auto  w    = std::get<1>(f.grids).weights({lat, lon});
+  const Index n    = w.size();
+
+  std::visit(
+      [&](const auto &al) {
+        for (Index i = 0; i < al.size(); i++) {
+          for (Index j = 0; j < n; j++) weights.emplace_back(al.indx[i] * n + w.indx[j], al.data[i] * w.data[j]);
+        }
+      },
+      alts.size() == 1 ? altlags{alts.lag<0, lagrange_interp::grid_identity>(alt)}
+                       : altlags{alts.lag<1, lagrange_interp::grid_identity>(alt)});
+}
 }  // namespace
 }  // namespace interp
 
@@ -325,39 +373,37 @@ Numeric Data::at(const Numeric alt, const Numeric lat, const Numeric lon) const 
 
 Numeric Data::at(const Vector3 pos) const { return at(pos[0], pos[1], pos[2]); }
 
+namespace {
+ConstVectorView flat_view_(const GeodeticField3 &x) { return x.data.view_as(x.data.size()); }
+ConstVectorView flat_view_(const IrregularGeodeticData3 &x) { return x.data.view_as(x.data.size()); }
+ConstVectorView flat_view_(const Numeric &x) { return ConstVectorView{x}; }
+ConstVectorView flat_view_(const FunctionalData &) { return ConstVectorView{}; }
+
+VectorView flat_view_(GeodeticField3 &x) { return x.data.view_as(x.data.size()); }
+VectorView flat_view_(IrregularGeodeticData3 &x) { return x.data.view_as(x.data.size()); }
+VectorView flat_view_(Numeric &x) { return VectorView{x}; }
+VectorView flat_view_(FunctionalData &) { return VectorView{}; }
+}  // namespace
+
 ConstVectorView Data::flat_view() const {
-  return std::visit(
-      [](auto &X) -> ConstVectorView {
-        using T = std::remove_cvref_t<decltype(X)>;
-        if constexpr (std::same_as<T, GeodeticField3>)
-          return X.data.view_as(X.data.size());
-        else if constexpr (std::same_as<T, Numeric>)
-          return ConstVectorView{X};
-        else if constexpr (std::same_as<T, FunctionalData>)
-          return ConstVectorView{};
-        std::unreachable();
-      },
-      data);
+  return std::visit([](const auto &x) -> ConstVectorView { return flat_view_(x); }, data);
 }
 
 VectorView Data::flat_view() {
-  return std::visit(
-      [](auto &X) -> VectorView {
-        using T = std::remove_cvref_t<decltype(X)>;
-        if constexpr (std::same_as<T, GeodeticField3>)
-          return X.data.view_as(X.data.size());
-        else if constexpr (std::same_as<T, Numeric>)
-          return VectorView{X};
-        else if constexpr (std::same_as<T, FunctionalData>)
-          return VectorView{};
-        std::unreachable();
-      },
-      data);
+  return std::visit([](auto &x) -> VectorView { return flat_view_(x); }, data);
 }
 
 namespace {
 void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
                   const GeodeticField3                   &data,
+                  Numeric                                 alt,
+                  Numeric                                 lat,
+                  Numeric                                 lon) {
+  interp::flat_weight_(weights, data, alt, lat, lon);
+}
+
+void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
+                  const IrregularGeodeticData3           &data,
                   Numeric                                 alt,
                   Numeric                                 lat,
                   Numeric                                 lon) {
@@ -384,15 +430,27 @@ void Data::flat_weight(std::vector<std::pair<Index, Numeric>> &weights, const Ve
   flat_weight(weights, pos[0], pos[1], pos[2]);
 }
 
-bool Data::ok() const {
-  if (std::holds_alternative<GeodeticField3>(data)) {
-    auto &v = *std::get_if<GeodeticField3>(&data);
-    return v.ok() and lagrange_interp::loncross::cycle(v.grid<2>().front()) == v.grid<2>().front() and
-           lagrange_interp::loncross::cycle(v.grid<2>().back()) == v.grid<2>().back() and v.grid<1>().front() >= -90 and
-           v.grid<1>().back() <= 90;
-  }
+namespace {
+bool ok_(const GeodeticField3 &v) {
+  return v.ok() and lagrange_interp::loncross::cycle(v.grid<2>().front()) == v.grid<2>().front() and
+         lagrange_interp::loncross::cycle(v.grid<2>().back()) == v.grid<2>().back() and v.grid<1>().front() >= -90 and
+         v.grid<1>().back() <= 90;
+}
 
-  return true;
+bool ok_(const IrregularGeodeticData3 &v) {
+  const auto &pos = std::get<1>(v.grids).grid;
+  return v.data.shape() ==
+             std::array{static_cast<Index>(std::get<0>(v.grids).size()), static_cast<Index>(pos.size())} and
+         stdr::all_of(pos, [](const Vector2 &p) { return p[0] >= -90 and p[0] <= 90; });
+}
+
+constexpr bool ok_(const Numeric &) { return true; }
+
+constexpr bool ok_(const FunctionalData &) { return true; }
+}  // namespace
+
+bool Data::ok() const {
+  return std::visit([](const auto &x) { return ok_(x); }, data);
 }
 
 Field::Field()                             = default;

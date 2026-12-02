@@ -11,7 +11,14 @@
 #include "matpack_mdspan_helpers_ranged_grid_t.h"
 
 namespace matpack {
-template <typename T, typename Grid0, typename... Grids> struct gridded_data_t {
+// Expand this when adding a grid-type is difficult so the interface is clear
+template <typename T>
+concept grid_type = requires(T t) {
+  { t.size() } -> std::convertible_to<Size>;
+  { t[0] } -> std::convertible_to<typename T::value_type>;
+};
+
+template <typename T, grid_type Grid0, grid_type... Grids> struct gridded_data_t {
   static constexpr Size dim       = 1 + sizeof...(Grids);
   static constexpr bool same_grid = (std::same_as<Grid0, Grids> and ...);
 
@@ -28,12 +35,10 @@ template <typename T, typename Grid0, typename... Grids> struct gridded_data_t {
   std::array<String, dim> grid_names{};
   grids_t                 grids;
 
- private:
   template <Size... sz> void grid_copy(auto& out, std::index_sequence<sz...>) const {
     ((out.template grid<sz>() = grid<sz>()), ...);
   }
 
- public:
   // Allow copy conversion from another gridded_data_t with the same
   // number of grids, but possibly different types.  E.g., sorted to unsorted or vice versa.
   template <typename OtherT, typename OtherGrid0, typename... OtherGrids>
@@ -67,13 +72,11 @@ template <typename T, typename Grid0, typename... Grids> struct gridded_data_t {
     return std::get<Grid>(grid_names);
   }
 
- private:
   template <Size... Ints> [[nodiscard]] constexpr std::array<Size, dim> shape(std::index_sequence<Ints...>) const
       requires(sizeof...(Ints) == dim) {
     return {static_cast<Size>(grid<Ints>().size())...};
   }
 
- public:
   [[nodiscard]] constexpr std::array<Size, dim> shape() const { return shape(std::make_index_sequence<dim>()); }
 
   [[nodiscard]] constexpr bool ok() const {
@@ -100,20 +103,23 @@ using GriddedField4 = matpack::gridded_data_t<Numeric, Vector, Vector, Vector, V
 using GriddedField5 = matpack::gridded_data_t<Numeric, Vector, Vector, Vector, Vector, Vector>;
 using GriddedField6 = matpack::gridded_data_t<Numeric, Vector, Vector, Vector, Vector, Vector, Vector>;
 
-using ZenGriddedField1       = matpack::gridded_data_t<Numeric, ZenGrid>;
-using SortedGriddedField1    = matpack::gridded_data_t<Numeric, AscendingGrid>;
-using SortedGriddedField2    = matpack::gridded_data_t<Numeric, AscendingGrid, AscendingGrid>;
-using GeodeticField2         = matpack::gridded_data_t<Numeric, LatGrid, LonGrid>;
-using SortedGriddedField3    = matpack::gridded_data_t<Numeric, AscendingGrid, AscendingGrid, AscendingGrid>;
-using GeodeticField3         = matpack::gridded_data_t<Numeric, AscendingGrid, LatGrid, LonGrid>;
-using SpectralGeodeticField3 = matpack::gridded_data_t<Numeric, FreqGrid, LatGrid, LonGrid>;
-using SpectralGeodeticField4 = matpack::gridded_data_t<Numeric, FreqGrid, AscendingGrid, LatGrid, LonGrid>;
+using SortedGriddedField1 = matpack::gridded_data_t<Numeric, AscendingGrid>;
+using SortedGriddedField2 = matpack::gridded_data_t<Numeric, AscendingGrid, AscendingGrid>;
+using SortedGriddedField3 = matpack::gridded_data_t<Numeric, AscendingGrid, AscendingGrid, AscendingGrid>;
 using SortedGriddedField4 =
     matpack::gridded_data_t<Numeric, AscendingGrid, AscendingGrid, AscendingGrid, AscendingGrid>;
 using SortedGriddedField5 =
     matpack::gridded_data_t<Numeric, AscendingGrid, AscendingGrid, AscendingGrid, AscendingGrid, AscendingGrid>;
 using SortedGriddedField6 = matpack::
     gridded_data_t<Numeric, AscendingGrid, AscendingGrid, AscendingGrid, AscendingGrid, AscendingGrid, AscendingGrid>;
+
+using ZenGriddedField1 = matpack::gridded_data_t<Numeric, ZenGrid>;
+
+using GeodeticField2 = matpack::gridded_data_t<Numeric, LatGrid, LonGrid>;
+using GeodeticField3 = matpack::gridded_data_t<Numeric, AscendingGrid, LatGrid, LonGrid>;
+
+using SpectralGeodeticField3 = matpack::gridded_data_t<Numeric, FreqGrid, LatGrid, LonGrid>;
+using SpectralGeodeticField4 = matpack::gridded_data_t<Numeric, FreqGrid, AscendingGrid, LatGrid, LonGrid>;
 
 using ComplexGriddedField2 = matpack::gridded_data_t<Complex, Vector, Vector>;
 
@@ -122,17 +128,14 @@ using NamedGriddedField3 = matpack::gridded_data_t<Numeric, Array<String>, Vecto
 
 using GriddedField1Named = matpack::gridded_data_t<Numeric, Vector, Array<String>>;
 
-using ArrayOfGriddedField1 = Array<GriddedField1>;
-using ArrayOfGriddedField2 = Array<GriddedField2>;
-using ArrayOfGriddedField3 = Array<GriddedField3>;
-using ArrayOfGriddedField4 = Array<GriddedField4>;
-using ArrayOfGriddedField5 = Array<GriddedField5>;
-
-using ArrayOfNamedGriddedField2 = Array<NamedGriddedField2>;
-using ArrayOfNamedGriddedField3 = Array<NamedGriddedField3>;
-
-using ArrayOfGriddedField1Named = Array<GriddedField1Named>;
-
+using ArrayOfGriddedField1        = Array<GriddedField1>;
+using ArrayOfGriddedField2        = Array<GriddedField2>;
+using ArrayOfGriddedField3        = Array<GriddedField3>;
+using ArrayOfGriddedField4        = Array<GriddedField4>;
+using ArrayOfGriddedField5        = Array<GriddedField5>;
+using ArrayOfNamedGriddedField2   = Array<NamedGriddedField2>;
+using ArrayOfNamedGriddedField3   = Array<NamedGriddedField3>;
+using ArrayOfGriddedField1Named   = Array<GriddedField1Named>;
 using ArrayOfArrayOfGriddedField1 = Array<ArrayOfGriddedField1>;
 using ArrayOfArrayOfGriddedField2 = Array<ArrayOfGriddedField2>;
 using ArrayOfArrayOfGriddedField3 = Array<ArrayOfGriddedField3>;

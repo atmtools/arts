@@ -2,6 +2,7 @@
 
 #include <enumsInterpolationExtrapolation.h>
 #include <enumsSurfaceKey.h>
+#include <irregular_spherical_grid.h>
 #include <matpack.h>
 #include <mystring.h>
 #include <operators.h>
@@ -83,7 +84,7 @@ struct Point {
 };
 
 using FunctionalData = NumericBinaryOperator;
-using FieldData      = std::variant<GeodeticField2, Numeric, FunctionalData>;
+using FieldData      = std::variant<GeodeticField2, IrregularGeodeticData2, Numeric, FunctionalData>;
 
 //! Hold all atmospheric data
 struct Data {
@@ -108,6 +109,9 @@ struct Data {
 
   explicit Data(GeodeticField2 x);
   Data &operator=(GeodeticField2 x);
+
+  explicit Data(IrregularGeodeticData2 x);
+  Data &operator=(IrregularGeodeticData2 x);
 
   explicit Data(FunctionalData x);
   Data &operator=(FunctionalData x);
