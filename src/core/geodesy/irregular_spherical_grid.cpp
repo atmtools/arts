@@ -2,7 +2,7 @@
 
 #include <arts_constants.h>
 #include <arts_conversions.h>
-#include <functional_atm_field_interp.h>
+#include <lagrange_interp.h>
 
 #include <algorithm>
 
@@ -57,48 +57,6 @@ static_assert(lagrange_interp::lagrange_type<distance_lag_t>);
 
 Numeric irregular_spherical_data_t::interp(const Vector2& a) const {
   return lagrange_interp::interp(data, std::get<0>(grids).weights(a));
-}
-
-Numeric irregular_spherical_altitude_data_t::interp(const Numeric alt, const Vector2& a) const {
-  return std::visit([&](const auto& x) { return lagrange_interp::interp(data, x, std::get<1>(grids).weights(a)); },
-                    Atm::interp::altlag(std::get<0>(grids), alt));
-}
-
-Numeric irregular_spherical_spectral_data_t::interp(const Numeric freq, const Vector2& a) const {
-  return std::visit([&](const auto& x) { return lagrange_interp::interp(data, x, std::get<1>(grids).weights(a)); },
-                    Atm::interp::altlag(std::get<0>(grids), freq));
-}
-
-Numeric irregular_spherical_spectral_altitude_data_t::interp(const Numeric  freq,
-                                                             const Numeric  alt,
-                                                             const Vector2& a) const {
-  return std::visit(
-      [&](const auto& x, const auto& y) { return lagrange_interp::interp(data, x, y, std::get<2>(grids).weights(a)); },
-      Atm::interp::altlag(std::get<0>(grids), freq),
-      Atm::interp::altlag(std::get<1>(grids), alt));
-}
-
-void irregular_spherical_spectral_data_t::interp(VectorView out, const ConstVectorView freq, const Vector2& a) const {
-  const auto latw = std::get<1>(grids).weights(a);
-
-  for (Size i = 0; i < freq.size(); i++) {
-    out[i] = std::visit([&](const auto& x) { return lagrange_interp::interp(data, x, latw); },
-                        Atm::interp::altlag(std::get<0>(grids), freq[i]));
-  }
-}
-
-void irregular_spherical_spectral_altitude_data_t::interp(VectorView            out,
-                                                          const ConstVectorView freq,
-                                                          const Numeric         alt,
-                                                          const Vector2&        a) const {
-  const auto latw = std::get<2>(grids).weights(a);
-  const auto altw = Atm::interp::altlag(std::get<1>(grids), alt);
-
-  for (Size i = 0; i < freq.size(); i++) {
-    out[i] = std::visit([&](const auto& x, const auto& y) { return lagrange_interp::interp(data, x, y, latw); },
-                        Atm::interp::altlag(std::get<0>(grids), freq[i]),
-                        altw);
-  }
 }
 
 void IrregularGeodeticData2::check() const {

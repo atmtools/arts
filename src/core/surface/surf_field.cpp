@@ -11,7 +11,9 @@
 #include <cmath>
 #include <exception>
 #include <limits>
+#include <optional>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 #include <variant>
 
@@ -146,124 +148,92 @@ Numeric Point::operator[](const SurfaceKeyVal &x) const {
 }
 
 namespace {
-Numeric numeric_interpolation(const GeodeticField2                                             &data,
-                              Numeric                                                           lat,
-                              Numeric                                                           lon,
-                              std::pair<InterpolationExtrapolation, InterpolationExtrapolation> lat_extrap,
-                              std::pair<InterpolationExtrapolation, InterpolationExtrapolation> lon_extrap) {
-  if (not data.ok())
-    arts::user_error(
-        "The surface field data shape {:B,} does not match its grid sizes {:B,}", data.data.shape(), data.shape());
+using latlags = std::variant<lagrange_interp::lag_t<0>, lagrange_interp::lag_t<1>>;
+using lonlags =
+    std::variant<lagrange_interp::lag_t<0, lagrange_interp::loncross>, lagrange_interp::lag_t<1, lagrange_interp::loncross>>;
 
-  const Vector &lats = data.grid<0>();
-  const Vector &lons = data.grid<1>();
-
-  if (lat < lats.front()) {
-    if (lat_extrap.first == InterpolationExtrapolation::None)
-      arts::user_error(
-          "Latitude {} is below the first latitude {} of the surface field, and extrapolation is not allowed",
-          lat,
-          lats.front());
-    if (lat_extrap.first == InterpolationExtrapolation::Zero) return 0.0;
-    if (lat_extrap.first == InterpolationExtrapolation::Nearest) lat = lats.front();
-  }
-
-  if (lat > lats.back()) {
-    if (lat_extrap.second == InterpolationExtrapolation::None)
-      arts::user_error(
-          "Latitude {} is above the last latitude {} of the surface field, and extrapolation is not allowed",
-          lat,
-          lats.back());
-    if (lat_extrap.second == InterpolationExtrapolation::Zero) return 0.0;
-    if (lat_extrap.second == InterpolationExtrapolation::Nearest) lat = lats.back();
-  }
-
-  if (lon < lons.front()) {
-    if (lon_extrap.first == InterpolationExtrapolation::None)
-      arts::user_error(
-          "Longitude {} is below the first longitude {} of the surface field, and extrapolation is not allowed",
-          lon,
-          lons.front());
-    if (lon_extrap.first == InterpolationExtrapolation::Zero) return 0.0;
-    if (lon_extrap.first == InterpolationExtrapolation::Nearest) lon = lons.front();
-  }
-
-  if (lon > lons.back()) {
-    if (lon_extrap.second == InterpolationExtrapolation::None)
-      arts::user_error(
-          "Longitude {} is above the last longitude {} of the surface field, and extrapolation is not allowed",
-          lon,
-          lons.back());
-    if (lon_extrap.second == InterpolationExtrapolation::Zero) return 0.0;
-    if (lon_extrap.second == InterpolationExtrapolation::Nearest) lon = lons.back();
-  }
-
-  if (lats.size() == 1 and lons.size() == 1) { return data.data[0, 0]; }
-
-  if (lats.size() == 1) {
-    using LatLag = lagrange_interp::lag_t<0>;
-    using LonLag = lagrange_interp::lag_t<1, lagrange_interp::loncross>;
-
-    return interp(data.data,
-                  LatLag(lats, lat, lagrange_interp::ascending_grid_t{}),
-                  LonLag(lons, lon, lagrange_interp::ascending_grid_t{}));
-  }
-
-  if (lons.size() == 1) {
-    using LatLag = lagrange_interp::lag_t<1>;
-    using LonLag = lagrange_interp::lag_t<0, lagrange_interp::loncross>;
-
-    return interp(data.data,
-                  LatLag(lats, lat, lagrange_interp::ascending_grid_t{}),
-                  LonLag(lons, lon, lagrange_interp::ascending_grid_t{}));
-  }
-
-  {
-    using LatLag = lagrange_interp::lag_t<1>;
-    using LonLag = lagrange_interp::lag_t<1, lagrange_interp::loncross>;
-
-    return interp(data.data,
-                  LatLag(lats, lat, lagrange_interp::ascending_grid_t{}),
-                  LonLag(lons, lon, lagrange_interp::ascending_grid_t{}));
-  }
+//! Linear interpolation, or constant on a grid of one point
+latlags latlag(const LatGrid &xs, const Numeric x) {
+  return xs.size() == 1 ? latlags{xs.lag<0, lagrange_interp::grid_identity>(x)}
+                        : latlags{xs.lag<1, lagrange_interp::grid_identity>(x)};
 }
 
-Numeric numeric_interpolation(const FunctionalData &f,
-                              Numeric               lat,
-                              Numeric               lon,
-                              std::pair<InterpolationExtrapolation, InterpolationExtrapolation>,
-                              std::pair<InterpolationExtrapolation, InterpolationExtrapolation>) {
-  return f(lat, lon);
+lonlags lonlag(const LonGrid &xs, const Numeric x) {
+  return xs.size() == 1 ? lonlags{xs.lag<0, lagrange_interp::loncross>(x)}
+                        : lonlags{xs.lag<1, lagrange_interp::loncross>(x)};
+}
+
+//! The coordinate to interpolate at after extrapolating outside the grid, or nothing where the data is zero
+std::optional<Numeric> extrapolate(const auto                &grid,
+                                   const Numeric              x,
+                                   InterpolationExtrapolation low,
+                                   InterpolationExtrapolation upp,
+                                   std::string_view           coordinate) {
+  using enum InterpolationExtrapolation;
+
+  if (grid.empty()) arts::user_error("Cannot interpolate on an empty {} grid of the surface field", coordinate);
+
+  const bool below = x < grid.front();
+  if (not below and x <= grid.back()) return x;
+
+  switch (below ? low : upp) {
+    case None:
+      arts::user_error("The {} {} is outside the grid [{}, {}] of the surface field, which does not extrapolate there",
+                       coordinate,
+                       x,
+                       grid.front(),
+                       grid.back());
+    case Zero:    return std::nullopt;
+    case Nearest: return below ? grid.front() : grid.back();
+    case Linear:  return x;
+  }
+
+  std::unreachable();
+}
+
+struct spatial_lags {
+  latlags lat;
+  lonlags lon;
+};
+
+/** The interpolation weights after extrapolating outside the grid, or nothing where the data is zero
+ *
+ * Both the value and the flat weights use these weights.  All coordinates are
+ * extrapolated first, so that None throws even where another coordinate gives zero.
+ */
+std::optional<spatial_lags> spatial(const Data &d, const GeodeticField2 &field, const Numeric lat, const Numeric lon) {
+  if (not field.ok())
+    arts::user_error(
+        "The surface field data shape {:B,} does not match its grid sizes {:B,}", field.data.shape(), field.shape());
+
+  const auto a = extrapolate(field.grid<0>(), lat, d.lat_low, d.lat_upp, "latitude"sv);
+  const auto b = extrapolate(field.grid<1>(), lon, d.lon_low, d.lon_upp, "longitude"sv);
+  if (not a or not b) return std::nullopt;
+  return spatial_lags{.lat = latlag(field.grid<0>(), *a), .lon = lonlag(field.grid<1>(), *b)};
+}
+
+Numeric numeric_interpolation(const Data &d, const GeodeticField2 &field, const Numeric lat, const Numeric lon) {
+  const auto s = spatial(d, field, lat, lon);
+  if (not s) return 0.0;
+  return std::visit(
+      [&data = field.data](const auto &a, const auto &b) { return lagrange_interp::interp(data, a, b); }, s->lat, s->lon);
 }
 
 //! The irregular grid has no edges, so the latitude and longitude extrapolations do not apply
-Numeric numeric_interpolation(const IrregularGeodeticData2 &x,
-                              Numeric                       lat,
-                              Numeric                       lon,
-                              std::pair<InterpolationExtrapolation, InterpolationExtrapolation>,
-                              std::pair<InterpolationExtrapolation, InterpolationExtrapolation>) {
+Numeric numeric_interpolation(const Data &, const IrregularGeodeticData2 &x, const Numeric lat, const Numeric lon) {
   x.check();
   return x.interp({lat, lon});
 }
 
-constexpr Numeric numeric_interpolation(Numeric x,
-                                        Numeric,
-                                        Numeric,
-                                        std::pair<InterpolationExtrapolation, InterpolationExtrapolation>,
-                                        std::pair<InterpolationExtrapolation, InterpolationExtrapolation>) {
-  return x;
+Numeric numeric_interpolation(const Data &, const FunctionalData &f, const Numeric lat, const Numeric lon) {
+  return f(lat, lon);
 }
 
-auto interpolation_function(Numeric lat, Numeric lon) {
-  return [lat, lon](auto &data) {
-    const auto call = [lat,
-                       lon,
-                       lat_extrap = std::pair{data.lat_low, data.lat_upp},
-                       lon_extrap = std::pair{data.lon_low, data.lon_upp}](auto &&x) {
-      return numeric_interpolation(x, lat, lon, lat_extrap, lon_extrap);
-    };
+constexpr Numeric numeric_interpolation(const Data &, const Numeric x, Numeric, Numeric) { return x; }
 
-    return std::visit(call, data.data);
+auto interpolation_function(Numeric lat, Numeric lon) {
+  return [lat, lon](const Data &data) {
+    return std::visit([&](const auto &x) { return numeric_interpolation(data, x, lat, lon); }, data.data);
   };
 }
 }  // namespace
@@ -407,14 +377,15 @@ VectorView flat_view_(FunctionalData &) { return VectorView{}; }
 }
 
 namespace {
-void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights, const Numeric &, const Numeric &, const Numeric &) {
+void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights, const Data &, const Numeric &, Numeric, Numeric) {
   weights.emplace_back(0, 1.0);
 }
 
 void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
-                  const IrregularGeodeticData2           &x,
-                  const Numeric                          &lat,
-                  const Numeric                          &lon) {
+                  const Data &,
+                  const IrregularGeodeticData2 &x,
+                  const Numeric                 lat,
+                  const Numeric                 lon) {
   x.check();
   const auto w = std::get<0>(x.grids).weights({lat, lon});
   weights.reserve(w.size());
@@ -422,52 +393,33 @@ void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
 }
 
 //! Functional data has no stored values
-void flat_weight_(std::vector<std::pair<Index, Numeric>> &, const FunctionalData &, const Numeric &, const Numeric &) {}
+void flat_weight_(std::vector<std::pair<Index, Numeric>> &, const Data &, const FunctionalData &, Numeric, Numeric) {}
 
+//! The weights of the value, see spatial()
 void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
-                  const GeodeticField2                   &v,
-                  const Numeric                          &lat,
-                  const Numeric                          &lon) {
-  using LonLag = lagrange_interp::lag_t<1, lagrange_interp::loncross>;
-  using LatLag = lagrange_interp::lag_t<1>;
+                  const Data                             &d,
+                  const GeodeticField2                   &field,
+                  const Numeric                           lat,
+                  const Numeric                           lon) {
+  const auto s = spatial(d, field, lat, lon);
+  if (not s) return;
 
-  const auto slon = v.shape()[1];
-  const bool d1   = v.shape()[0] == 1;
-  const bool d2   = slon == 1;
-
-  if (d1 and d2) {
-    weights.emplace_back(0, 1.0);
-    return;
-  }
-
-  if (d1) {
-    const LonLag wlon(v.grid<1>(), lon, lagrange_interp::ascending_grid_t{});
-    weights.emplace_back(wlon.indx[0], wlon.data[0]);
-    weights.emplace_back(wlon.indx[1], wlon.data[1]);
-    return;
-  }
-
-  if (d2) {
-    const LatLag wlat(v.grid<0>(), lat, lagrange_interp::ascending_grid_t{});
-    weights.emplace_back(wlat.indx[0], wlat.data[0]);
-    weights.emplace_back(wlat.indx[1], wlat.data[1]);
-    return;
-  }
-
-  const LatLag wlat(v.grid<0>(), lat, lagrange_interp::ascending_grid_t{});
-  const LonLag wlon(v.grid<1>(), lon, lagrange_interp::ascending_grid_t{});
-  auto         sz = [slon](auto lat_pos, auto lon_pos) { return lat_pos * slon + lon_pos; };
-
-  weights.emplace_back(sz(wlat.indx[0], wlon.indx[0]), wlat.data[0] * wlon.data[0]);
-  weights.emplace_back(sz(wlat.indx[0], wlon.indx[1]), wlat.data[0] * wlon.data[1]);
-  weights.emplace_back(sz(wlat.indx[1], wlon.indx[0]), wlat.data[1] * wlon.data[0]);
-  weights.emplace_back(sz(wlat.indx[1], wlon.indx[1]), wlat.data[1] * wlon.data[1]);
+  const Index nlon = field.grid<1>().size();
+  std::visit(
+      [&](const auto &a, const auto &b) {
+        const auto w = lagrange_interp::interpweights(a, b);
+        for (Index i = 0; i < a.size(); i++) {
+          for (Index j = 0; j < b.size(); j++) weights.emplace_back(a.indx[i] * nlon + b.indx[j], w[i, j]);
+        }
+      },
+      s->lat,
+      s->lon);
 }
 }  // namespace
 
 void Data::flat_weight(std::vector<std::pair<Index, Numeric>> &weights, const Numeric &lat, const Numeric &lon) const {
   weights.clear();
-  std::visit([&](auto &v) { flat_weight_(weights, v, lat, lon); }, data);
+  std::visit([&](const auto &v) { flat_weight_(weights, *this, v, lat, lon); }, data);
 }
 
 namespace {

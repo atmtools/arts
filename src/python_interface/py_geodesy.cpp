@@ -602,12 +602,6 @@ pos : ~pyarts3.arts.Vector3
            "data"_a,
            "grids"_a,
            "data_name"_a = ""s)
-      .def(
-          "interp",
-          [](const IrregularGeodeticData3& self, const Numeric alt, const Vector2& a) { return self.interp(alt, a); },
-          "alt"_a,
-          "latlon"_a,
-          "Interpolate to an altitude [m], latitude and longitude [deg]")
       .doc() = "An irregular geodetic data structure with altitude and one grid";
   generic_interface(irgd3);
 
@@ -617,14 +611,6 @@ pos : ~pyarts3.arts.Vector3
            "data"_a,
            "grids"_a,
            "data_name"_a = ""s)
-      .def(
-          "interp",
-          [](const IrregularSpectralGeodeticData2& self, const Numeric freq, const Vector2& a) {
-            return self.interp(freq, a);
-          },
-          "freq"_a,
-          "latlon"_a,
-          "Interpolate to a frequency [Hz], latitude and longitude [deg]")
       .doc() = "An irregular geodetic data structure with frequency and one grid";
   generic_interface(irsgd2);
 
@@ -634,15 +620,6 @@ pos : ~pyarts3.arts.Vector3
            "data"_a,
            "grids"_a,
            "data_name"_a = ""s)
-      .def(
-          "interp",
-          [](const IrregularSpectralGeodeticData3& self, const Numeric freq, const Numeric alt, const Vector2& a) {
-            return self.interp(freq, alt, a);
-          },
-          "freq"_a,
-          "alt"_a,
-          "latlon"_a,
-          "Interpolate to a frequency [Hz], altitude [m], latitude and longitude [deg]")
       .doc() = "An irregular geodetic data structure with frequency, altitude, and one grid";
   generic_interface(irsgd3);
 }

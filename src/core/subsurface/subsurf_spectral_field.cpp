@@ -102,7 +102,6 @@ template <typename transform> using lags =
     std::variant<lagrange_interp::lag_t<0, transform>, lagrange_interp::lag_t<1, transform>>;
 
 template <typename transform> lags<transform> lag(const auto &grid, Numeric x) {
-  if (grid.empty()) arts::user_error("Cannot interpolate on an empty grid of the subsurface spectral data");
   if (grid.size() == 1) return grid.template lag<0, transform>(x);
   return grid.template lag<1, transform>(x);
 }
@@ -127,6 +126,8 @@ std::optional<Numeric> extrapolate(const auto                &grid,
                                    InterpolationExtrapolation upp,
                                    std::string_view           coordinate) {
   using enum InterpolationExtrapolation;
+
+  if (grid.empty()) arts::user_error("Cannot interpolate on an empty {} grid of the subsurface spectral data", coordinate);
 
   const bool below = x < grid.front();
   if (not below and x <= grid.back()) return x;

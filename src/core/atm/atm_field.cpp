@@ -362,6 +362,10 @@ Limits find_limits(const Numeric &) { return {}; }
 Limits find_limits(const FunctionalData &) { return {}; }
 
 Limits find_limits(const GeodeticField3 &gf3) {
+  if (gf3.grid<0>().empty() or gf3.grid<1>().empty() or gf3.grid<2>().empty())
+    arts::user_error("Cannot interpolate the atmospheric field data with an empty grid, its grid sizes are {:B,}",
+                     gf3.shape());
+
   return {.alt_low = gf3.grid<0>().front(),
           .alt_upp = gf3.grid<0>().back(),
           .lat_low = gf3.grid<1>().front(),
@@ -373,6 +377,7 @@ Limits find_limits(const GeodeticField3 &gf3) {
 //! The irregular grid has no edges in latitude and longitude
 Limits find_limits(const IrregularGeodeticData3 &x) {
   const auto &alt = std::get<0>(x.grids);
+  if (alt.empty()) arts::user_error("Cannot interpolate the atmospheric field data with an empty altitude grid");
   return {.alt_low = alt.front(), .alt_upp = alt.back()};
 }
 
@@ -520,6 +525,24 @@ ComputeLimit find_limit(const Data &data, const Limits &lim, Numeric alt, Numeri
   out.type = combine(a, b, c);
 
   return out;
+}
+
+/** The position to interpolate at after extrapolating outside the grid, or nothing where the data is zero
+ *
+ * Both the value and the flat weights are taken at this position, so that the weights are those of the value.
+ */
+std::optional<Vector3> extrapolated(const Data &data, const Numeric alt, const Numeric lat, const Numeric lon) {
+  const auto lim = find_limit(data, std::visit([](auto &d) { return find_limits(d); }, data.data), alt, lat, lon);
+
+  if (lim.type == InterpolationExtrapolation::None)
+    arts::user_error("Limit breached.  Position ({}, {}, {}) is out-of-bounds when no extrapolation is wanted",
+                     lim.alt,
+                     lim.lat,
+                     lim.lon);
+
+  if (lim.type == InterpolationExtrapolation::Zero) return std::nullopt;
+
+  return Vector3{lim.alt, lim.lat, lim.lon};
 }
 }  // namespace
 
@@ -706,7 +729,11 @@ void Data::flat_weight(std::vector<std::pair<Index, Numeric>> &weights,
                        const Numeric                           lat,
                        const Numeric                           lon) const {
   weights.clear();
-  std::visit([&](auto &v) { flat_weight_(weights, v, alt, lat, lon, log_interpolation); }, data);
+
+  const auto pos = extrapolated(*this, alt, lat, lon);
+  if (not pos) return;
+
+  std::visit([&](auto &v) { flat_weight_(weights, v, (*pos)[0], (*pos)[1], (*pos)[2], log_interpolation); }, data);
 }
 
 void Data::flat_weight(std::vector<std::pair<Index, Numeric>> &weights, const Vector3 pos) const {
@@ -843,32 +870,15 @@ struct PositionalNumeric {
     return std::visit([&](auto &d) { return get<lagrange_interp::value_identity>(d, alt, lat, lon); }, data);
   }
 };
-
-std::optional<Numeric> get_optional_limit(
-    const Data &data, const Numeric alt, const Numeric lat, const Numeric lon, const bool log_interpolation) {
-  const auto lim =
-      Atm::find_limit(data, std::visit([](auto &d) { return Atm::find_limits(d); }, data.data), alt, lat, lon);
-
-  if (lim.type == InterpolationExtrapolation::None)
-    arts::user_error("Limit breached.  Position ({}, {}, {}) is out-of-bounds when no extrapolation is wanted",
-                     lim.alt,
-                     lim.lat,
-                     lim.lon);
-
-  if (lim.type == InterpolationExtrapolation::Zero) return 0.0;
-
-  if (lim.type == InterpolationExtrapolation::Nearest)
-    return PositionalNumeric{
-        .data = data.data, .alt = lim.alt, .lat = lim.lat, .lon = lim.lon, .log = log_interpolation};
-
-  return std::nullopt;
-}
 }  // namespace
 }  // namespace interp
 
 Numeric Data::at(const Numeric alt, const Numeric lat, const Numeric lon) const {
-  return interp::get_optional_limit(*this, alt, lat, lon, log_interpolation)
-      .value_or(interp::PositionalNumeric{.data = data, .alt = alt, .lat = lat, .lon = lon, .log = log_interpolation});
+  const auto pos = extrapolated(*this, alt, lat, lon);
+  if (not pos) return 0.0;
+
+  return interp::PositionalNumeric{
+      .data = data, .alt = (*pos)[0], .lat = (*pos)[1], .lon = (*pos)[2], .log = log_interpolation};
 }
 
 Numeric Data::at(const Vector3 pos) const { return at(pos[0], pos[1], pos[2]); }

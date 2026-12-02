@@ -156,8 +156,7 @@ for kind, (data, lin_grids, data_type, has_log) in cases.items():
 
         setattr(d, f"{name}_upp", "Zero")
         assert d(*outside, *pos) == 0.0
-        if "spectral" in kind:
-            assert d.ws(*outside, *pos) == []
+        assert d.ws(*outside, *pos) == []
 
         setattr(d, f"{name}_upp", "Nearest")
         assert d(*outside, *pos) == d(*edge, *pos)

@@ -55,12 +55,8 @@ void flat_weight(std::vector<std::pair<Index, Numeric>>& weights,
     arts::user_error(
         "The atmospheric field data shape {:B,} does not match its grid sizes {:B,}", gf3.data.shape(), gf3.shape());
 
-  const Index nalt = gf3.grid<0>().size();
   const Index nlat = gf3.grid<1>().size();
   const Index nlon = gf3.grid<2>().size();
-
-  using id = lagrange_interp::grid_identity;
-  using lc = lagrange_interp::loncross;
 
   std::visit(
       [&weights, NN = nlat * nlon, N = nlon]<typename ALT, typename LAT, typename LON>(
@@ -75,8 +71,8 @@ void flat_weight(std::vector<std::pair<Index, Numeric>>& weights,
           }
         }
       },
-      nalt == 1 ? altlags{gf3.grid<0>().lag<0, id>(alt)} : altlags{gf3.grid<0>().lag<1, id>(alt)},
-      nlat == 1 ? latlags{gf3.grid<1>().lag<0, id>(lat)} : latlags{gf3.grid<1>().lag<1, id>(lat)},
-      nlon == 1 ? lonlags{gf3.grid<2>().lag<0, lc>(lon)} : lonlags{gf3.grid<2>().lag<1, lc>(lon)});
+      altlag(gf3.grid<0>(), alt),
+      latlag(gf3.grid<1>(), lat),
+      lonlag(gf3.grid<2>(), lon));
 }
 }  // namespace Atm::interp

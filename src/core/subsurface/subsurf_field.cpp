@@ -154,6 +154,22 @@ using altlags = std::variant<altlag0, altlag1>;
 using latlags = std::variant<latlag0, latlag1>;
 using lonlags = std::variant<lonlag0, lonlag1>;
 
+//! Linear interpolation, or constant on a grid of one point
+altlags altlag(const AscendingGrid &xs, const Numeric x) {
+  return xs.size() == 1 ? altlags{xs.lag<0, lagrange_interp::grid_identity>(x)}
+                        : altlags{xs.lag<1, lagrange_interp::grid_identity>(x)};
+}
+
+latlags latlag(const LatGrid &xs, const Numeric x) {
+  return xs.size() == 1 ? latlags{xs.lag<0, lagrange_interp::grid_identity>(x)}
+                        : latlags{xs.lag<1, lagrange_interp::grid_identity>(x)};
+}
+
+lonlags lonlag(const LonGrid &xs, const Numeric x) {
+  return xs.size() == 1 ? lonlags{xs.lag<0, lagrange_interp::loncross>(x)}
+                        : lonlags{xs.lag<1, lagrange_interp::loncross>(x)};
+}
+
 struct Limits {
   Numeric alt_low{std::numeric_limits<Numeric>::lowest()};
   Numeric alt_upp{std::numeric_limits<Numeric>::max()};
@@ -168,6 +184,10 @@ Limits find_limits(const Numeric &) { return {}; }
 Limits find_limits(const FunctionalData &) { return {}; }
 
 Limits find_limits(const GeodeticField3 &gf3) {
+  if (gf3.grid<0>().empty() or gf3.grid<1>().empty() or gf3.grid<2>().empty())
+    arts::user_error("Cannot interpolate the subsurface field data with an empty grid, its grid sizes are {:B,}",
+                     gf3.shape());
+
   return {.alt_low = gf3.grid<0>().front(),
           .alt_upp = gf3.grid<0>().back(),
           .lat_low = gf3.grid<1>().front(),
@@ -179,6 +199,7 @@ Limits find_limits(const GeodeticField3 &gf3) {
 //! The irregular grid has no edges in latitude and longitude
 Limits find_limits(const IrregularGeodeticData3 &x) {
   const auto &alt = std::get<0>(x.grids);
+  if (alt.empty()) arts::user_error("Cannot interpolate the subsurface field data with an empty altitude grid");
   return {.alt_low = alt.front(), .alt_upp = alt.back()};
 }
 
@@ -257,14 +278,11 @@ Numeric get(const GeodeticField3 &gf3, const Numeric alt, const Numeric lat, con
     arts::user_error(
         "The subsurface field data shape {:B,} does not match its grid sizes {:B,}", gf3.data.shape(), gf3.shape());
 
-  using id = lagrange_interp::grid_identity;
-  using lc = lagrange_interp::loncross;
-
   return std::visit(
       [&data = gf3.data](auto &&al, auto &&la, auto &&lo) { return lagrange_interp::interp(data, al, la, lo); },
-      gf3.grid<0>().size() == 1 ? altlags{gf3.grid<0>().lag<0, id>(alt)} : altlags{gf3.grid<0>().lag<1, id>(alt)},
-      gf3.grid<1>().size() == 1 ? latlags{gf3.grid<1>().lag<0, id>(lat)} : latlags{gf3.grid<1>().lag<1, id>(lat)},
-      gf3.grid<2>().size() == 1 ? lonlags{gf3.grid<2>().lag<0, lc>(lon)} : lonlags{gf3.grid<2>().lag<1, lc>(lon)});
+      altlag(gf3.grid<0>(), alt),
+      latlag(gf3.grid<1>(), lat),
+      lonlag(gf3.grid<2>(), lon));
 }
 
 Numeric get(const IrregularGeodeticData3 &f, const Numeric alt, const Numeric lat, const Numeric lon) {
@@ -272,8 +290,7 @@ Numeric get(const IrregularGeodeticData3 &f, const Numeric alt, const Numeric la
   const auto &alts = std::get<0>(f.grids);
   const auto  w    = std::get<1>(f.grids).weights({lat, lon});
   return std::visit([&data = f.data, &w](const auto &al) { return lagrange_interp::interp(data, al, w); },
-                    alts.size() == 1 ? altlags{alts.lag<0, lagrange_interp::grid_identity>(alt)}
-                                     : altlags{alts.lag<1, lagrange_interp::grid_identity>(alt)});
+                    altlag(alts, alt));
 }
 
 constexpr Numeric get(const Numeric num, const Numeric, const Numeric, const Numeric) { return num; }
@@ -293,7 +310,11 @@ struct PositionalNumeric {
   }
 };
 
-std::optional<Numeric> get_optional_limit(const Data &data, const Numeric alt, const Numeric lat, const Numeric lon) {
+/** The position to interpolate at after extrapolating outside the grid, or nothing where the data is zero
+ *
+ * Both the value and the flat weights are taken at this position, so that the weights are those of the value.
+ */
+std::optional<Vector3> extrapolated(const Data &data, const Numeric alt, const Numeric lat, const Numeric lon) {
   const auto lim = find_limit(data, std::visit([](auto &d) { return find_limits(d); }, data.data), alt, lat, lon);
 
   if (lim.type == InterpolationExtrapolation::None)
@@ -302,12 +323,9 @@ std::optional<Numeric> get_optional_limit(const Data &data, const Numeric alt, c
                      lim.lat,
                      lim.lon);
 
-  if (lim.type == InterpolationExtrapolation::Zero) return 0.0;
+  if (lim.type == InterpolationExtrapolation::Zero) return std::nullopt;
 
-  if (lim.type == InterpolationExtrapolation::Nearest)
-    return PositionalNumeric{.data = data.data, .alt = lim.alt, .lat = lim.lat, .lon = lim.lon};
-
-  return std::nullopt;
+  return Vector3{lim.alt, lim.lat, lim.lon};
 }
 
 void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
@@ -319,12 +337,8 @@ void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
     arts::user_error(
         "The subsurface field data shape {:B,} does not match its grid sizes {:B,}", gf3.data.shape(), gf3.shape());
 
-  const Index nalt = gf3.grid<0>().size();
   const Index nlat = gf3.grid<1>().size();
   const Index nlon = gf3.grid<2>().size();
-
-  using id = lagrange_interp::grid_identity;
-  using lc = lagrange_interp::loncross;
 
   std::visit(
       [&weights, NN = nlat * nlon, N = nlon]<typename ALT, typename LAT, typename LON>(
@@ -339,9 +353,9 @@ void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
           }
         }
       },
-      nalt == 1 ? altlags{gf3.grid<0>().lag<0, id>(alt)} : altlags{gf3.grid<0>().lag<1, id>(alt)},
-      nlat == 1 ? latlags{gf3.grid<1>().lag<0, id>(lat)} : latlags{gf3.grid<1>().lag<1, id>(lat)},
-      nlon == 1 ? lonlags{gf3.grid<2>().lag<0, lc>(lon)} : lonlags{gf3.grid<2>().lag<1, lc>(lon)});
+      altlag(gf3.grid<0>(), alt),
+      latlag(gf3.grid<1>(), lat),
+      lonlag(gf3.grid<2>(), lon));
 }
 
 void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
@@ -360,15 +374,16 @@ void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
           for (Index j = 0; j < n; j++) weights.emplace_back(al.indx[i] * n + w.indx[j], al.data[i] * w.data[j]);
         }
       },
-      alts.size() == 1 ? altlags{alts.lag<0, lagrange_interp::grid_identity>(alt)}
-                       : altlags{alts.lag<1, lagrange_interp::grid_identity>(alt)});
+      altlag(alts, alt));
 }
 }  // namespace
 }  // namespace interp
 
 Numeric Data::at(const Numeric alt, const Numeric lat, const Numeric lon) const {
-  return interp::get_optional_limit(*this, alt, lat, lon)
-      .value_or(interp::PositionalNumeric{.data = data, .alt = alt, .lat = lat, .lon = lon});
+  const auto pos = interp::extrapolated(*this, alt, lat, lon);
+  if (not pos) return 0.0;
+
+  return interp::PositionalNumeric{.data = data, .alt = (*pos)[0], .lat = (*pos)[1], .lon = (*pos)[2]};
 }
 
 Numeric Data::at(const Vector3 pos) const { return at(pos[0], pos[1], pos[2]); }
@@ -423,7 +438,11 @@ void Data::flat_weight(std::vector<std::pair<Index, Numeric>> &weights,
                        const Numeric                           lat,
                        const Numeric                           lon) const {
   weights.clear();
-  std::visit([&](auto &v) { flat_weight_(weights, v, alt, lat, lon); }, data);
+
+  const auto pos = interp::extrapolated(*this, alt, lat, lon);
+  if (not pos) return;
+
+  std::visit([&](auto &v) { flat_weight_(weights, v, (*pos)[0], (*pos)[1], (*pos)[2]); }, data);
 }
 
 void Data::flat_weight(std::vector<std::pair<Index, Numeric>> &weights, const Vector3 pos) const {

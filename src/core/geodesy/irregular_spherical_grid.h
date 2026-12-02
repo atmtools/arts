@@ -39,8 +39,7 @@ struct irregular_spherical_altitude_data_t {
   String                                                data_name;
   static constexpr std::array<std::string_view, 2>      grid_names{"altitude", "latlon"};
 
-  void                  check() const;
-  [[nodiscard]] Numeric interp(const Numeric alt, const Vector2& a) const;
+  void check() const;
 };
 
 struct irregular_spherical_spectral_data_t {
@@ -49,9 +48,7 @@ struct irregular_spherical_spectral_data_t {
   String                                           data_name;
   static constexpr std::array<std::string_view, 2> grid_names{"frequency", "latlon"};
 
-  void                  check() const;
-  [[nodiscard]] Numeric interp(const Numeric freq, const Vector2& a) const;
-  void                  interp(VectorView out, const ConstVectorView freq, const Vector2& a) const;
+  void check() const;
 };
 
 struct irregular_spherical_spectral_altitude_data_t {
@@ -60,9 +57,7 @@ struct irregular_spherical_spectral_altitude_data_t {
   String                                                          data_name;
   static constexpr std::array<std::string_view, 3>                grid_names{"frequency", "altitude", "latlon"};
 
-  void                  check() const;
-  [[nodiscard]] Numeric interp(const Numeric freq, const Numeric alt, const Vector2& a) const;
-  void                  interp(VectorView out, const ConstVectorView freq, const Numeric alt, const Vector2& a) const;
+  void check() const;
 };
 }  // namespace geodesy
 
