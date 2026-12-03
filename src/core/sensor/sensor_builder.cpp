@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
-#include <numeric>
 #include <optional>
 
 namespace sensor {
@@ -73,10 +72,21 @@ String sensor_name(const Builder& builder, const String& name) {
   return name.empty() ? arts::format("sensor-with-{}-channels", builder.channels.size()) : name;
 }
 
+//! The coordinate a fraction t of the way from a to b, the shorter way around when periodic over 360 degrees
+Numeric interpolate(Numeric a, Numeric b, Numeric t, bool periodic) {
+  if (not periodic) return a + t * (b - a);
+  return std::remainder(a + t * std::remainder(b - a, 360.0), 360.0);
+}
+
+/** The sensor of the placements, samples consecutive sub-placements to each element
+ *
+ *  The element of a placement is the mean of those of its sub-placements.
+ */
 Sensor build(const Builder&                   builder,
              const std::vector<BoreGeometry>& placements,
              const Vector2&                   ell,
-             const String&                    name) {
+             const String&                    name,
+             Size                             samples) {
   const auto& channels = builder.channels;
 
   if (channels.empty()) arts::user_error(R"(Sensor "{}": the builder requires at least one channel)", name);
@@ -134,9 +144,7 @@ but the side of the scan of a bare line of sight is not known.  Build the sensor
   }
 
   // Every placement samples the frequencies of all channels
-  const Size        nfreq = placed.front().freq_grid.size();
-  std::vector<Size> same_freqs(nfreq);
-  std::iota(same_freqs.begin(), same_freqs.end(), Size{0});
+  const Size nfreq = placed.front().freq_grid.size();
 
   // The lines of sight of each placement follow those of the placements before it
   std::vector<Size> geometry_offsets(placements.size());
@@ -146,19 +154,39 @@ but the side of the scan of a bare line of sight is not known.  Build the sensor
     ngeom                    += placed[iplace].geometry.size();
   }
 
+  const Size nobs   = placements.size() / samples;
+  const Size nelem  = npixels * channels.size();
+  const auto weight = 1.0 / static_cast<Numeric>(samples);
+
   Sensor out{.freq_grid = std::move(placed.front().freq_grid),
              .geometry  = PosLosVector(ngeom),
              .elements  = {},
-             .meta      = make_meta_info(name, pixels, placements.size(), channels.size())};
+             .meta      = make_meta_info(name, pixels, nobs, channels.size())};
 
-  // By placement, then by pixel and then by channel, as the meta
-  out.elements.reserve(placements.size() * npixels * channels.size());
   for (Size iplace = 0; iplace < placements.size(); ++iplace) {
     const auto& geometry = placed[iplace].geometry;
     for (Size i = 0; i < geometry.size(); ++i) out.geometry[geometry_offsets[iplace] + i] = geometry[i];
+  }
 
-    for (auto& element : placed[iplace].elements) {
-      out.elements.push_back(embed(std::move(element), ngeom, nfreq, geometry_offsets[iplace], same_freqs));
+  // By placement, then by pixel and then by channel, as the meta.  The weights of the sub-placements of a placement
+  // follow one another, as their lines of sight do, so they stay sorted.
+  out.elements.reserve(nobs * nelem);
+  for (Size iobs = 0; iobs < nobs; ++iobs) {
+    for (Size ielem = 0; ielem < nelem; ++ielem) {
+      Size nnz = 0;
+      for (Size k = 0; k < samples; ++k) nnz += placed[iobs * samples + k].elements[ielem].size();
+
+      auto& element = out.elements.emplace_back();
+      element.resize(ngeom, nfreq, nnz);
+      auto it = element.begin();
+      for (Size k = 0; k < samples; ++k) {
+        const Size iplace = iobs * samples + k;
+        for (SparseStokvec v : placed[iplace].elements[ielem]) {
+          v.irow += geometry_offsets[iplace];
+          v.data *= weight;
+          *it++   = v;
+        }
+      }
     }
   }
 
@@ -171,7 +199,10 @@ Sensor Builder::operator()(std::span<const Vector3> pos,
                            std::span<const Vector2> los,
                            const Vector2&           ell,
                            const String&            name,
-                           std::span<const Numeric> roll) const {
+                           std::span<const Numeric> roll,
+                           Size                     samples,
+                           std::span<const Vector3> end_pos,
+                           std::span<const Vector2> end_los) const {
   const String sensor = sensor_name(*this, name);
 
   if (pos.empty()) arts::user_error(R"(Sensor "{}": the builder requires at least one sensor position)", sensor);
@@ -188,15 +219,52 @@ Sensor Builder::operator()(std::span<const Vector3> pos,
         sensor,
         pos.size(),
         roll.size());
+  if (not end_pos.empty() and end_pos.size() != pos.size())
+    arts::user_error(
+        R"(Sensor "{}": the builder requires one end position per position, or none. Got {} positions and {} end positions.)",
+        sensor,
+        pos.size(),
+        end_pos.size());
+  if (not end_los.empty() and end_los.size() != los.size())
+    arts::user_error(
+        R"(Sensor "{}": the builder requires one end LOS per LOS, or none. Got {} LOS values and {} end LOS values.)",
+        sensor,
+        los.size(),
+        end_los.size());
+  if (samples == 0) arts::user_error(R"(Sensor "{}": the builder requires at least one sample per placement)", sensor);
+  if (samples == 1 and not(end_pos.empty() and end_los.empty()))
+    arts::user_error(
+        R"(Sensor "{}": a placement that moves to an end position or LOS requires at least two samples, the start and the end)",
+        sensor);
+  if (samples > 1 and end_pos.empty() and end_los.empty())
+    arts::user_error(
+        R"(Sensor "{}": {} samples per placement require an end position or an end LOS to move to)", sensor, samples);
 
   std::vector<BoreGeometry> placements;
-  placements.reserve(pos.size());
+  placements.reserve(pos.size() * samples);
   for (Size i = 0; i < pos.size(); ++i) {
-    placements.push_back(
-        {.pos = pos[i], .los = los[i], .roll = roll.empty() ? 0.0 : roll[i], .scan_angle = std::nullopt});
+    const Numeric r = roll.empty() ? 0.0 : roll[i];
+    const Vector3 p1 = end_pos.empty() ? pos[i] : end_pos[i];
+    const Vector2 l1 = end_los.empty() ? los[i] : end_los[i];
+
+    for (Size k = 0; k < samples; ++k) {
+      Vector3 p = pos[i];
+      Vector2 l = los[i];
+      if (k + 1 == samples and samples > 1) {
+        p = p1;
+        l = l1;
+      } else if (k > 0) {
+        const Numeric t = static_cast<Numeric>(k) / static_cast<Numeric>(samples - 1);
+        p = {interpolate(pos[i][0], p1[0], t, false),
+             interpolate(pos[i][1], p1[1], t, false),
+             interpolate(pos[i][2], p1[2], t, true)};
+        l = {interpolate(los[i][0], l1[0], t, false), interpolate(los[i][1], l1[1], t, true)};
+      }
+      placements.push_back({.pos = p, .los = l, .roll = r, .scan_angle = std::nullopt});
+    }
   }
 
-  return build(*this, placements, ell, sensor);
+  return build(*this, placements, ell, sensor, samples);
 }
 
 Sensor Builder::cross_track(std::span<const Vector3> pos,
@@ -223,6 +291,6 @@ Sensor Builder::cross_track(std::span<const Vector3> pos,
     }
   }
 
-  return build(*this, placements, ell, sensor);
+  return build(*this, placements, ell, sensor, 1);
 }
 }  // namespace sensor

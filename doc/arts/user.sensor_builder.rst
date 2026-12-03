@@ -173,6 +173,18 @@ local zenith and azimuth at the boresight.
 sensor of a builder at positions, bore lines of sight and rolls to
 :attr:`~pyarts3.workspace.Workspace.measurement_sensors`.
 
+An instrument that moves during its integration sees the antenna pattern
+smeared along its motion.  The optional ``samples``, ``end_pos`` and
+``end_los`` sample this motion: each placement then starts at its position and
+line of sight and ends at its end position and end line of sight, and is
+sampled at ``samples`` evenly spaced sub-placements, its start and end
+included.  Each coordinate is interpolated linearly, longitude and azimuth the
+shorter way around, and an empty ``end_pos`` or ``end_los`` keeps the start.
+The roll is that of the placement.  The observation element of a placement is
+the mean of those of its sub-placements, so the meta keeps one placement each.
+The linear interpolation is meant for short motions, such as during an
+integration time of a few seconds.
+
 :meth:`~pyarts3.arts.SensorBuilder.cross_track` places a cross-track scanner.
 Each position has a heading, its flight direction in degrees clockwise from
 north, and scans the same signed scan angles across that direction.  A scan
