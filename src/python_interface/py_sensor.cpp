@@ -793,7 +793,10 @@ The trapezoid rule within each piece, delta weights as they are, summed where pi
              const std::vector<Vector2>& los,
              const Vector2&              ell,
              const String&               name,
-             const std::vector<Numeric>& roll) {
+             const std::vector<Numeric>& roll,
+             const Size                  samples,
+             const std::vector<Vector3>& end_pos,
+             const std::vector<Vector2>& end_los) {
             if (pos.size() != los.size()) {
               throw std::invalid_argument(arts::format(
                   "Sensor builder expects matching position and LOS counts. Got {} positions and {} LOS values.",
@@ -801,20 +804,30 @@ The trapezoid rule within each piece, delta weights as they are, summed where pi
                   los.size()));
             }
 
-            return self(pos, los, ell, name, roll);
+            return self(pos, los, ell, name, roll, samples, end_pos, end_los);
           },
           "pos"_a,
           "los"_a,
           "ell"_a,
-          "name"_a = String{},
-          "roll"_a = std::vector<Numeric>{},
+          "name"_a    = String{},
+          "roll"_a    = std::vector<Numeric>{},
+          "samples"_a = Size{1},
+          "end_pos"_a = std::vector<Vector3>{},
+          "end_los"_a = std::vector<Vector2>{},
           R"(Build a sensor from paired position and bore-LOS sequences.
 
 Each ``pos[i]`` with ``los[i]`` is one placement of the instrument, rolled about its
 boresight by ``roll[i]`` [deg] if ``roll`` is given, see :ref:`Sec Sensor builder`.  The elements
 of the returned :class:`~pyarts3.arts.Sensor` are ordered by placement, then pixel
 of the antenna, then channel, and its meta has these axes.  The sensor is named ``name``, or
-after its number of channels if ``name`` is empty.)")
+after its number of channels if ``name`` is empty.
+
+A placement that moves during its integration is sampled at ``samples`` evenly spaced
+sub-placements from ``pos[i]`` and ``los[i]`` to ``end_pos[i]`` and ``end_los[i]``, both
+included.  Each coordinate is interpolated linearly, longitude and azimuth the shorter way
+around.  An empty ``end_pos`` or ``end_los`` keeps the start for every sub-placement.  The
+element of a placement is the mean of those of its sub-placements.  This is meant for short
+motions, such as during an integration time of a few seconds.)")
       .def(
           "__call__",
           [](const sensor::Builder& self,

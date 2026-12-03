@@ -14,7 +14,8 @@ struct FrequencyRange;
  *
  *  The sensor simulates the frequencies of all channels.  Each placement of the
  *  instrument, a position with a bore line of sight, adds the lines of sight
- *  its antenna samples.  The elements are ordered by placement, then by pixel
+ *  its antenna samples, or those of its sub-placements when it moves during
+ *  its integration.  The elements are ordered by placement, then by pixel
  *  of the antenna, then by channel.  The meta has the same axes: placement by
  *  channel for an antenna with one pixel, and placement by rows by columns of
  *  pixels by channel otherwise.
@@ -39,12 +40,25 @@ struct Builder {
    *  number of channels if name is empty.  Each placement can be rolled about
    *  its boresight by roll [deg], one per placement or none for no roll; the
    *  whole instrument turns, see AntennaPattern.
+   *
+   *  A placement that moves during its integration is sampled at samples
+   *  evenly spaced sub-placements from its start, pos and los, to its end,
+   *  end_pos and end_los, both included.  Each coordinate is interpolated
+   *  linearly, longitude and azimuth the shorter way around.  An empty end_pos
+   *  or end_los keeps pos or los for every sub-placement, and the roll is that
+   *  of the placement.  The element of a placement is the mean of those of its
+   *  sub-placements, whose lines of sight follow one another in the geometry.
+   *  The interpolation is meant for short motions, such as during an
+   *  integration time of a few seconds.
    */
   [[nodiscard]] Sensor operator()(std::span<const Vector3> pos,
                                   std::span<const Vector2> los,
                                   const Vector2&           ell,
-                                  const String&            name = "",
-                                  std::span<const Numeric> roll = {}) const;
+                                  const String&            name    = "",
+                                  std::span<const Numeric> roll    = {},
+                                  Size                     samples = 1,
+                                  std::span<const Vector3> end_pos = {},
+                                  std::span<const Vector2> end_los = {}) const;
 
   /** The sensor of cross-track scans
    *

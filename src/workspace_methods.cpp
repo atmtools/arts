@@ -4971,19 +4971,44 @@ v towards h in the polarization basis of the boresight.  The antenna samples
 its lines of sight around each bore line of sight on the ellipsoid of
 *surf_field*.  The elements are ordered by placement, then by pixel of the
 antenna and then by channel, as the meta of the sensor.
+
+A placement that moves during its integration is sampled at ``samples``
+evenly spaced sub-placements from its position and line of sight to its end
+position and end line of sight, both included.  Each coordinate is
+interpolated linearly, longitude and azimuth the shorter way around.  An
+empty ``end_pos`` or ``end_los`` keeps the start for every sub-placement.  The
+element of a placement is the mean of those of its sub-placements.  This is
+meant for short motions, such as during an integration time of a few seconds.
 )--",
       .author    = {"Richard Larsson"},
       .out       = {"measurement_sensors"},
       .in        = {"measurement_sensors", "surf_field"},
-      .gin       = {"pos", "los", "sensor_builder", "name", "roll"},
-      .gin_type  = {"ArrayOfVector3", "ArrayOfVector2", "SensorBuilder", "String", "Vector"},
-      .gin_value = {std::nullopt, std::nullopt, std::nullopt, String{}, Vector{}},
+      .gin       = {"pos", "los", "sensor_builder", "name", "roll", "samples", "end_pos", "end_los"},
+      .gin_type  = {"ArrayOfVector3",
+                    "ArrayOfVector2",
+                    "SensorBuilder",
+                    "String",
+                    "Vector",
+                    "Index",
+                    "ArrayOfVector3",
+                    "ArrayOfVector2"},
+      .gin_value = {std::nullopt,
+                    std::nullopt,
+                    std::nullopt,
+                    String{},
+                    Vector{},
+                    Index{1},
+                    ArrayOfVector3{},
+                    ArrayOfVector2{}},
       .gin_desc =
-          {"The positions [alt, lat, lon]",
-           "The bore lines of sight [zenith, azimuth], one per position",
+          {"The positions [alt, lat, lon], where each placement starts",
+           "The bore lines of sight [zenith, azimuth], one per position, where each placement starts",
            "The channels and the antenna of the sensor",
            "The name of the sensor and of its meta, or empty to name it sensor-N, where N is its position in *measurement_sensors*",
-           "The roll of each placement about its boresight [deg], or empty for none"},
+           "The roll of each placement about its boresight [deg], or empty for none",
+           "The number of sub-placements of each placement, its start and end included, or 1 for a placement that does not move",
+           "The positions [alt, lat, lon] where each placement ends, one per position, or empty to keep the positions",
+           "The bore lines of sight [zenith, azimuth] where each placement ends, one per position, or empty to keep the lines of sight"},
   };
 
   wsm_data["measurement_sensorsAddCamera"] = {

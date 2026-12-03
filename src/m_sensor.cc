@@ -610,11 +610,17 @@ void measurement_sensorsAddSensorBuilder(ArrayOfSensor&        measurement_senso
                                          const ArrayOfVector2& los,
                                          const SensorBuilder&  sensor_builder,
                                          const String&         name,
-                                         const Vector&         roll) try {
+                                         const Vector&         roll,
+                                         const Index&          samples,
+                                         const ArrayOfVector3& end_pos,
+                                         const ArrayOfVector2& end_los) try {
   ARTS_TIME_REPORT
 
+  if (samples < 1) arts::user_error("The number of samples per placement must be at least 1, got {}", samples);
+
   append_sensor(measurement_sensors, name, [&](const String& sensor_name) {
-    return sensor_builder(pos, los, surf_field.ellipsoid, sensor_name, roll);
+    return sensor_builder(
+        pos, los, surf_field.ellipsoid, sensor_name, roll, static_cast<Size>(samples), end_pos, end_los);
   });
 }
 ARTS_METHOD_ERROR_CATCH

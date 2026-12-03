@@ -333,6 +333,68 @@ void test_sensor_builder_with_camera() try {
   throw std::runtime_error(arts::format("test_sensor_builder_with_camera failed:\n{}", e.what()));
 }
 
+//! A placement that moves is sampled evenly from its start to its end, both included, longitude and azimuth the
+//! shorter way around, and its element is the mean of those of a builder placed at each sub-placement
+void test_sensor_builder_moving_placement() try {
+  sensor::Builder builder{.channels = {sensor::BoxChannel{AscendingGrid{100.0, 101.0}}, sensor::DiracChannel{200.0}},
+                          .antenna  = sensor::PencilBeamAntenna{}};
+
+  const std::array<Vector3, 2> pos{{{600e3, 10.0, 359.0}, {601e3, 11.0, 21.0}}};
+  const std::array<Vector3, 2> end_pos{{{602e3, 12.0, 1.0}, {601e3, 13.0, 23.0}}};
+  const std::array<Vector2, 2> los{{{20.0, 170.0}, {40.0, 50.0}}};
+  const std::array<Vector2, 2> end_los{{{30.0, -170.0}, {40.0, 54.0}}};
+  const std::array<Numeric, 2> roll{{5.0, -5.0}};
+  const Vector2                ell{Body::Earth::a, Body::Earth::b};
+
+  const Sensor moving = builder(pos, los, ell, "", roll, 3, end_pos, end_los);
+
+  // The sub-placements as a builder of placements that do not move would see them
+  const std::array<Vector3, 6> sub_pos{{{600e3, 10.0, 359.0},
+                                        {601e3, 11.0, 0.0},
+                                        {602e3, 12.0, 1.0},
+                                        {601e3, 11.0, 21.0},
+                                        {601e3, 12.0, 22.0},
+                                        {601e3, 13.0, 23.0}}};
+  const std::array<Vector2, 6> sub_los{
+      {{20.0, 170.0}, {25.0, 180.0}, {30.0, -170.0}, {40.0, 50.0}, {40.0, 52.0}, {40.0, 54.0}}};
+  const std::array<Numeric, 6> sub_roll{{5.0, 5.0, 5.0, -5.0, -5.0, -5.0}};
+  const Sensor                 still = builder(sub_pos, sub_los, ell, "", sub_roll);
+
+  if (moving.geometry.size() != 6) arts::user_error("Expected 3 lines of sight per placement");
+  for (Size i = 0; i < 6; i++) {
+    for (Size j = 0; j < 3; j++) assert_close(moving.geometry[i].pos[j], sub_pos[i][j], 1e-9, "sub-placement pos");
+    assert_close(moving.geometry[i].los[0], sub_los[i][0], 1e-12, "sub-placement zenith");
+    assert_close(std::remainder(moving.geometry[i].los[1] - sub_los[i][1], 360.0), 0.0, 1e-12, "sub-placement azimuth");
+  }
+
+  const auto& gf = std::get<SortedGriddedField2>(moving.meta);
+  if (gf.grid<0>().size() != 2) arts::user_error("The meta must keep one placement per moving placement");
+  if (moving.elements.size() != 4) arts::user_error("Expected 4 elements, got {}", moving.elements.size());
+
+  // Element (placement o, channel c) is the mean of the elements (sub-placement 3 o + k, c), in that order
+  for (Size o = 0; o < 2; o++) {
+    for (Size c = 0; c < 2; c++) {
+      const auto& w = moving.elements[2 * o + c];
+      Size        n = 0;
+      for (Size k = 0; k < 3; k++) n += still.elements[2 * (3 * o + k) + c].size();
+      if (w.size() != n) arts::user_error("Element {} must hold the weights of its 3 sub-placements", 2 * o + c);
+
+      auto it = w.begin();
+      for (Size k = 0; k < 3; k++) {
+        for (const auto& v : still.elements[2 * (3 * o + k) + c]) {
+          if (it->irow != v.irow or it->icol != v.icol)
+            arts::user_error("Element {} must weight the sub-placements' lines of sight in order", 2 * o + c);
+          for (Size s = 0; s < 4; s++) assert_close(it->data[s], v.data[s] / 3.0, 1e-15, "sub-placement weight");
+          ++it;
+        }
+      }
+    }
+  }
+
+} catch (const std::exception& e) {
+  throw std::runtime_error(arts::format("test_sensor_builder_moving_placement failed:\n{}", e.what()));
+}
+
 int main() try {
   test_sensor_builder_meta_has_placement_axis();
   test_sensor_builder_rejects_mismatched_geometry_counts();
@@ -342,6 +404,7 @@ int main() try {
   test_sensor_builder_polarization_per_channel();
   test_sensor_builder_cross_track();
   test_sensor_builder_with_camera();
+  test_sensor_builder_moving_placement();
   return EXIT_SUCCESS;
 } catch (const std::exception& e) {
   arts::println(stderr, "test_sensor_builder failed:\n{}", e.what());
