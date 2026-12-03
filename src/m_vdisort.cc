@@ -10,6 +10,9 @@
 #include <vdisort_settings.h>
 #include <workspace.h>
 
+#include <algorithm>
+#include <numeric>
+
 /* The VDISORT counterparts of the DISORT solver methods (m_disort.cc), one for one, with Stokes vectors. */
 
 void vdisort_spectral_rad_fieldCalc(VDisortRadiance&       vdisort_spectral_rad_field,
@@ -181,9 +184,159 @@ void vdisort_spectral_rad_fieldApplyUnit(VDisortRadiance&                       
 ARTS_METHOD_ERROR_CATCH
 
 namespace {
-//! The polarization basis ARTS gives radiation propagating along the unit ENU vector k of propagation azimuth [deg]
-rtepack::polarization_basis propagation_basis(const Vector3& k, const Numeric azimuth) {
-  return rtepack::meridional_basis(k, Vector3{Conversion::cosd(azimuth), -Conversion::sind(azimuth), 0.0});
+//! A ray leaving a facet of the surface, and the ray from the sky that the facet reflects into it, in ENU
+struct facet_view {
+  //! The outward unit normal of the facet
+  Vector3 normal;
+  //! The propagation direction of the outgoing ray
+  Vector3 k_out;
+  //! The propagation direction of the ray from the sky that the facet reflects into the outgoing one
+  Vector3 k_inc;
+  //! The line of sight towards that sky
+  Vector2 sky_los;
+};
+
+/** The facet at ray_point, with the normal of surf_field, seen along the line of sight of ray_point
+ *
+ * The normal of a surface point is the line of sight into the surface along it.
+ */
+facet_view facet(const SurfaceField& surf_field, const PropagationPathPoint& ray_point) {
+  const Vector3 normal = -1.0 * los2enu(surf_field.at(ray_point.latitude(), ray_point.longitude()).normal);
+  const Vector3 k_out  = los2enu(ray_point.los);
+  const Numeric mu     = dot(normal, k_out);
+  if (not(mu > 0.0))
+    arts::user_error("The ray leaves the facet from below: the cosine between it and the facet normal is {}", mu);
+  const Vector3 sky_direction = 2.0 * mu * normal - k_out;
+  return {.normal = normal, .k_out = k_out, .k_inc = -1.0 * sky_direction, .sky_los = enu2los(sky_direction)};
+}
+
+//! The interface of a facet between vacuum and the subsurface below it, for the outgoing ray of the facet
+struct facet_interface {
+  //! The propagation direction within that the facet refracts into the outgoing ray, as a line of sight in the local
+  //! east-north-up frame [deg]
+  Vector2 within;
+  //! The reflection of the sky into the outgoing ray
+  rtepack::muelmat R;
+  //! The transmission of the radiance within along the refracted direction into the outgoing ray
+  rtepack::muelmat T;
+};
+
+/** The interface of the facet of view to a subsurface of the real refractive index nr
+ *
+ * The column below is layered horizontally, so the radiance within along the refracted direction is the column's at
+ * its zenith angle from the local vertical, in the meridional basis of the direction.
+ */
+facet_interface interface_of(const facet_view& view, const Numeric nr) {
+  const Vector3 k_in = rtepack::refracted_direction(view.k_out, view.normal, nr);
+  if (not(k_in[2] > 0.0))
+    arts::user_error("The ray within the subsurface that the facet refracts into the outgoing ray propagates downward, "
+                     "the local vertical component of its direction is {}",
+                     k_in[2]);
+  const auto [Rv, Rh] = fresnel(1.0, Complex{nr, 0.0}, Conversion::acosd(dot(view.normal, view.k_out)));
+  return {.within = enu2los(k_in),
+          .R      = rtepack::fresnel_reflectance_specular(Rv, Rh, view.k_inc, view.normal),
+          .T      = rtepack::fresnel_transmittance_refracted(Rv, Rh, k_in, view.k_out, view.normal)};
+}
+
+//! The radiance of the sky that the facet reflects into the outgoing ray, with the sun if it is there
+void reflected_sky(const Workspace&               ws,
+                   StokvecVector&                 sky,
+                   StokvecMatrix&                 sky_jac,
+                   const facet_view&              view,
+                   const AscendingGrid&           freq_grid,
+                   const AtmField&                atm_field,
+                   const SurfaceField&            surf_field,
+                   const SubsurfaceField&         subsurf_field,
+                   const AtmSpectralField&        atm_spectral_field,
+                   const SurfaceSpectralField&    surf_spectral_field,
+                   const SubsurfaceSpectralField& subsurf_spectral_field,
+                   const JacobianTargets&         jac_targets,
+                   const PropagationPathPoint&    ray_point,
+                   const Agenda&                  spectral_rad_observer_agenda) {
+  ArrayOfPropagationPathPoint sky_path;
+  spectral_rad_observer_agendaExecute(ws,
+                                      sky,
+                                      sky_jac,
+                                      sky_path,
+                                      freq_grid,
+                                      jac_targets,
+                                      ray_point.pos,
+                                      view.sky_los,
+                                      atm_field,
+                                      surf_field,
+                                      subsurf_field,
+                                      atm_spectral_field,
+                                      surf_spectral_field,
+                                      subsurf_spectral_field,
+                                      spectral_rad_observer_agenda);
+}
+
+/** VDISORT's radiance within the subsurface towards the interface at frequency index iv
+ *
+ * The directions are those of the cosines mus to the local vertical, at VDISORT's azimuth phi.  It is VDISORT's
+ * downward radiance at the interface, in ARTS's basis of the propagation direction.  The phase matrices of the layers
+ * from VDISORT's streams into the user directions are made as VDisortSettings::set makes those between the streams.
+ * The column has no azimuthal structure without a beam within, which it does not have yet, so phi is not exercised.
+ */
+StokvecVector inside_radiance(vdisort::main_data&    dis,
+                              const VDisortSettings& vdisort_settings,
+                              const Size             iv,
+                              const Vector&          mus,
+                              const Numeric          phi) {
+  vdisort_settings.set(dis, iv);
+
+  const Index NF = vdisort_settings.fourier_mode_dimension;
+  const Index NL = vdisort_settings.layer_count();
+  const Index NQ = vdisort_settings.quadrature_dimension;
+  const Index L  = vdisort_settings.legendre_polynomial_dimension;
+  const Index NU = mus.size();
+
+  Vector user_mu(NU);
+  for (Index u = 0; u < NU; u++) user_mu[u] = -mus[u];
+
+  const Vector             streams{dis.mu()};
+  rtepack::muelmat_tensor4 C(NF, NL, NU, NQ, rtepack::muelmat{0.0}), S = C;
+  for (Index l = 0; l < NL; l++) {
+    if (vdisort_settings.single_scattering_albedo[iv, l] == 0.0) continue;
+    const auto optics = vdisort::legendre_fourier_optics(
+        vdisort_settings.legendre_coefficients[iv, l, Range(0, L)], user_mu, streams, NF);
+    for (Index m = 0; m < NF; m++) {
+      for (Index u = 0; u < NU; u++) {
+        for (Index i = 0; i < NQ; i++) {
+          C[m, l, u, i] = optics.cosine[m, u, i];
+          S[m, l, u, i] = optics.sine[m, u, i];
+        }
+      }
+    }
+  }
+
+  vdisort::user_u_data data;
+  dis.u_user(
+      data, vdisort_settings.optical_thicknesses[iv, NL - 1], phi, user_mu, vdisort::combine_phase_matrices(C, S));
+  return std::move(data.intensities);
+}
+
+//! The VDISORT settings of the column of the subsurface below ray_point, through the depths of depth_profile
+VDisortSettings column_settings(const Workspace&            ws,
+                                const AscendingGrid&        freq_grid,
+                                const PropagationPathPoint& ray_point,
+                                const DescendingGrid&       depth_profile,
+                                const Index&                quadrature_dimension,
+                                const Index&                fourier_mode_dimension,
+                                const Index&                legendre_polynomial_dimension,
+                                const Agenda&               subsurf_vdisort_settings_agenda) {
+  ArrayOfPropagationPathPoint subsurf_path;
+  ray_pathFromPointAndDepth(subsurf_path, ray_point, depth_profile);
+  VDisortSettings vdisort_settings;
+  subsurf_vdisort_settings_agendaExecute(ws,
+                                         vdisort_settings,
+                                         freq_grid,
+                                         subsurf_path,
+                                         quadrature_dimension,
+                                         fourier_mode_dimension,
+                                         legendre_polynomial_dimension,
+                                         subsurf_vdisort_settings_agenda);
+  return vdisort_settings;
 }
 }  // namespace
 
@@ -207,122 +360,52 @@ void spectral_radSubsurfaceVDisort(const Workspace&               ws,
                                    const DescendingGrid&          depth_profile) try {
   ARTS_TIME_REPORT
 
-  const Size nf = freq_grid.size();
+  const Size       nf   = freq_grid.size();
+  const facet_view view = facet(surf_field, ray_point);
 
-  // The outward facet normal and the propagation directions in east-north-up: the outgoing ray, and the sky's ray
-  // that the facet reflects into it.  The normal of a surface point is the line of sight into the surface along it.
-  const Vector3 normal = -1.0 * los2enu(surf_field.at(ray_point.latitude(), ray_point.longitude()).normal);
-  const Vector3 k_out  = los2enu(ray_point.los);
-  const Numeric mu     = dot(normal, k_out);
-  if (not(mu > 0.0))
-    arts::user_error("The ray leaves the facet from below: the cosine between it and the facet normal is {}", mu);
-  const Vector3 sky_direction = 2.0 * mu * normal - k_out;
-  const Vector3 k_inc         = -1.0 * sky_direction;
-  const Vector2 sky_los       = enu2los(sky_direction);
+  StokvecVector sky;
+  StokvecMatrix sky_jac;
+  reflected_sky(ws,
+                sky,
+                sky_jac,
+                view,
+                freq_grid,
+                atm_field,
+                surf_field,
+                subsurf_field,
+                atm_spectral_field,
+                surf_spectral_field,
+                subsurf_spectral_field,
+                jac_targets,
+                ray_point,
+                spectral_rad_observer_agenda);
 
-  // The radiation from the sky that the facet reflects, with the sun if it is there
-  StokvecVector               sky;
-  StokvecMatrix               sky_jac;
-  ArrayOfPropagationPathPoint sky_path;
-  spectral_rad_observer_agendaExecute(ws,
-                                      sky,
-                                      sky_jac,
-                                      sky_path,
-                                      freq_grid,
-                                      jac_targets,
-                                      ray_point.pos,
-                                      sky_los,
-                                      atm_field,
-                                      surf_field,
-                                      subsurf_field,
-                                      atm_spectral_field,
-                                      surf_spectral_field,
-                                      subsurf_spectral_field,
-                                      spectral_rad_observer_agenda);
-
-  // The radiation within the subsurface, at the interface
-  ArrayOfPropagationPathPoint subsurf_path;
-  ray_pathFromPointAndDepth(subsurf_path, ray_point, depth_profile);
-  VDisortSettings vdisort_settings;
-  subsurf_vdisort_settings_agendaExecute(ws,
-                                         vdisort_settings,
-                                         freq_grid,
-                                         subsurf_path,
-                                         quadrature_dimension,
-                                         fourier_mode_dimension,
-                                         legendre_polynomial_dimension,
-                                         subsurf_vdisort_settings_agenda);
+  const VDisortSettings vdisort_settings = column_settings(ws,
+                                                           freq_grid,
+                                                           ray_point,
+                                                           depth_profile,
+                                                           quadrature_dimension,
+                                                           fourier_mode_dimension,
+                                                           legendre_polynomial_dimension,
+                                                           subsurf_vdisort_settings_agenda);
 
   const ComplexVector n = subsurface_refractive_index(
-      subsurface_spectral_point(subsurf_spectral_field, surf_field, freq_grid, subsurf_path.front()), nf);
-
-  // The facet's bases (p, s) of the incoming and outgoing rays, s across the plane of incidence, and ARTS's bases.  At
-  // normal incidence the plane is undefined and any s across the rays will do.
-  const rtepack::polarization_basis in  = propagation_basis(k_inc, sky_los[1] + 180.0);
-  const rtepack::polarization_basis out = propagation_basis(k_out, ray_point.los[1]);
-  Vector3                           s   = cross(k_inc, normal);
-  const Numeric                     ns  = hypot(s);
-  s                                     = ns > 1e-12 ? s / ns : out.second;
-  const rtepack::muelmat to_facet       = rtepack::basis_rotation(in, {cross(s, k_inc), s});
-  const rtepack::muelmat from_facet     = rtepack::basis_rotation({cross(s, k_out), s}, out);
+      subsurface_spectral_point(subsurf_spectral_field, surf_field, freq_grid, ray_point), nf);
 
   spectral_rad.resize(nf);
   spectral_rad_jac.resize(jac_targets.x_size(), nf);
 
-  vdisort::main_data dis  = vdisort_settings.init();
-  const Numeric      sin2 = 1.0 - mu * mu;
-  const Index        NF   = vdisort_settings.fourier_mode_dimension;
-  const Index        NL   = vdisort_settings.layer_count();
-  const Index        NQ   = vdisort_settings.quadrature_dimension;
-  const Index        L    = vdisort_settings.legendre_polynomial_dimension;
+  vdisort::main_data dis = vdisort_settings.init();
 
   String error;
 #pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nf))) firstprivate(dis)
   for (Size iv = 0; iv < nf; iv++) {
     try {
-      // The radiance within that refracts into the outgoing ray, at the interface, propagating towards it.  It is
-      // VDISORT's downward radiance, in the plane of incidence with Q = I_p - I_s.
-      const Numeric nr = n[iv].real();
-      if (not(sin2 < nr * nr))
-        arts::user_error("The subsurface refractive index {} cannot refract the ray, at {} deg from the normal",
-                         nr,
-                         Conversion::acosd(mu));
-      const Numeric mu_inside = std::sqrt(1.0 - sin2 / (nr * nr));
-      vdisort_settings.set(dis, iv);
-
-      // The phase matrices of the layers from VDISORT's streams into the refracted ray, as VDisortSettings::set makes
-      // those between the streams
-      const Vector             user_mu{-mu_inside};
-      const Vector             streams{dis.mu()};
-      rtepack::muelmat_tensor4 C(NF, NL, 1, NQ, rtepack::muelmat{0.0}), S = C;
-      for (Index l = 0; l < NL; l++) {
-        if (vdisort_settings.single_scattering_albedo[iv, l] == 0.0) continue;
-        const auto optics = vdisort::legendre_fourier_optics(
-            vdisort_settings.legendre_coefficients[iv, l, Range(0, L)], user_mu, streams, NF);
-        for (Index m = 0; m < NF; m++) {
-          for (Index i = 0; i < NQ; i++) {
-            C[m, l, 0, i] = optics.cosine[m, 0, i];
-            S[m, l, 0, i] = optics.sine[m, 0, i];
-          }
-        }
-      }
-
-      vdisort::user_u_data data;
-      dis.u_user(
-          data, vdisort_settings.optical_thicknesses[iv, NL - 1], 0.0, user_mu, vdisort::combine_phase_matrices(C, S));
-      const Stokvec& inside = data.intensities[0];
-
-      // The interface transmits each polarization with one minus its reflectance, which is the same from
-      // either side
-      const auto [Rv, Rh]       = fresnel(1.0, Complex{nr, 0.0}, Conversion::acosd(mu));
-      const Numeric          Tp = 1.0 - std::norm(Rv);
-      const Numeric          Ts = 1.0 - std::norm(Rh);
-      const Numeric          a  = 0.5 * (Tp + Ts);
-      const Numeric          b  = 0.5 * (Tp - Ts);
-      const Stokvec          transmitted{a * inside.I() + b * inside.Q(), b * inside.I() + a * inside.Q(), 0.0, 0.0};
-      const rtepack::muelmat R = from_facet * rtepack::fresnel_reflectance(Rv, Rh) * to_facet;
-      spectral_rad[iv]         = R * sky[iv] + from_facet * transmitted;
-      for (Index ix = 0; ix < spectral_rad_jac.nrows(); ix++) spectral_rad_jac[ix, iv] = R * sky_jac[ix, iv];
+      const facet_interface interface = interface_of(view, n[iv].real());
+      const Stokvec         inside    = inside_radiance(
+          dis, vdisort_settings, iv, Vector{Conversion::cosd(interface.within[0])}, vdisort_azimuth(interface.within[1]))[0];
+      spectral_rad[iv] = interface.R * sky[iv] + interface.T * inside;
+      for (Index ix = 0; ix < spectral_rad_jac.nrows(); ix++) spectral_rad_jac[ix, iv] = interface.R * sky_jac[ix, iv];
     } catch (const std::exception& e) {
 #pragma omp critical
       if (error.empty()) error = e.what();
@@ -330,5 +413,380 @@ void spectral_radSubsurfaceVDisort(const Workspace&               ws,
   }
 
   if (error.size()) arts::user_error("Error in the subsurface radiance:\n{}", error);
+}
+ARTS_METHOD_ERROR_CATCH
+
+namespace {
+//! The surface point of the column at (lat, lon), at the elevation of surf_field there
+PropagationPathPoint column_point(const SurfaceField& surf_field, const Numeric lat, const Numeric lon) {
+  return {.pos_type = PathPositionType::surface,
+          .los_type = PathPositionType::surface,
+          .pos      = {surf_field.single_value(SurfaceKey::h, lat, lon), lat, lon},
+          .los      = {180.0, 0.0}};
+}
+
+/** The nodes of the columns whose settings use each element of data, the element's derivatives' columns
+ *
+ * The settings of a column read the subsurface fields at its levels, the depths of depth_profile below the
+ * surface, see subsurf_profileFromPath and subsurface_spectral_point.  weights_at(weights, depth, lat, lon) gives
+ * the weights of data at a level of a column.
+ */
+std::vector<std::vector<Size>> using_nodes(const Size            data_size,
+                                           const LatGrid&        lat_grid,
+                                           const LonGrid&        lon_grid,
+                                           const DescendingGrid& depth_profile,
+                                           const auto&           weights_at) {
+  std::vector<std::vector<Size>>         nodes(data_size);
+  std::vector<std::pair<Index, Numeric>> weights;
+  for (Size i = 0; i < lat_grid.size(); i++) {
+    for (Size j = 0; j < lon_grid.size(); j++) {
+      const Size node = i * lon_grid.size() + j;
+      for (const Numeric depth : depth_profile) {
+        weights_at(weights, depth, lat_grid[i], lon_grid[j]);
+        for (const auto& [k, w] : weights) {
+          auto& list = nodes[static_cast<Size>(k)];
+          if (w != 0.0 and (list.empty() or list.back() != node)) list.push_back(node);
+        }
+      }
+    }
+  }
+  return nodes;
+}
+}  // namespace
+
+void subsurf_spectral_rad_fieldVDisort(const Workspace&               ws,
+                                       GriddedSpectralField6&         subsurf_spectral_rad_field,
+                                       ArrayOfGriddedSpectralField6&  subsurf_spectral_rad_field_jac,
+                                       const AscendingGrid&           freq_grid,
+                                       const JacobianTargets&         jac_targets,
+                                       const SurfaceField&            surf_field,
+                                       const SubsurfaceField&         subsurf_field,
+                                       const SubsurfaceSpectralField& subsurf_spectral_field,
+                                       const LatGrid&                 lat_grid,
+                                       const LonGrid&                 lon_grid,
+                                       const ZenGrid&                 zen_grid,
+                                       const Index&                   quadrature_dimension,
+                                       const Index&                   fourier_mode_dimension,
+                                       const Index&                   legendre_polynomial_dimension,
+                                       const Agenda&                  subsurf_vdisort_settings_agenda,
+                                       const AziGrid&                 azi_grid,
+                                       const DescendingGrid&          depth_profile) try {
+  ARTS_TIME_REPORT
+
+  if (zen_grid.empty() or not(zen_grid.back() < 90.0))
+    arts::user_error("The radiance within propagates towards the interface, so the zenith angles must be below 90 deg, "
+                     "got {:B,}",
+                     zen_grid);
+  if (azi_grid.empty()) arts::user_error("The azimuth grid of the radiance within must not be empty");
+
+  // The settings agenda reads the subsurface fields from the workspace, so the columns are solved in a workspace that
+  // shares all of ws but these fields, which are copies of the inputs that the derivatives perturb
+  Workspace local = ws;
+  local.set("surf_field", surf_field);
+  local.set("subsurf_field", subsurf_field);
+  local.set("subsurf_spectral_field", subsurf_spectral_field);
+  SubsurfaceField&         subsurf  = local.get<SubsurfaceField>("subsurf_field");
+  SubsurfaceSpectralField& spectral = local.get<SubsurfaceSpectralField>("subsurf_spectral_field");
+
+  for (const auto& target : jac_targets.subsurf) {
+    if (target.manual)
+      arts::user_error("The subsurface target {} is manual, but the subsurface radiance field has its derivatives",
+                       target.type);
+  }
+  for (const auto& target : jac_targets.subsurf_spectral) {
+    if (target.manual)
+      arts::user_error(
+          "The spectral subsurface target {} is manual, but the subsurface radiance field has its derivatives",
+          target.type);
+  }
+
+  const Size nlat = lat_grid.size(), nlon = lon_grid.size(), nza = zen_grid.size(), naa = azi_grid.size();
+  const Size nf   = freq_grid.size();
+
+  Vector mus(nza), phis(naa);
+  for (Size iz = 0; iz < nza; iz++) mus[iz] = Conversion::cosd(zen_grid[iz]);
+  for (Size ia = 0; ia < naa; ia++) phis[ia] = vdisort_azimuth(azi_grid[ia]);
+
+  subsurf_spectral_rad_field = GriddedSpectralField6{
+      .data_name  = "subsurf_spectral_rad_field",
+      .data       = StokvecTensor6(1, nlat, nlon, nza, naa, nf, Stokvec{0.0, 0.0, 0.0, 0.0}),
+      .grid_names = {"Depth", "Latitude", "Longitude", "Zenith angle", "Azimuth angle", "Frequency"},
+      .grids      = {AscendingGrid{0.0}, lat_grid, lon_grid, zen_grid, azi_grid, freq_grid}};
+  subsurf_spectral_rad_field_jac =
+      ArrayOfGriddedSpectralField6(jac_targets.x_size(), subsurf_spectral_rad_field);
+
+  //! Solves the columns of the nodes into out [node][zenith, azimuth, frequency]
+  const auto solve = [&](std::vector<StokvecTensor3>& out, const std::vector<Size>& nodes) {
+    String error;
+#pragma omp parallel for if (arts_omp_parallel(nodes.size())) schedule(dynamic)
+    for (Size in = 0; in < nodes.size(); in++) {
+      try {
+        const Size            node     = nodes[in];
+        const VDisortSettings settings = column_settings(local,
+                                                         freq_grid,
+                                                         column_point(surf_field, lat_grid[node / nlon], lon_grid[node % nlon]),
+                                                         depth_profile,
+                                                         quadrature_dimension,
+                                                         fourier_mode_dimension,
+                                                         legendre_polynomial_dimension,
+                                                         subsurf_vdisort_settings_agenda);
+        vdisort::main_data    dis      = settings.init();
+        out[in].resize(nza, naa, nf);
+        for (Size iv = 0; iv < nf; iv++) {
+          for (Size ia = 0; ia < naa; ia++) out[in][joker, ia, iv] = inside_radiance(dis, settings, iv, mus, phis[ia]);
+        }
+      } catch (const std::exception& e) {
+#pragma omp critical
+        if (error.empty())
+          error = arts::format("The column at latitude {} and longitude {}:\n{}",
+                               lat_grid[nodes[in] / nlon],
+                               lon_grid[nodes[in] % nlon],
+                               e.what());
+      }
+    }
+    if (not error.empty()) arts::user_error("{}", error);
+  };
+
+  std::vector<Size> all_nodes(nlat * nlon);
+  std::iota(all_nodes.begin(), all_nodes.end(), Size{0});
+  std::vector<StokvecTensor3> columns(all_nodes.size());
+  solve(columns, all_nodes);
+  for (const Size node : all_nodes) subsurf_spectral_rad_field.data[0, node / nlon, node % nlon] = columns[node];
+
+  //! The derivatives by model state element x of the columns of nodes that use element k of data, perturbed by d
+  const auto derivative =
+      [&](std::vector<VectorView>& data, const Size k, const Numeric d, const auto& nodes, const Size x) {
+        std::vector<Numeric> original(data.size());
+        for (Size i = 0; i < data.size(); i++) {
+          original[i]  = data[i][k];
+          data[i][k]  += d;
+        }
+
+        std::vector<StokvecTensor3> perturbed(nodes.size());
+        solve(perturbed, nodes);
+
+        for (Size i = 0; i < data.size(); i++) data[i][k] = original[i];
+
+        StokvecTensor6& jac = subsurf_spectral_rad_field_jac[x].data;
+        for (Size in = 0; in < nodes.size(); in++) {
+          const Size node = nodes[in];
+          for (Size iz = 0; iz < nza; iz++) {
+            for (Size ia = 0; ia < naa; ia++) {
+              for (Size iv = 0; iv < nf; iv++) {
+                jac[0, node / nlon, node % nlon, iz, ia, iv] =
+                    (perturbed[in][iz, ia, iv] - columns[node][iz, ia, iv]) / d;
+              }
+            }
+          }
+        }
+      };
+
+  for (const auto& target : jac_targets.subsurf) {
+    if (Jacobian::is_overlap(target)) continue;
+
+    // The data of the target and of the targets that overlap it share its model state, so they are perturbed together
+    std::vector<VectorView>                     data{subsurf[target.type].flat_view()};
+    std::vector<std::vector<std::vector<Size>>> uses{using_nodes(
+        data.front().size(), lat_grid, lon_grid, depth_profile, [&](auto& w, Numeric alt, Numeric lat, Numeric lon) {
+          subsurf[target.type].flat_weight(w, alt, lat, lon);
+        })};
+    for (const auto& other : jac_targets.subsurf) {
+      if (other.overlap and other.overlap_key == target.type) {
+        data.push_back(subsurf[other.type].flat_view());
+        uses.push_back(using_nodes(
+            data.back().size(), lat_grid, lon_grid, depth_profile, [&](auto& w, Numeric alt, Numeric lat, Numeric lon) {
+              subsurf[other.type].flat_weight(w, alt, lat, lon);
+            }));
+      }
+    }
+
+    for (Size k = 0; k < target.x_size; k++) {
+      std::vector<Size> nodes;
+      for (const auto& use : uses) nodes.insert(nodes.end(), use[k].begin(), use[k].end());
+      std::ranges::sort(nodes);
+      nodes.erase(std::unique(nodes.begin(), nodes.end()), nodes.end());
+      derivative(data, k, target.d, nodes, target.x_start + k);
+    }
+  }
+
+  for (const auto& target : jac_targets.subsurf_spectral) {
+    std::vector<VectorView>              data{spectral[target.type].flat_view()};
+    const std::vector<std::vector<Size>> uses = using_nodes(
+        data.front().size(), lat_grid, lon_grid, depth_profile, [&](auto& w, Numeric alt, Numeric lat, Numeric lon) {
+          // The settings use all frequencies, so the weights are those at any of them
+          std::vector<std::pair<Index, Numeric>> wf;
+          w.clear();
+          for (const Numeric f : freq_grid) {
+            spectral[target.type].flat_weight(wf, f, alt, lat, lon);
+            w.insert(w.end(), wf.begin(), wf.end());
+          }
+        });
+
+    for (Size k = 0; k < target.x_size; k++) derivative(data, k, target.d, uses[k], target.x_start + k);
+  }
+}
+ARTS_METHOD_ERROR_CATCH
+
+namespace {
+//! The interpolation of a subsurface spectral radiance field at a horizontal position and a direction within
+struct field_point {
+  lagrange_interp::lag_t<-1> lat;
+  lagrange_interp::lag_t<-1> lon;
+  lagrange_interp::lag_t<-1> zen;
+  lagrange_interp::lag_t<-1, lagrange_interp::cycler<0.0, 360.0>> azi;
+
+  //! The radiance of field at frequency index iv
+  [[nodiscard]] Stokvec operator()(const GriddedSpectralField6& field, const Size iv) const {
+    Stokvec out{0.0, 0.0, 0.0, 0.0};
+    for (Size i = 0; i < lat.data.size(); i++) {
+      for (Size j = 0; j < lon.data.size(); j++) {
+        for (Size z = 0; z < zen.data.size(); z++) {
+          for (Size a = 0; a < azi.data.size(); a++) {
+            const Numeric w = lat.data[i] * lon.data[j] * zen.data[z] * azi.data[a];
+            if (w != 0.0) out += w * field.data[0, lat.indx[i], lon.indx[j], zen.indx[z], azi.indx[a], iv];
+          }
+        }
+      }
+    }
+    return out;
+  }
+};
+
+//! The coordinate x within the grid, or an error naming it; any coordinate is in a grid of one point
+void check_inside(const auto& grid, const Numeric x, std::string_view coordinate) {
+  if (grid.size() > 1 and not(x >= grid.front() and x <= grid.back()))
+    arts::user_error("The {} {} is outside the grid [{}, {}] of the subsurface spectral radiance field",
+                     coordinate,
+                     x,
+                     grid.front(),
+                     grid.back());
+}
+
+/** The interpolation of field at (lat, lon) along the direction within los
+ *
+ * Linear in latitude, longitude and zenith, which throw outside their grids, and cyclically linear in azimuth; it is
+ * constant along a grid of one point.
+ */
+field_point locate(const GriddedSpectralField6& field, const Numeric lat, Numeric lon, const Vector2& los) {
+  const auto& lat_grid = field.grid<1>();
+  const auto& lon_grid = field.grid<2>();
+  const auto& zen_grid = field.grid<3>();
+  const auto& azi_grid = field.grid<4>();
+
+  // The longitude as it is within the grid, else moved by whole turns to at or above the first of the grid
+  if (not lon_grid.empty() and not(lon >= lon_grid.front() and lon <= lon_grid.back()))
+    lon = lon_grid.front() + std::fmod(std::fmod(lon - lon_grid.front(), 360.0) + 360.0, 360.0);
+  const Numeric azi = std::fmod(std::fmod(los[1], 360.0) + 360.0, 360.0);
+
+  check_inside(lat_grid, lat, "latitude");
+  check_inside(lon_grid, lon, "longitude");
+  check_inside(zen_grid, los[0], "zenith angle of the direction within");
+
+  const auto order = [](const auto& grid) -> Size { return grid.size() > 1 ? 1 : 0; };
+  return {.lat = lat_grid.template lag<lagrange_interp::grid_identity>(lat, order(lat_grid)),
+          .lon = lon_grid.template lag<lagrange_interp::grid_identity>(lon, order(lon_grid)),
+          .zen = zen_grid.template lag<lagrange_interp::grid_identity>(los[0], order(zen_grid)),
+          .azi = azi_grid.template lag<lagrange_interp::cycler<0.0, 360.0>>(azi, order(azi_grid))};
+}
+}  // namespace
+
+void spectral_radSubsurfaceFromField(const Workspace&                    ws,
+                                     StokvecVector&                      spectral_rad,
+                                     StokvecMatrix&                      spectral_rad_jac,
+                                     const AscendingGrid&                freq_grid,
+                                     const AtmField&                     atm_field,
+                                     const SurfaceField&                 surf_field,
+                                     const SubsurfaceField&              subsurf_field,
+                                     const AtmSpectralField&             atm_spectral_field,
+                                     const SurfaceSpectralField&         surf_spectral_field,
+                                     const SubsurfaceSpectralField&      subsurf_spectral_field,
+                                     const JacobianTargets&              jac_targets,
+                                     const PropagationPathPoint&         ray_point,
+                                     const Agenda&                       spectral_rad_observer_agenda,
+                                     const GriddedSpectralField6&        subsurf_spectral_rad_field,
+                                     const ArrayOfGriddedSpectralField6& subsurf_spectral_rad_field_jac) try {
+  ARTS_TIME_REPORT
+
+  const Size nf = freq_grid.size();
+  const Size nx = jac_targets.x_size();
+
+  if (not std::ranges::equal(subsurf_spectral_rad_field.grid<5>(), freq_grid))
+    arts::user_error(
+        "The subsurface spectral radiance field is at the frequencies {:B,}, but the radiance is wanted at {:B,}",
+        subsurf_spectral_rad_field.grid<5>(),
+        freq_grid);
+  if (subsurf_spectral_rad_field.grid<0>().size() != 1)
+    arts::user_error("The subsurface spectral radiance field must have the single depth of the interface, it has {:B,}",
+                     subsurf_spectral_rad_field.grid<0>());
+  if (subsurf_spectral_rad_field_jac.size() < nx)
+    arts::user_error(
+        "The subsurface spectral radiance field has the derivatives by {} model state elements, but there are {}",
+        subsurf_spectral_rad_field_jac.size(),
+        nx);
+
+  const facet_view view = facet(surf_field, ray_point);
+
+  StokvecVector sky;
+  StokvecMatrix sky_jac;
+  reflected_sky(ws,
+                sky,
+                sky_jac,
+                view,
+                freq_grid,
+                atm_field,
+                surf_field,
+                subsurf_field,
+                atm_spectral_field,
+                surf_spectral_field,
+                subsurf_spectral_field,
+                jac_targets,
+                ray_point,
+                spectral_rad_observer_agenda);
+
+  const Numeric lat   = ray_point.latitude();
+  const Numeric lon   = ray_point.longitude();
+  const Numeric depth = ray_point.altitude() - surf_field.single_value(SurfaceKey::h, lat, lon);
+  const SubsurfaceSpectralPoint point =
+      subsurface_spectral_point(subsurf_spectral_field, surf_field, freq_grid, ray_point);
+  const ComplexVector n = subsurface_refractive_index(point, nf);
+
+  spectral_rad.resize(nf);
+  spectral_rad_jac.resize(nx, nf);
+
+  for (Size iv = 0; iv < nf; iv++) {
+    const facet_interface interface = interface_of(view, n[iv].real());
+    const field_point     at        = locate(subsurf_spectral_rad_field, lat, lon, interface.within);
+    spectral_rad[iv]                = interface.R * sky[iv] + interface.T * at(subsurf_spectral_rad_field, iv);
+
+    for (Size ix = 0; ix < nx; ix++) {
+      spectral_rad_jac[ix, iv] =
+          interface.R * sky_jac[ix, iv] + interface.T * at(subsurf_spectral_rad_field_jac[ix], iv);
+    }
+  }
+
+  if (nx == 0) return;
+
+  // The refractive index of the interface also refracts the ray and sets its Fresnel coefficients.  The derivatives
+  // of these by the refractive index and the loss tangent at the interface are by perturbing them by the targets' d,
+  // and map to the state by the weights of the spectral subsurface field there.
+  const SubsurfaceSpectralPropertyTag    refractive_index{"refractive index"}, loss_tangent{"loss tangent"};
+  std::vector<std::pair<Index, Numeric>> weights;
+  for (const auto& target : jac_targets.subsurf_spectral) {
+    if (target.type != refractive_index and target.type != loss_tangent) continue;
+
+    for (Size iv = 0; iv < nf; iv++) {
+      Numeric nprime = point[refractive_index][iv];
+      Numeric tand   = point[loss_tangent][iv];
+      (target.type == refractive_index ? nprime : tand) += target.d;
+
+      const facet_interface interface = interface_of(view, dielectric_refractive_index(nprime, tand).real());
+      const Stokvec         inside =
+          locate(subsurf_spectral_rad_field, lat, lon, interface.within)(subsurf_spectral_rad_field, iv);
+      const Stokvec dy = (interface.R * sky[iv] + interface.T * inside - spectral_rad[iv]) / target.d;
+
+      subsurf_spectral_field[target.type].flat_weight(weights, freq_grid[iv], depth, lat, lon);
+      for (const auto& [j, w] : weights) spectral_rad_jac[target.x_start + j, iv] += w * dy;
+    }
+  }
 }
 ARTS_METHOD_ERROR_CATCH

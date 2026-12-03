@@ -692,6 +692,38 @@ See *SurfaceSpectralField*.
       .default_value = "SurfaceSpectralField()",
   };
 
+  wsv_data["subsurf_spectral_rad_field"] = {
+      .desc = R"--(The spectral radiance within the subsurface just below its interface, on a horizontal grid.
+
+The radiance at each latitude and longitude, of radiation that propagates
+towards the interface along each zenith and azimuth, as the line of sight of
+a *ray_point* within the subsurface.  Its altitude grid is the depth relative
+to the local surface, 0 just below the interface.  *subsurf_spectral_rad_fieldVDisort*
+computes it, with *subsurf_spectral_rad_field_jac*, before the measurement is
+simulated, and *spectral_radSubsurfaceFromField* reads it for each ray that
+meets the surface.  It must be computed again when the fields it depends on
+change, e.g., in *inversion_iterate_agenda* after *UpdateModelStates*.
+)--",
+      .type = "GriddedSpectralField6",
+      .dims = {"NDEPTH", "NLAT", "NLON", "NZENITH", "NAZIMUTH", "NFREQ"},
+  };
+
+  wsv_data["subsurf_spectral_rad_field_jac"] = {
+      .desc       = R"--(The derivatives of *subsurf_spectral_rad_field* by the model state.
+
+One *GriddedSpectralField6* per element of the model state of the
+*jac_targets* it was computed for, each on the grids of
+*subsurf_spectral_rad_field*.  The elements of targets that
+*subsurf_spectral_rad_field* does not depend on have zero derivatives.
+
+A method that reads it may be given fewer targets than it holds derivatives
+for, as when the derivatives are not wanted, but not more.
+)--",
+      .type       = "ArrayOfGriddedSpectralField6",
+      .dims       = {""},
+      .inner_dims = {"NDEPTH", "NLAT", "NLON", "NZENITH", "NAZIMUTH", "NFREQ"},
+  };
+
   wsv_data["subsurf_spectral_field"] = {
       .desc          = R"--(The spectral sub-surface field.
 

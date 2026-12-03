@@ -6457,11 +6457,16 @@ angle :math:`\theta'` with :math:`\sin\theta = \mathrm{Re}(n)\sin\theta'`, with
 The radiance is the sum of two parts, each in the facet's basis (p, s) with
 s across the plane of incidence:
 
-1. The radiance within the subsurface that propagates towards the interface at
-   :math:`\theta'`, transmitted with one minus the Fresnel reflectance of each
-   polarization.  It is VDISORT's along a path into the subsurface from
-   *ray_point* through the depths of ``depth_profile``, set up by
-   *subsurf_vdisort_settings_agenda* (see *vdisort_settingsSubsurfaceInit*).
+1. The radiance within the subsurface that propagates towards the interface
+   along the refracted direction, at :math:`\theta'` from the facet normal,
+   transmitted with one minus the Fresnel reflectance of each polarization.
+   It is VDISORT's along a path into the subsurface from *ray_point* through
+   the depths of ``depth_profile``, set up by *subsurf_vdisort_settings_agenda*
+   (see *vdisort_settingsSubsurfaceInit*).  The column is layered
+   horizontally, so this is its radiance at the zenith angle of the refracted
+   direction in the local east-north-up frame, in the polarization basis of
+   that direction, rotated into the facet's basis.  On flat ground the two
+   frames are the same.
 2. The radiance of *spectral_rad_observer_agenda* along the specular direction
    of the facet, reflected by the Fresnel reflectance.  This is the sky, with
    the sun when it is in that direction.
@@ -6492,6 +6497,89 @@ by surface, subsurface and spectral subsurface targets.
       .gin_type       = {"DescendingGrid"},
       .gin_value      = {std::nullopt},
       .gin_desc       = {"The depths of the path into the subsurface, relative to *ray_point* [m]"},
+      .pass_workspace = true,
+  };
+
+  wsm_data["subsurf_spectral_rad_fieldVDisort"] = {
+      .desc           = R"--(The spectral radiance within the subsurface just below its interface, by VDISORT, on a horizontal grid.
+
+At each node of *lat_grid* and *lon_grid*, a column of the subsurface below
+the elevation of *surf_field* there, through the depths of ``depth_profile``,
+is set up by *subsurf_vdisort_settings_agenda*, as for
+*spectral_radSubsurfaceVDisort*.  VDISORT gives the radiance within that
+propagates towards the interface along each direction of *zen_grid* and
+``azi_grid``, as the line of sight of a *ray_point*, so the zenith angles
+must be below 90 degrees.  Its altitude grid is the depth 0 of the interface.
+*spectral_radSubsurfaceFromField* interpolates it for each ray that meets the
+surface.
+
+*subsurf_spectral_rad_field_jac* holds its derivatives by every element of
+the model state.  Those by the elements of the subsurface and spectral
+subsurface targets of *jac_targets* are by perturbing each element by the
+``d`` of its target and solving again the columns that use it; those by all
+other elements are zero.  None of these targets may be manual, as the
+perturbations of *measurement_jacPerturbationFromSensor* would not reach the
+kept radiance.  The derivatives are with respect to the fields; the
+transformations of the targets apply to them as to any other.
+
+The subsurface fields are those of the inputs.  The field must be computed
+again when they change, e.g., in *inversion_iterate_agenda* after
+*UpdateModelStates*.
+)--",
+      .author         = {"Richard Larsson"},
+      .out            = {"subsurf_spectral_rad_field", "subsurf_spectral_rad_field_jac"},
+      .in             = {"freq_grid",
+                         "jac_targets",
+                         "surf_field",
+                         "subsurf_field",
+                         "subsurf_spectral_field",
+                         "lat_grid",
+                         "lon_grid",
+                         "zen_grid",
+                         "quadrature_dimension",
+                         "fourier_mode_dimension",
+                         "legendre_polynomial_dimension",
+                         "subsurf_vdisort_settings_agenda"},
+      .gin            = {"azi_grid", "depth_profile"},
+      .gin_type       = {"AziGrid", "DescendingGrid"},
+      .gin_value      = {AziGrid{{0.0}}, std::nullopt},
+      .gin_desc       = {"The azimuths of the directions of the radiance within [deg]",
+                         "The depths of each column, relative to the surface [m]"},
+      .pass_workspace = true,
+  };
+
+  wsm_data["spectral_radSubsurfaceFromField"] = {
+      .desc           = R"--(The radiance that leaves the subsurface along *ray_point*, from *subsurf_spectral_rad_field*.
+
+As *spectral_radSubsurfaceVDisort*, but the radiance within the subsurface
+that refracts into the ray is interpolated from *subsurf_spectral_rad_field*,
+linearly in latitude, longitude, zenith and azimuth (cyclically), instead of
+solved for the ray.  The direction within is that of the ray refracted at the
+facet, in the local east-north-up frame of the column.  It throws outside the
+grids of the field, which must have the frequencies of *freq_grid* and the
+single depth 0.
+
+The derivatives are those of the reflected radiance by the targets of
+*spectral_rad_observer_agenda*, those of the radiance within from
+*subsurf_spectral_rad_field_jac*, which must hold at least as many as
+*jac_targets* has elements, and those of the refraction and the Fresnel
+coefficients by the ``"refractive index"`` and ``"loss tangent"`` at the
+interface, by perturbing them by the ``d`` of their targets.
+)--",
+      .author         = {"Richard Larsson"},
+      .out            = {"spectral_rad", "spectral_rad_jac"},
+      .in             = {"freq_grid",
+                         "atm_field",
+                         "surf_field",
+                         "subsurf_field",
+                         "atm_spectral_field",
+                         "surf_spectral_field",
+                         "subsurf_spectral_field",
+                         "jac_targets",
+                         "ray_point",
+                         "spectral_rad_observer_agenda",
+                         "subsurf_spectral_rad_field",
+                         "subsurf_spectral_rad_field_jac"},
       .pass_workspace = true,
   };
 

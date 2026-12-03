@@ -48,6 +48,11 @@ void py_griddedfield_extra(py::module_& m) {
   generic_interface(gsf6);
   implicit_convert_gf<GriddedField6>(gsf6);
 
+  auto agsf6 = py::bind_vector<ArrayOfGriddedSpectralField6, py::rv_policy::reference_internal>(
+      m, "ArrayOfGriddedSpectralField6");
+  generic_interface(agsf6);
+  vector_interface(agsf6);
+
   auto a1 = py::bind_vector<ArrayOfGriddedField1, py::rv_policy::reference_internal>(m, "ArrayOfGriddedField1");
   generic_interface(a1);
   vector_interface(a1);

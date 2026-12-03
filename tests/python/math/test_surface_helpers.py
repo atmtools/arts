@@ -98,3 +98,60 @@ print("Nonspecular Fresnel Mueller (computed):\n", nonspecular)
 assert np.allclose(specular, nonspecular, rtol=1e-12, atol=1e-15)
 results["nonspecular_agreement"] = specular
 
+
+# Fresnel transmission from within a medium of refractive index nr into vacuum
+
+
+def fresnel(nr, theta):
+    """The amplitude reflection coefficients of fresnel() from vacuum into nr at theta [rad]: Rv -> 1, Rh -> -1 for a
+    perfect conductor"""
+    c1 = np.cos(theta)
+    c2 = np.sqrt(1 - (np.sin(theta) / nr) ** 2)
+    return (nr * c1 - c2) / (nr * c1 + c2), (c1 - nr * c2) / (c1 + nr * c2)
+
+
+nr = 1.7
+theta = np.radians(30.0)
+Rv, Rh = fresnel(nr, theta)
+
+# From the wave amplitudes: the transmission coefficients of the fields from within (i) into vacuum (t), as a Jones
+# matrix diag(tp, ts) turned into a Mueller matrix, with the beam factor (n_t cos t) / (n_i cos i) of the power that
+# carries the radiance over n^2 across
+cos_t = np.cos(theta)
+cos_i = np.sqrt(1 - (np.sin(theta) / nr) ** 2)
+tp = 2 * nr * cos_i / (cos_i + nr * cos_t)
+ts = 2 * nr * cos_i / (nr * cos_i + cos_t)
+beam = cos_t / (nr * cos_i)
+from_amplitudes = beam * np.array(
+    [
+        [(tp**2 + ts**2) / 2, (tp**2 - ts**2) / 2, 0.0, 0.0],
+        [(tp**2 - ts**2) / 2, (tp**2 + ts**2) / 2, 0.0, 0.0],
+        [0.0, 0.0, tp * ts, 0.0],
+        [0.0, 0.0, 0.0, tp * ts],
+    ]
+)
+transmittance = _to_array(arts.rtepack.fresnel_transmittance(Rv, Rh))
+assert np.allclose(transmittance, from_amplitudes, rtol=1e-12, atol=1e-15), (transmittance, from_amplitudes)
+results["fresnel_transmittance"] = (transmittance, from_amplitudes)
+
+# The refracted direction obeys Snell's law in the plane of the outgoing ray and the normal
+k_out = np.array([np.sin(theta), 0.0, np.cos(theta)])
+k_in = _to_array(arts.rtepack.refracted_direction(k_out, n_surface, nr))
+assert np.isclose(np.linalg.norm(k_in), 1.0, rtol=1e-14)
+assert np.isclose(np.hypot(k_in[0], k_in[1]) * nr, np.sin(theta), rtol=1e-12), k_in
+assert abs(k_in[1]) < 1e-15 and k_in[2] > 0, k_in
+
+# A tilted facet reflects and transmits unpolarized radiance of the same temperature on both sides into the same
+# unpolarized radiance (Kirchhoff), whatever the bases of the rays
+tilt = np.radians(15.0)
+normal = np.array([np.sin(tilt) * np.cos(0.7), np.sin(tilt) * np.sin(0.7), np.cos(tilt)])
+k_out = np.array([np.sin(theta) * np.cos(2.0), np.sin(theta) * np.sin(2.0), np.cos(theta)])
+k_inc = k_out - 2 * (k_out @ normal) * normal
+k_in = _to_array(arts.rtepack.refracted_direction(k_out, normal, nr))
+Rv, Rh = fresnel(nr, np.arccos(k_out @ normal))
+R = _to_array(arts.rtepack.fresnel_reflectance_specular(Rv, Rh, k_inc, normal))
+T = _to_array(arts.rtepack.fresnel_transmittance_refracted(Rv, Rh, k_in, k_out, normal))
+unpolarized = np.array([1.0, 0.0, 0.0, 0.0])
+assert np.allclose(R @ unpolarized + T @ unpolarized, unpolarized, rtol=0, atol=1e-14), (R, T)
+assert abs((T @ unpolarized)[2]) > 1e-3, "the tilt must turn the polarization for the test to mean anything"
+results["fresnel_transmittance_refracted"] = (R, T)

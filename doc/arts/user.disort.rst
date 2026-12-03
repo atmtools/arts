@@ -122,6 +122,77 @@ below it.  It is meant for :attr:`~pyarts3.workspace.Workspace.spectral_rad_surf
 * **Derivatives.**  The derivatives are those of the reflected sky by the
   targets of the observer agenda, and that of the depolarization factor.
   Derivatives by surface, subsurface and spectral subsurface targets are not
-  computed by ``spectral_radSubsurfaceVDisort``, which refuses them.
+  computed by ``spectral_radSubsurfaceVDisort``.  Mark those targets manual
+  to get them by perturbation, or keep the radiance within on a grid, below.
+
+Keeping the subsurface radiance on a grid
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``spectral_radSubsurfaceVDisort`` solves a column for every ray that meets
+the surface.  Rays near each other, from the samples of one antenna pattern
+or from overlapping footprints, solve nearly the same column.  Instead,
+``subsurf_spectral_rad_fieldVDisort`` solves one column below each node of
+:attr:`~pyarts3.workspace.Workspace.lat_grid` and
+:attr:`~pyarts3.workspace.Workspace.lon_grid` before the measurement is
+simulated.  It keeps the radiance within that propagates towards the
+interface along each direction of
+:attr:`~pyarts3.workspace.Workspace.zen_grid` and ``azi_grid``, as the line of
+sight of a ray point within, in degrees, in
+:attr:`~pyarts3.workspace.Workspace.subsurf_spectral_rad_field`, a
+:class:`~pyarts3.arts.GriddedSpectralField6` whose altitude grid is the depth
+0 of the interface.  ``spectral_radSubsurfaceFromField`` takes the place of
+``spectral_radSubsurfaceVDisort`` in the surface agenda:
+
+.. code-block:: python
+
+   ws.lat_grid = np.linspace(-0.6, 0.6, 13)
+   ws.lon_grid = np.linspace(2.2, 2.5, 6)
+   ws.zen_grid = np.linspace(0.0, 60.0, 61)
+   ws.subsurf_spectral_rad_fieldVDisort(depth_profile=[0.0, -0.01, -0.1, -1.0])
+
+   @pyarts.arts_agenda(ws=ws, fix=True)
+   def spectral_rad_surface_agenda(ws):
+       ws.spectral_radSubsurfaceFromField()
+       ws.spectral_radSurfaceDepolarization()
+
+* **Directions.**  The column is layered horizontally, so its radiance is a
+  function of the direction in the local east-north-up frame.  The ray that
+  leaves a facet is refracted into the subsurface about the facet's normal,
+  and the radiance within is that of the column along the refracted
+  direction, rotated from its polarization basis into the facet's.
+  ``spectral_radSubsurfaceVDisort`` does the same for the column it solves.
+  On flat ground the facet's frame is the local one.  Without a beam within
+  the subsurface, the column has no azimuthal structure, so one azimuth is
+  enough, as is the default.
+* **Interpolation.**  The radiance within is interpolated linearly in
+  latitude, longitude and zenith angle, and cyclically in azimuth; outside
+  the grids, it throws.  The refraction, the Fresnel coefficients and the
+  reflected sky are those of each ray.  The radiance within is linear in the
+  Planck radiance of the temperature, so interpolating it between the
+  columns is interpolating that source, not the temperature.
+* **Derivatives.**
+  :attr:`~pyarts3.workspace.Workspace.subsurf_spectral_rad_field_jac` holds one
+  field of derivatives per element of the model state.  Those by the elements
+  of the subsurface and spectral subsurface targets of
+  :attr:`~pyarts3.workspace.Workspace.jac_targets` are computed by perturbing
+  each element by the ``d`` of its target and solving the columns that use it
+  again; the others are zero.  The rays then have analytical derivatives by
+  these targets, with those of the refraction and the Fresnel coefficients by
+  the refractive index and the loss tangent.  The targets must therefore not
+  be manual.  A ray may be simulated with fewer targets than the field holds
+  derivatives for, as in the value-only runs of manual perturbations, but not
+  with more.
+* **Updating.**  The field is that of the subsurface fields when it was
+  computed.  In a retrieval, compute it again from each new state, after
+  ``UpdateModelStates`` in
+  :attr:`~pyarts3.workspace.Workspace.inversion_iterate_agenda`:
+
+  .. code-block:: python
+
+     @pyarts.arts_agenda(ws=ws, fix=True)
+     def inversion_iterate_agenda(ws):
+         ws.UpdateModelStates()
+         ws.subsurf_spectral_rad_fieldVDisort(depth_profile=depths)
+         ws.measurement_inversion_agendaExecute()
 
 Implementation and validation details are in :doc:`dev.disort`.
