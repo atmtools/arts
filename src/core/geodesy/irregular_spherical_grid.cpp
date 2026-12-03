@@ -171,10 +171,18 @@ irregular_spherical_grid_t::irregular_spherical_grid_t(std::vector<value_type> p
       faces = std::move(kept);
     }
 
-    // The faces whose plane has the centre behind it are triangles of the positions; the others face the centre
+    // The faces whose plane has the centre behind it are triangles of the positions; the others face the centre, or
+    // have their corners on one great circle, as along the side of positions in rows along meridians.  The product
+    // det [a, b, c] = normal . a is the distance of c from the plane of a, b and the centre times |a x b|, so the
+    // corners are on one great circle when it is within the tolerance times the largest |a x b|.  The normal alone
+    // does not tell: a face along a great circle is a sliver, its normal mostly rounding.
     std::vector<std::pair<Index, Index>> edges;
     for (const hull_face& f : faces) {
-      if (dot(f.normal, units[f.corners[0]]) > tolerance * hypot(f.normal)) {
+      const auto& [a, b, c] = f.corners;
+      const Numeric span    = std::max({hypot(cross(units[a], units[b])),
+                                        hypot(cross(units[b], units[c])),
+                                        hypot(cross(units[c], units[a]))});
+      if (dot(f.normal, units[a]) > tolerance * span) {
         triangles.push_back(f.corners);
         for (Size k = 0; k < 3; k++) edges.emplace_back(f.corners[k], f.corners[(k + 1) % 3]);
       }

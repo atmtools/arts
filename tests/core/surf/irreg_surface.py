@@ -42,6 +42,18 @@ triangle = irregular([[0.0, 0.0], [0.0, 10.0], [10.0, 5.0]], [0.0, 3.0, 6.0])
 assert np.isclose(triangle.interp([-1e-9, 5.0]), triangle.interp([1e-9, 5.0]), rtol=1e-9)
 assert triangle.interp([10.0, 5.0]) == 6.0
 
+# Positions in columns along meridians, as a regular grid, have their sides on great circles: the field is still
+# continuous across them, a step along a walk across a side no larger than the steepest slope of a triangle allows
+spacing, step = 0.03, 1e-4
+grid = [[lat, lon] for lat in np.arange(9) * spacing for lon in np.arange(3) * spacing]
+random = np.random.default_rng(1).uniform(0.0, 1.0, len(grid))
+columns = irregular(grid, random)
+slope = (random.max() - random.min()) * np.sqrt(2) / spacing
+for lat in np.arange(0.5, 8) * spacing:
+    for side in (0.0, 2 * spacing):
+        walk = [columns.interp([lat, lon]) for lon in np.arange(side - 0.01, side + 0.01, step)]
+        assert np.abs(np.diff(walk)).max() <= 1.5 * slope * step
+
 plt.contourf(LON, LAT, field, levels=50)
 plt.colorbar(label="test_data")
 plt.plot(latlons[:, 1], latlons[:, 0], "ko")
