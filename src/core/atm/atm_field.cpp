@@ -695,12 +695,12 @@ void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
                   bool                                    log) {
   data.check();
   const auto  w = std::get<1>(data.grids).weights({lat, lon});
-  const Index n = w.size();
+  const Index n = static_cast<Index>(std::get<1>(data.grids).size());
 
   std::visit(
       [&](const auto &al) {
         for (Index i = 0; i < al.size(); i++) {
-          for (Index j = 0; j < n; j++) weights.emplace_back(al.indx[i] * n + w.indx[j], al.data[i] * w.data[j]);
+          for (Index j = 0; j < w.size(); j++) weights.emplace_back(al.indx[i] * n + w.indx[j], al.data[i] * w.data[j]);
         }
       },
       interp::altlag(std::get<0>(data.grids), alt));
@@ -748,7 +748,7 @@ bool ok_(const GeodeticField3 &v) {
 }
 
 bool ok_(const IrregularGeodeticData3 &v) {
-  const auto &pos = std::get<1>(v.grids).grid;
+  const auto &pos = std::get<1>(v.grids).grid();
   return v.data.shape() ==
              std::array{static_cast<Index>(std::get<0>(v.grids).size()), static_cast<Index>(pos.size())} and
          stdr::all_of(pos, [](const Vector2 &p) { return p[0] >= -90 and p[0] <= 90; });

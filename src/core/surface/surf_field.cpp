@@ -430,7 +430,7 @@ bool ok_(const GeodeticField2 &v) {
 }
 
 bool ok_(const IrregularGeodeticData2 &v) {
-  const auto &pos = std::get<0>(v.grids).grid;
+  const auto &pos = std::get<0>(v.grids).grid();
   return v.data.size() == pos.size() and stdr::all_of(pos, [](const Vector2 &p) { return p[0] >= -90 and p[0] <= 90; });
 }
 

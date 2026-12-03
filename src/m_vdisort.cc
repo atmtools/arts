@@ -11,6 +11,7 @@
 #include <workspace.h>
 
 #include <algorithm>
+#include <functional>
 #include <numeric>
 
 /* The VDISORT counterparts of the DISORT solver methods (m_disort.cc), one for one, with Stokes vectors. */
@@ -515,104 +516,109 @@ void subsurf_spectral_rad_fieldVDisort(const Workspace&               ws,
   subsurf_spectral_rad_field_jac =
       ArrayOfGriddedSpectralField6(jac_targets.x_size(), subsurf_spectral_rad_field);
 
-  //! Solves the columns of the nodes into out [node][zenith, azimuth, frequency]
-  const auto solve = [&](std::vector<StokvecTensor3>& out, const std::vector<Size>& nodes) {
-    String error;
-#pragma omp parallel for if (arts_omp_parallel(nodes.size())) schedule(dynamic)
-    for (Size in = 0; in < nodes.size(); in++) {
-      try {
-        const Size            node     = nodes[in];
-        const VDisortSettings settings = column_settings(local,
-                                                         freq_grid,
-                                                         column_point(surf_field, lat_grid[node / nlon], lon_grid[node % nlon]),
-                                                         depth_profile,
-                                                         quadrature_dimension,
-                                                         fourier_mode_dimension,
-                                                         legendre_polynomial_dimension,
-                                                         subsurf_vdisort_settings_agenda);
-        vdisort::main_data    dis      = settings.init();
-        out[in].resize(nza, naa, nf);
-        for (Size iv = 0; iv < nf; iv++) {
-          for (Size ia = 0; ia < naa; ia++) out[in][joker, ia, iv] = inside_radiance(dis, settings, iv, mus, phis[ia]);
-        }
-      } catch (const std::exception& e) {
-#pragma omp critical
-        if (error.empty())
-          error = arts::format("The column at latitude {} and longitude {}:\n{}",
-                               lat_grid[nodes[in] / nlon],
-                               lon_grid[nodes[in] % nlon],
-                               e.what());
-      }
+  //! The column of a node, solved in the workspace w, whose subsurface fields the settings agenda reads
+  const auto column = [&](const Workspace& w, const Size node) {
+    const VDisortSettings settings = column_settings(w,
+                                                     freq_grid,
+                                                     column_point(surf_field, lat_grid[node / nlon], lon_grid[node % nlon]),
+                                                     depth_profile,
+                                                     quadrature_dimension,
+                                                     fourier_mode_dimension,
+                                                     legendre_polynomial_dimension,
+                                                     subsurf_vdisort_settings_agenda);
+    vdisort::main_data dis = settings.init();
+    StokvecTensor3     out(nza, naa, nf);
+    for (Size iv = 0; iv < nf; iv++) {
+      for (Size ia = 0; ia < naa; ia++) out[joker, ia, iv] = inside_radiance(dis, settings, iv, mus, phis[ia]);
     }
-    if (not error.empty()) arts::user_error("{}", error);
+    return out;
   };
 
-  std::vector<Size> all_nodes(nlat * nlon);
-  std::iota(all_nodes.begin(), all_nodes.end(), Size{0});
-  std::vector<StokvecTensor3> columns(all_nodes.size());
-  solve(columns, all_nodes);
-  for (const Size node : all_nodes) subsurf_spectral_rad_field.data[0, node / nlon, node % nlon] = columns[node];
+  const auto failed = [&](String& error, const Size node, const std::exception& e) {
+#pragma omp critical
+    if (error.empty())
+      error = arts::format(
+          "The column at latitude {} and longitude {}:\n{}", lat_grid[node / nlon], lon_grid[node % nlon], e.what());
+  };
 
-  //! The derivatives by model state element x of the columns of nodes that use element k of data, perturbed by d
-  const auto derivative =
-      [&](std::vector<VectorView>& data, const Size k, const Numeric d, const auto& nodes, const Size x) {
-        std::vector<Numeric> original(data.size());
-        for (Size i = 0; i < data.size(); i++) {
-          original[i]  = data[i][k];
-          data[i][k]  += d;
-        }
+  std::vector<StokvecTensor3> columns(nlat * nlon);
+  String                      error;
+#pragma omp parallel for if (arts_omp_parallel(columns.size())) schedule(dynamic)
+  for (Size node = 0; node < columns.size(); node++) {
+    try {
+      columns[node] = column(local, node);
+    } catch (const std::exception& e) {
+      failed(error, node, e);
+    }
+  }
+  if (not error.empty()) arts::user_error("{}", error);
+  for (Size node = 0; node < columns.size(); node++) {
+    subsurf_spectral_rad_field.data[0, node / nlon, node % nlon] = columns[node];
+  }
 
-        std::vector<StokvecTensor3> perturbed(nodes.size());
-        solve(perturbed, nodes);
+  /* The derivatives, as tasks of an element of a target and some of the columns that use it, so that the tasks are
+     many and short enough to share among the threads.  The data are the views of the element's field in a pair of
+     subsurface fields: of the target and of the targets that overlap it, which share its model state. */
+  struct derivative_task {
+    std::function<std::vector<VectorView>(SubsurfaceField&, SubsurfaceSpectralField&)> data;
 
-        for (Size i = 0; i < data.size(); i++) data[i][k] = original[i];
-
-        StokvecTensor6& jac = subsurf_spectral_rad_field_jac[x].data;
-        for (Size in = 0; in < nodes.size(); in++) {
-          const Size node = nodes[in];
-          for (Size iz = 0; iz < nza; iz++) {
-            for (Size ia = 0; ia < naa; ia++) {
-              for (Size iv = 0; iv < nf; iv++) {
-                jac[0, node / nlon, node % nlon, iz, ia, iv] =
-                    (perturbed[in][iz, ia, iv] - columns[node][iz, ia, iv]) / d;
-              }
-            }
-          }
-        }
-      };
+    Size              k;
+    Size              x;
+    Numeric           d;
+    std::vector<Size> nodes;
+  };
+  constexpr Size               columns_per_task = 8;
+  std::vector<derivative_task> tasks;
+  const auto add = [&](const auto& data, const Size k, const Size x, const Numeric d, const std::vector<Size>& nodes) {
+    for (Size i = 0; i < nodes.size(); i += columns_per_task) {
+      tasks.push_back({.data  = data,
+                       .k     = k,
+                       .x     = x,
+                       .d     = d,
+                       .nodes = {nodes.begin() + i, nodes.begin() + std::min(i + columns_per_task, nodes.size())}});
+    }
+  };
 
   for (const auto& target : jac_targets.subsurf) {
     if (Jacobian::is_overlap(target)) continue;
 
-    // The data of the target and of the targets that overlap it share its model state, so they are perturbed together
-    std::vector<VectorView>                     data{subsurf[target.type].flat_view()};
-    std::vector<std::vector<std::vector<Size>>> uses{using_nodes(
-        data.front().size(), lat_grid, lon_grid, depth_profile, [&](auto& w, Numeric alt, Numeric lat, Numeric lon) {
-          subsurf[target.type].flat_weight(w, alt, lat, lon);
-        })};
+    std::vector<SubsurfaceKeyVal> keys{target.type};
     for (const auto& other : jac_targets.subsurf) {
-      if (other.overlap and other.overlap_key == target.type) {
-        data.push_back(subsurf[other.type].flat_view());
-        uses.push_back(using_nodes(
-            data.back().size(), lat_grid, lon_grid, depth_profile, [&](auto& w, Numeric alt, Numeric lat, Numeric lon) {
-              subsurf[other.type].flat_weight(w, alt, lat, lon);
-            }));
-      }
+      if (other.overlap and other.overlap_key == target.type) keys.push_back(other.type);
     }
 
+    std::vector<std::vector<std::vector<Size>>> uses;
+    for (const auto& key : keys) {
+      uses.push_back(using_nodes(subsurf[key].flat_view().size(),
+                                 lat_grid,
+                                 lon_grid,
+                                 depth_profile,
+                                 [&](auto& w, Numeric alt, Numeric lat, Numeric lon) {
+                                   subsurf[key].flat_weight(w, alt, lat, lon);
+                                 }));
+    }
+
+    const auto data = [keys](SubsurfaceField& field, SubsurfaceSpectralField&) {
+      std::vector<VectorView> out;
+      for (const auto& key : keys) out.push_back(field[key].flat_view());
+      return out;
+    };
     for (Size k = 0; k < target.x_size; k++) {
       std::vector<Size> nodes;
       for (const auto& use : uses) nodes.insert(nodes.end(), use[k].begin(), use[k].end());
       std::ranges::sort(nodes);
       nodes.erase(std::unique(nodes.begin(), nodes.end()), nodes.end());
-      derivative(data, k, target.d, nodes, target.x_start + k);
+      add(data, k, target.x_start + k, target.d, nodes);
     }
   }
 
   for (const auto& target : jac_targets.subsurf_spectral) {
-    std::vector<VectorView>              data{spectral[target.type].flat_view()};
     const std::vector<std::vector<Size>> uses = using_nodes(
-        data.front().size(), lat_grid, lon_grid, depth_profile, [&](auto& w, Numeric alt, Numeric lat, Numeric lon) {
+        spectral[target.type].flat_view().size(),
+        lat_grid,
+        lon_grid,
+        depth_profile,
+        [&](auto& w, Numeric alt, Numeric lat, Numeric lon) {
           // The settings use all frequencies, so the weights are those at any of them
           std::vector<std::pair<Index, Numeric>> wf;
           w.clear();
@@ -622,8 +628,54 @@ void subsurf_spectral_rad_fieldVDisort(const Workspace&               ws,
           }
         });
 
-    for (Size k = 0; k < target.x_size; k++) derivative(data, k, target.d, uses[k], target.x_start + k);
+    const auto data = [key = target.type](SubsurfaceField&, SubsurfaceSpectralField& field) {
+      return std::vector<VectorView>{field[key].flat_view()};
+    };
+    for (Size k = 0; k < target.x_size; k++) add(data, k, target.x_start + k, target.d, uses[k]);
   }
+
+#pragma omp parallel if (arts_omp_parallel(tasks.size()))
+  {
+    // Each thread perturbs its own copies of the subsurface fields, in a workspace that shares all else
+    Workspace mine = local;
+    mine.set("subsurf_field", subsurf_field);
+    mine.set("subsurf_spectral_field", subsurf_spectral_field);
+    SubsurfaceField&         my_subsurf  = mine.get<SubsurfaceField>("subsurf_field");
+    SubsurfaceSpectralField& my_spectral = mine.get<SubsurfaceSpectralField>("subsurf_spectral_field");
+
+#pragma omp for schedule(dynamic)
+    for (Size it = 0; it < tasks.size(); it++) {
+      const derivative_task& task = tasks[it];
+      Size                   node = task.nodes.front();
+      try {
+        std::vector<VectorView> data = task.data(my_subsurf, my_spectral);
+        std::vector<Numeric>    original(data.size());
+        for (Size i = 0; i < data.size(); i++) {
+          original[i]       = data[i][task.k];
+          data[i][task.k]  += task.d;
+        }
+
+        StokvecTensor6& jac = subsurf_spectral_rad_field_jac[task.x].data;
+        for (const Size n : task.nodes) {
+          node                           = n;
+          const StokvecTensor3 perturbed = column(mine, node);
+          for (Size iz = 0; iz < nza; iz++) {
+            for (Size ia = 0; ia < naa; ia++) {
+              for (Size iv = 0; iv < nf; iv++) {
+                jac[0, node / nlon, node % nlon, iz, ia, iv] =
+                    (perturbed[iz, ia, iv] - columns[node][iz, ia, iv]) / task.d;
+              }
+            }
+          }
+        }
+
+        for (Size i = 0; i < data.size(); i++) data[i][task.k] = original[i];
+      } catch (const std::exception& e) {
+        failed(error, node, e);
+      }
+    }
+  }
+  if (not error.empty()) arts::user_error("{}", error);
 }
 ARTS_METHOD_ERROR_CATCH
 

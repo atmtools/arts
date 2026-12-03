@@ -3,22 +3,60 @@
 #include <matpack.h>
 
 namespace geodesy {
+//! The interpolation weights of the corners of the triangle of an irregular grid at a position, a Lagrange lag of fixed size
 struct distance_lag_t {
-  static constexpr bool runtime = true;
+  static constexpr bool runtime = false;
 
-  Vector             data;
-  std::vector<Index> indx;
+  std::array<Numeric, 3> data{};
+  std::array<Index, 3>   indx{};
 
-  [[nodiscard]] Index size() const;
-  void                resize(Size N);
+  [[nodiscard]] static constexpr Index size() { return 3; }
 };
 
-struct irregular_spherical_grid_t {
+/** Positions [lat, lon] [deg] on the sphere, interpolated linearly in the triangles of their Delaunay triangulation
+ *
+ * The triangulation is the convex hull of the positions as unit vectors, made
+ * once when the positions are given.  Positions that cover less than a
+ * hemisphere leave a boundary: the edges of the hull's faces that face the
+ * centre of the sphere, which are not triangles of the positions.  Positions
+ * on one great circle have no triangles, only the boundary along them.
+ */
+class irregular_spherical_grid_t {
+  std::vector<Vector2>              positions{};
+  std::vector<std::array<Index, 3>> triangles{};
+  std::vector<std::array<Index, 2>> boundary{};
+
+  //! The positions as unit vectors, and the normals of the great circles of the edges of each triangle
+  std::vector<Vector3>                units{};
+  std::vector<std::array<Vector3, 3>> edge_normals{};
+
+ public:
   using value_type = Vector2;
 
-  std::vector<value_type> grid;
+  irregular_spherical_grid_t() = default;
 
-  [[nodiscard]] Size           size() const;
+  //! The positions [lat, lon] [deg], all distinct, and their triangulation
+  irregular_spherical_grid_t(std::vector<value_type> positions);
+
+  [[nodiscard]] Size                         size() const;
+  [[nodiscard]] const std::vector<Vector2>& grid() const;
+
+  //! The triangles, as indices of their corners, counterclockwise seen from outside the sphere
+  [[nodiscard]] const std::vector<std::array<Index, 3>>& triangle_corners() const;
+
+  //! The edges of the boundary of the triangles, as indices of their ends
+  [[nodiscard]] const std::vector<std::array<Index, 2>>& boundary_edges() const;
+
+  /** The interpolation weights of the positions at a [lat, lon] [deg]
+   *
+   * In a triangle, its barycentric weights at a, of the point where the
+   * line from the centre of the sphere through a crosses the triangle's
+   * plane, so the interpolation is linear in it and exact at its corners.
+   * Outside the triangles, those of the nearest point on the boundary, linear
+   * along its edge, so the interpolation is continuous.  One position has all
+   * the weight.  All other positions have zero weight, so each position
+   * reaches only its neighbouring triangles.
+   */
   void                         weights(const value_type& a, distance_lag_t& ret) const;
   [[nodiscard]] distance_lag_t weights(const value_type& a) const;
 };
@@ -93,7 +131,7 @@ template <> struct std::formatter<IrregularSphericalGrid> {
   constexpr std::format_parse_context::iterator parse(std::format_parse_context& ctx) { return tags.parse(ctx); }
 
   template <class FmtContext> FmtContext::iterator format(const IrregularSphericalGrid& v, FmtContext& ctx) const {
-    return tags.format(v.grid, ctx);
+    return tags.format(v.grid(), ctx);
   }
 };
 

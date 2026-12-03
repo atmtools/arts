@@ -3,9 +3,11 @@ import tempfile
 
 import numpy as np
 import pyarts3 as pa
+from scipy.spatial import ConvexHull
 
 # Irregular (lat, lon) data in all six fields, against an independent reference:
-# inverse squared angular distance in (lat, lon), linear in frequency and altitude
+# linear in the triangles of the spherical Delaunay triangulation of the positions,
+# from Qhull's convex hull of their unit vectors, and linear in frequency and altitude
 latlons = np.array([[1.0, 1.0], [50.0, 50.0], [1.0, 5.0], [30.0, 1.0]])
 alts = np.array([0.0, 1000.0, 3000.0])
 freqs = np.array([1e9, 2e9, 4e9])
@@ -17,15 +19,28 @@ values = {
 }
 
 
+def unit(lat, lon):
+    lat, lon = np.deg2rad(lat), np.deg2rad(lon)
+    return np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=-1)
+
+
+units = unit(latlons[:, 0], latlons[:, 1])
+hull = ConvexHull(units)
+# The faces with the centre on their inner side are the triangles; the others face it, below the positions
+triangles = [s for s, eq in zip(hull.simplices, hull.equations) if eq[3] < 0]
+
+
 def idw(lat, lon):
-    a = np.deg2rad([lat, lon])
-    b = np.deg2rad(latlons)
-    c = np.sin(b[:, 0]) * np.sin(a[0]) + np.cos(b[:, 0]) * np.cos(a[0]) * np.cos(a[1] - b[:, 1])
-    d = np.rad2deg(np.arccos(np.clip(c, -1, 1)))
-    if np.any(d == 0):
-        return (d == 0).astype(float)
-    w = 1 / d**2
-    return w / w.sum()
+    """The weights of the corners of the triangle at (lat, lon): of the point where the line from the centre
+    through it crosses the triangle's plane"""
+    q = unit(lat, lon)
+    for corners in triangles:
+        w = np.linalg.solve(units[corners].T, q)
+        if np.all(w >= -1e-12):
+            out = np.zeros(len(latlons))
+            out[corners] = w / w.sum()
+            return out
+    raise AssertionError(f"({lat}, {lon}) is outside the triangles")
 
 
 def linear(grid, x):

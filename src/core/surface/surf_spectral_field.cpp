@@ -328,13 +328,13 @@ void SpectralData::flat_weight(std::vector<std::pair<Index, Numeric>> &weights,
           if (not f) return;
 
           const auto  w = std::get<1>(field.grids).weights({lat, lon});
-          const Index n = w.size();
+          const Index n = static_cast<Index>(std::get<1>(field.grids).size());
 
           std::visit(
               [&](const auto &l) {
                 for (Size m = 0; m < l.size(); m++) {
                   if (l.data[m] == 0.0) continue;
-                  for (Index i = 0; i < n; i++) {
+                  for (Index i = 0; i < w.size(); i++) {
                     if (w.data[i] == 0.0) continue;
                     weights.emplace_back(l.indx[m] * n + w.indx[i], l.data[m] * w.data[i]);
                   }
@@ -370,7 +370,7 @@ bool ok_(const SpectralGeodeticField3 &v) {
 }
 
 bool ok_(const IrregularSpectralGeodeticData2 &v) {
-  const auto &pos = std::get<1>(v.grids).grid;
+  const auto &pos = std::get<1>(v.grids).grid();
   return v.data.shape() ==
              std::array{static_cast<Index>(std::get<0>(v.grids).size()), static_cast<Index>(pos.size())} and
          stdr::all_of(pos, [](const Vector2 &p) { return p[0] >= -90 and p[0] <= 90; });
