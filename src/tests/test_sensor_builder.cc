@@ -2,6 +2,7 @@
 #include <arts_conversions.h>
 #include <frequency_bandpass_filters.h>
 #include <frequency_range_selection.h>
+#include <geodetic.h>
 #include <planet_data.h>
 #include <sensor.h>
 #include <sensor_builder.h>
@@ -333,39 +334,63 @@ void test_sensor_builder_with_camera() try {
   throw std::runtime_error(arts::format("test_sensor_builder_with_camera failed:\n{}", e.what()));
 }
 
-//! A placement that moves is sampled evenly from its start to its end, both included, longitude and azimuth the
-//! shorter way around, and its element is the mean of those of a builder placed at each sub-placement
+//! A placement that moves is sampled evenly from its start to its end, both included, in Cartesian coordinates: a
+//! motion across a pole crosses it, a line of sight fixed in space stays fixed, and one that turns is halfway between
+//! its start and end directions halfway through.  Its element is the mean of those of a builder placed at each
+//! sub-placement
 void test_sensor_builder_moving_placement() try {
   sensor::Builder builder{.channels = {sensor::BoxChannel{AscendingGrid{100.0, 101.0}}, sensor::DiracChannel{200.0}},
                           .antenna  = sensor::PencilBeamAntenna{}};
+  const Vector2   ell{Body::Earth::a, Body::Earth::b};
 
-  const std::array<Vector3, 2> pos{{{600e3, 10.0, 359.0}, {601e3, 11.0, 21.0}}};
-  const std::array<Vector3, 2> end_pos{{{602e3, 12.0, 1.0}, {601e3, 13.0, 23.0}}};
-  const std::array<Vector2, 2> los{{{20.0, 170.0}, {40.0, 50.0}}};
-  const std::array<Vector2, 2> end_los{{{30.0, -170.0}, {40.0, 54.0}}};
+  // Placement 0 crosses the south pole looking at a direction fixed in space, placement 1 turns its line of sight
+  const std::array<Vector3, 2> pos{{{600e3, -89.9, 0.0}, {601e3, 11.0, 21.0}}};
+  const std::array<Vector3, 2> end_pos{{{600e3, -89.9, 180.0}, {601e3, 13.0, 23.0}}};
+  const Vector3                fixed = geodetic_los2ecef(pos[0], {150.0, 30.0}, ell).second;
+  const std::array<Vector2, 2> los{{{150.0, 30.0}, {40.0, 50.0}}};
+  const std::array<Vector2, 2> end_los{
+      {ecef2geodetic_los(geodetic2ecef(end_pos[0], ell), fixed, ell).second, {40.0, 54.0}}};
   const std::array<Numeric, 2> roll{{5.0, -5.0}};
-  const Vector2                ell{Body::Earth::a, Body::Earth::b};
 
   const Sensor moving = builder(pos, los, ell, "", roll, 3, end_pos, end_los);
+  if (moving.geometry.size() != 6) arts::user_error("Expected 3 lines of sight per placement");
+
+  for (Size o = 0; o < 2; o++) {
+    for (Size j = 0; j < 3; j++) {
+      assert_close(moving.geometry[3 * o].pos[j], pos[o][j], 1e-6, "start pos");
+      assert_close(moving.geometry[3 * o + 2].pos[j], end_pos[o][j], 1e-6, "end pos");
+    }
+    for (Size j = 0; j < 2; j++) {
+      assert_close(std::remainder(moving.geometry[3 * o].los[j] - los[o][j], 360.0), 0.0, 1e-9, "start los");
+      assert_close(std::remainder(moving.geometry[3 * o + 2].los[j] - end_los[o][j], 360.0), 0.0, 1e-9, "end los");
+    }
+  }
+
+  const auto ecef  = [&](Size i) { return geodetic_los2ecef(moving.geometry[i].pos, moving.geometry[i].los, ell); };
+  const auto angle = [](const Vector3& a, const Vector3& b) { return std::atan2(hypot(cross(a, b)), dot(a, b)); };
+
+  // Halfway across the pole is on the polar axis, looking at the same direction
+  assert_close(moving.geometry[1].pos[1], -90.0, 1e-9, "latitude halfway across the pole");
+  assert_close(angle(ecef(1).second, fixed), 0.0, 1e-12, "fixed line of sight halfway across the pole");
+
+  // Halfway along a straight line, and halfway between the start and end directions
+  const auto [x0, d0] = ecef(3);
+  const auto [xm, dm] = ecef(4);
+  const auto [x1, d1] = ecef(5);
+  assert_close(hypot(xm - x0) / hypot(x1 - x0), 0.5, 1e-9, "position halfway");
+  assert_close(hypot(cross(xm - x0, x1 - x0)) / dot(x1 - x0, x1 - x0), 0.0, 1e-9, "position on the straight line");
+  assert_close(angle(d0, dm) / angle(d0, d1), 0.5, 1e-9, "line of sight halfway");
+  assert_close(angle(dm, d1) / angle(d0, d1), 0.5, 1e-9, "line of sight halfway");
 
   // The sub-placements as a builder of placements that do not move would see them
-  const std::array<Vector3, 6> sub_pos{{{600e3, 10.0, 359.0},
-                                        {601e3, 11.0, 0.0},
-                                        {602e3, 12.0, 1.0},
-                                        {601e3, 11.0, 21.0},
-                                        {601e3, 12.0, 22.0},
-                                        {601e3, 13.0, 23.0}}};
-  const std::array<Vector2, 6> sub_los{
-      {{20.0, 170.0}, {25.0, 180.0}, {30.0, -170.0}, {40.0, 50.0}, {40.0, 52.0}, {40.0, 54.0}}};
+  std::array<Vector3, 6>       sub_pos;
+  std::array<Vector2, 6>       sub_los;
   const std::array<Numeric, 6> sub_roll{{5.0, 5.0, 5.0, -5.0, -5.0, -5.0}};
-  const Sensor                 still = builder(sub_pos, sub_los, ell, "", sub_roll);
-
-  if (moving.geometry.size() != 6) arts::user_error("Expected 3 lines of sight per placement");
   for (Size i = 0; i < 6; i++) {
-    for (Size j = 0; j < 3; j++) assert_close(moving.geometry[i].pos[j], sub_pos[i][j], 1e-9, "sub-placement pos");
-    assert_close(moving.geometry[i].los[0], sub_los[i][0], 1e-12, "sub-placement zenith");
-    assert_close(std::remainder(moving.geometry[i].los[1] - sub_los[i][1], 360.0), 0.0, 1e-12, "sub-placement azimuth");
+    sub_pos[i] = moving.geometry[i].pos;
+    sub_los[i] = moving.geometry[i].los;
   }
+  const Sensor still = builder(sub_pos, sub_los, ell, "", sub_roll);
 
   const auto& gf = std::get<SortedGriddedField2>(moving.meta);
   if (gf.grid<0>().size() != 2) arts::user_error("The meta must keep one placement per moving placement");

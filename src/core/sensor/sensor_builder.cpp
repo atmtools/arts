@@ -2,11 +2,14 @@
 
 #include <debug.h>
 #include <frequency_bandpass_filters.h>
+#include <geodetic.h>
 
 #include <algorithm>
 #include <cmath>
 #include <format>
 #include <optional>
+#include <tuple>
+#include <utility>
 
 namespace sensor {
 namespace {
@@ -72,10 +75,23 @@ String sensor_name(const Builder& builder, const String& name) {
   return name.empty() ? arts::format("sensor-with-{}-channels", builder.channels.size()) : name;
 }
 
-//! The coordinate a fraction t of the way from a to b, the shorter way around when periodic over 360 degrees
-Numeric interpolate(Numeric a, Numeric b, Numeric t, bool periodic) {
-  if (not periodic) return a + t * (b - a);
-  return std::remainder(a + t * std::remainder(b - a, 360.0), 360.0);
+/** The position and line of sight a fraction t of the way from (pos0, los0) to (pos1, los1), in Cartesian coordinates
+ *
+ * The position moves along the straight line between the two positions, and the direction of the line of sight turns
+ * at a constant rate in the plane of the two directions, so neither depends on the geodetic coordinates, which are
+ * singular at the poles.
+ */
+std::pair<Vector3, Vector2> interpolate(
+    const Vector3& pos0, const Vector2& los0, const Vector3& pos1, const Vector2& los1, Numeric t, const Vector2& ell) {
+  const auto [x0, d0] = geodetic_los2ecef(pos0, los0, ell);
+  const auto [x1, d1] = geodetic_los2ecef(pos1, los1, ell);
+
+  const Numeric angle = std::atan2(hypot(cross(d0, d1)), dot(d0, d1));
+  const Vector3 d     = angle == 0.0 ? d0
+                                     : (std::sin((1.0 - t) * angle) / std::sin(angle)) * d0 +
+                                           (std::sin(t * angle) / std::sin(angle)) * d1;
+
+  return ecef2geodetic_los(x0 + t * (x1 - x0), d, ell);
 }
 
 /** The sensor of the placements, samples consecutive sub-placements to each element
@@ -255,10 +271,7 @@ Sensor Builder::operator()(std::span<const Vector3> pos,
         l = l1;
       } else if (k > 0) {
         const Numeric t = static_cast<Numeric>(k) / static_cast<Numeric>(samples - 1);
-        p               = {interpolate(pos[i][0], p1[0], t, false),
-                           interpolate(pos[i][1], p1[1], t, false),
-                           interpolate(pos[i][2], p1[2], t, true)};
-        l               = {interpolate(los[i][0], l1[0], t, false), interpolate(los[i][1], l1[1], t, true)};
+        std::tie(p, l)  = interpolate(pos[i], los[i], p1, l1, t, ell);
       }
       placements.push_back({.pos = p, .los = l, .roll = r, .scan_angle = std::nullopt});
     }

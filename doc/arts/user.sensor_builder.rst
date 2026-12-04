@@ -178,8 +178,10 @@ smeared along its motion.  The optional ``samples``, ``end_pos`` and
 ``end_los`` sample this motion: each placement then starts at its position and
 line of sight and ends at its end position and end line of sight, and is
 sampled at ``samples`` evenly spaced sub-placements, its start and end
-included.  Each coordinate is interpolated linearly, longitude and azimuth the
-shorter way around, and an empty ``end_pos`` or ``end_los`` keeps the start.
+included.  The position moves along the straight line between the start and
+the end, and the direction of the line of sight turns at a constant rate from
+its start to its end, both in Cartesian coordinates, so a motion across a pole
+is as any other.  An empty ``end_pos`` or ``end_los`` keeps the start.
 The roll is that of the placement.  The observation element of a placement is
 the mean of those of its sub-placements, so the meta keeps one placement each.
 The linear interpolation is meant for short motions, such as during an

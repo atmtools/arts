@@ -824,8 +824,9 @@ after its number of channels if ``name`` is empty.
 
 A placement that moves during its integration is sampled at ``samples`` evenly spaced
 sub-placements from ``pos[i]`` and ``los[i]`` to ``end_pos[i]`` and ``end_los[i]``, both
-included.  Each coordinate is interpolated linearly, longitude and azimuth the shorter way
-around.  An empty ``end_pos`` or ``end_los`` keeps the start for every sub-placement.  The
+included.  The position moves along the straight line between the start and the end, and
+the direction of the line of sight turns at a constant rate from its start to its end, both in
+Cartesian coordinates, so a motion across a pole is as any other.  An empty ``end_pos`` or ``end_los`` keeps the start for every sub-placement.  The
 element of a placement is the mean of those of its sub-placements.  This is meant for short
 motions, such as during an integration time of a few seconds.)")
       .def(

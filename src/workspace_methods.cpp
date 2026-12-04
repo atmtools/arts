@@ -4974,8 +4974,10 @@ antenna and then by channel, as the meta of the sensor.
 
 A placement that moves during its integration is sampled at ``samples``
 evenly spaced sub-placements from its position and line of sight to its end
-position and end line of sight, both included.  Each coordinate is
-interpolated linearly, longitude and azimuth the shorter way around.  An
+position and end line of sight, both included.  The position moves along
+the straight line between the start and the end, and the direction of the
+line of sight turns at a constant rate from its start to its end, both in
+Cartesian coordinates, so a motion across a pole is as any other.  An
 empty ``end_pos`` or ``end_los`` keeps the start for every sub-placement.  The
 element of a placement is the mean of those of its sub-placements.  This is
 meant for short motions, such as during an integration time of a few seconds.

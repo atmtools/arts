@@ -43,10 +43,12 @@ struct Builder {
    *
    *  A placement that moves during its integration is sampled at samples
    *  evenly spaced sub-placements from its start, pos and los, to its end,
-   *  end_pos and end_los, both included.  Each coordinate is interpolated
-   *  linearly, longitude and azimuth the shorter way around.  An empty end_pos
-   *  or end_los keeps pos or los for every sub-placement, and the roll is that
-   *  of the placement.  The element of a placement is the mean of those of its
+   *  end_pos and end_los, both included.  The position moves along the
+   *  straight line between the start and the end, and the direction of the
+   *  line of sight turns at a constant rate from its start to its end, both in
+   *  Cartesian coordinates, so a motion across a pole is as any other.  An
+   *  empty end_pos or end_los keeps pos or los for every sub-placement, and the
+   *  roll is that of the placement.  The element of a placement is the mean of those of its
    *  sub-placements, whose lines of sight follow one another in the geometry.
    *  The interpolation is meant for short motions, such as during an
    *  integration time of a few seconds.
