@@ -6557,7 +6557,8 @@ linearly in latitude, longitude, zenith and azimuth (cyclically), instead of
 solved for the ray.  The direction within is that of the ray refracted at the
 facet, in the local east-north-up frame of the column.  It throws outside the
 grids of the field, which must have the frequencies of *freq_grid* and the
-single depth 0.
+single depth 0, except in longitude where its grid goes around the planet, its
+gap across +-180 degrees no wider than its widest step: such a grid is cyclic.
 
 The derivatives are those of the reflected radiance by the targets of
 *spectral_rad_observer_agenda*, those of the radiance within from

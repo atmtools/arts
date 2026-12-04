@@ -22,6 +22,8 @@ latitude and longitude.
 5. On a tilted facet, where the refracted ray is turned in the frame of the
    horizontally layered column and its polarization is rotated into the
    facet's basis, the two still agree.
+6. A longitude grid that goes around the planet is cyclic: across +-180
+   degrees, between its last node and its first, the two agree as in 2.
 
 Without ARTS_HEADLESS, the field is plotted: the radiance within towards the
 interface and its polarization against the zenith angle of its direction, and
@@ -186,6 +188,23 @@ got, _ = from_field()
 assert np.allclose(got, expected, rtol=1e-7, atol=1e-6 * expected[:, 0].max()), (got, expected)
 assert np.all(np.abs(got[:, 2]) > 1e-4 * got[:, 0]), "the tilt must turn the polarization for the test to mean anything"
 ws.surf_field[A.SurfaceKey("h")] = 0.0
+
+# %% 6. Across +-180 degrees, on a longitude grid that goes around
+AROUND = np.arange(-180.0, 180.0, 45.0)
+D, LA, LO = np.meshgrid(depth, LAT, AROUND, indexing="ij")
+ws.subsurf_field[A.SubsurfaceKey("t")] = A.GeodeticField3(
+    data=230.0 + 90.0 * np.exp(D / 0.04) + 20.0 * np.cos(np.radians(LO)),
+    grid_names=["alt", "lat", "lon"],
+    grids=[depth, LAT, AROUND],
+)
+ws.subsurf_field[A.SubsurfaceKey("t")].lon_low = ws.subsurf_field[A.SubsurfaceKey("t")].lon_upp = "Linear"
+ws.lon_grid = AROUND
+ws.subsurf_spectral_rad_fieldVDisort(depth_profile=DEPTHS)
+for lon in (160.0, -170.0):
+    ray(0.0, lon)
+    expected = per_ray()
+    got, _ = from_field()
+    assert np.allclose(got, expected, rtol=5e-6, atol=1e-30), (lon, got, expected)
 
 # %% The field, in Rayleigh-Jeans brightness temperature
 if "ARTS_HEADLESS" not in os.environ:

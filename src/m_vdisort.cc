@@ -682,9 +682,9 @@ ARTS_METHOD_ERROR_CATCH
 namespace {
 //! The interpolation of a subsurface spectral radiance field at a horizontal position and a direction within
 struct field_point {
-  lagrange_interp::lag_t<-1> lat;
-  lagrange_interp::lag_t<-1> lon;
-  lagrange_interp::lag_t<-1> zen;
+  lagrange_interp::lag_t<-1>                            lat;
+  lagrange_interp::lag_t<-1, lagrange_interp::loncross> lon;
+  lagrange_interp::lag_t<-1>                            zen;
   lagrange_interp::lag_t<-1, lagrange_interp::cycler<0.0, 360.0>> azi;
 
   //! The radiance of field at frequency index iv
@@ -717,7 +717,8 @@ void check_inside(const auto& grid, const Numeric x, std::string_view coordinate
 /** The interpolation of field at (lat, lon) along the direction within los
  *
  * Linear in latitude, longitude and zenith, which throw outside their grids, and cyclically linear in azimuth; it is
- * constant along a grid of one point.
+ * constant along a grid of one point.  A longitude grid that goes around the planet, its gap across +-180 degrees no
+ * wider than its widest step, is cyclic too.
  */
 field_point locate(const GriddedSpectralField6& field, const Numeric lat, Numeric lon, const Vector2& los) {
   const auto& lat_grid = field.grid<1>();
@@ -730,13 +731,17 @@ field_point locate(const GriddedSpectralField6& field, const Numeric lat, Numeri
     lon = lon_grid.front() + std::fmod(std::fmod(lon - lon_grid.front(), 360.0) + 360.0, 360.0);
   const Numeric azi = std::fmod(std::fmod(los[1], 360.0) + 360.0, 360.0);
 
+  Numeric widest = 0.0;
+  for (Size i = 1; i < lon_grid.size(); i++) widest = std::max(widest, lon_grid[i] - lon_grid[i - 1]);
+  const bool around = lon_grid.size() > 1 and lon_grid.front() + 360.0 - lon_grid.back() <= widest;
+
   check_inside(lat_grid, lat, "latitude");
-  check_inside(lon_grid, lon, "longitude");
+  if (not around) check_inside(lon_grid, lon, "longitude");
   check_inside(zen_grid, los[0], "zenith angle of the direction within");
 
   const auto order = [](const auto& grid) -> Size { return grid.size() > 1 ? 1 : 0; };
   return {.lat = lat_grid.template lag<lagrange_interp::grid_identity>(lat, order(lat_grid)),
-          .lon = lon_grid.template lag<lagrange_interp::grid_identity>(lon, order(lon_grid)),
+          .lon = lon_grid.template lag<lagrange_interp::loncross>(lon, order(lon_grid)),
           .zen = zen_grid.template lag<lagrange_interp::grid_identity>(los[0], order(zen_grid)),
           .azi = azi_grid.template lag<lagrange_interp::cycler<0.0, 360.0>>(azi, order(azi_grid))};
 }
