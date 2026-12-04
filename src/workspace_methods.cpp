@@ -4973,29 +4973,38 @@ its lines of sight around each bore line of sight on the ellipsoid of
 antenna and then by channel, as the meta of the sensor.
 
 A placement that moves during its integration is sampled at ``samples``
-evenly spaced sub-placements from its position and line of sight to its end
-position and end line of sight, both included.  The position moves along
-the straight line between the start and the end, and the direction of the
-line of sight turns at a constant rate from its start to its end, both in
-Cartesian coordinates, so a motion across a pole is as any other.  An
-empty ``end_pos`` or ``end_los`` keeps the start for every sub-placement.  The
+evenly spaced sub-placements from its position, line of sight and roll to its
+end position, end line of sight and end roll, both included.  The position
+moves along the straight line between the start and the end, and the attitude
+of the instrument, its boresight and its roll about it, turns at a constant
+rate about one axis from the start to the end, the shortest such rotation,
+both in Cartesian coordinates, so a motion across a pole is as any other.  An
+empty ``end_pos``, ``end_los`` or ``end_roll`` keeps the start's for the end.  The
 element of a placement is the mean of those of its sub-placements.  This is
 meant for short motions, such as during an integration time of a few seconds.
 )--",
-      .author   = {"Richard Larsson"},
-      .out      = {"measurement_sensors"},
-      .in       = {"measurement_sensors", "surf_field"},
-      .gin      = {"pos", "los", "sensor_builder", "name", "roll", "samples", "end_pos", "end_los"},
-      .gin_type = {"ArrayOfVector3",
-                   "ArrayOfVector2",
-                   "SensorBuilder",
-                   "String",
-                   "Vector",
-                   "Index",
-                   "ArrayOfVector3",
-                   "ArrayOfVector2"},
-      .gin_value =
-          {std::nullopt, std::nullopt, std::nullopt, String{}, Vector{}, Index{1}, ArrayOfVector3{}, ArrayOfVector2{}},
+      .author    = {"Richard Larsson"},
+      .out       = {"measurement_sensors"},
+      .in        = {"measurement_sensors", "surf_field"},
+      .gin       = {"pos", "los", "sensor_builder", "name", "roll", "samples", "end_pos", "end_los", "end_roll"},
+      .gin_type  = {"ArrayOfVector3",
+                    "ArrayOfVector2",
+                    "SensorBuilder",
+                    "String",
+                    "Vector",
+                    "Index",
+                    "ArrayOfVector3",
+                    "ArrayOfVector2",
+                    "Vector"},
+      .gin_value = {std::nullopt,
+                    std::nullopt,
+                    std::nullopt,
+                    String{},
+                    Vector{},
+                    Index{1},
+                    ArrayOfVector3{},
+                    ArrayOfVector2{},
+                    Vector{}},
       .gin_desc =
           {"The positions [alt, lat, lon], where each placement starts",
            "The bore lines of sight [zenith, azimuth], one per position, where each placement starts",
@@ -5004,7 +5013,8 @@ meant for short motions, such as during an integration time of a few seconds.
            "The roll of each placement about its boresight [deg], or empty for none",
            "The number of sub-placements of each placement, its start and end included, or 1 for a placement that does not move",
            "The positions [alt, lat, lon] where each placement ends, one per position, or empty to keep the positions",
-           "The bore lines of sight [zenith, azimuth] where each placement ends, one per position, or empty to keep the lines of sight"},
+           "The bore lines of sight [zenith, azimuth] where each placement ends, one per position, or empty to keep the lines of sight",
+           "The roll of each placement about its boresight [deg] where it ends, one per position, or empty to keep the rolls"},
   };
 
   wsm_data["measurement_sensorsAddCamera"] = {

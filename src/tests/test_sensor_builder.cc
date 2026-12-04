@@ -335,9 +335,9 @@ void test_sensor_builder_with_camera() try {
 }
 
 //! A placement that moves is sampled evenly from its start to its end, both included, in Cartesian coordinates: a
-//! motion across a pole crosses it, a line of sight fixed in space stays fixed, and one that turns is halfway between
-//! its start and end directions halfway through.  Its element is the mean of those of a builder placed at each
-//! sub-placement
+//! motion across a pole crosses it, a line of sight fixed in space stays fixed, and one that turns is as far from its
+//! start direction as from its end direction halfway through.  Its element is the mean of those of a builder placed at
+//! each sub-placement
 void test_sensor_builder_moving_placement() try {
   sensor::Builder builder{.channels = {sensor::BoxChannel{AscendingGrid{100.0, 101.0}}, sensor::DiracChannel{200.0}},
                           .antenna  = sensor::PencilBeamAntenna{}};
@@ -373,14 +373,13 @@ void test_sensor_builder_moving_placement() try {
   assert_close(moving.geometry[1].pos[1], -90.0, 1e-9, "latitude halfway across the pole");
   assert_close(angle(ecef(1).second, fixed), 0.0, 1e-12, "fixed line of sight halfway across the pole");
 
-  // Halfway along a straight line, and halfway between the start and end directions
+  // Halfway along a straight line, and as far from the start direction as from the end direction
   const auto [x0, d0] = ecef(3);
   const auto [xm, dm] = ecef(4);
   const auto [x1, d1] = ecef(5);
   assert_close(hypot(xm - x0) / hypot(x1 - x0), 0.5, 1e-9, "position halfway");
   assert_close(hypot(cross(xm - x0, x1 - x0)) / dot(x1 - x0, x1 - x0), 0.0, 1e-9, "position on the straight line");
-  assert_close(angle(d0, dm) / angle(d0, d1), 0.5, 1e-9, "line of sight halfway");
-  assert_close(angle(dm, d1) / angle(d0, d1), 0.5, 1e-9, "line of sight halfway");
+  assert_close(angle(d0, dm) / angle(dm, d1), 1.0, 1e-9, "line of sight halfway");
 
   // The sub-placements as a builder of placements that do not move would see them
   std::array<Vector3, 6>       sub_pos;
@@ -420,6 +419,62 @@ void test_sensor_builder_moving_placement() try {
   throw std::runtime_error(arts::format("test_sensor_builder_moving_placement failed:\n{}", e.what()));
 }
 
+//! The attitude of a moving placement turns at a constant rate from its start to its end: an instrument whose
+//! attitude is fixed in space while it crosses a pole samples the same directions throughout, and one that only rolls
+//! is halfway through its roll halfway through its motion
+void test_sensor_builder_moving_attitude() try {
+  sensor::DiracChannel vertical{200.0};
+  vertical.polarization = {.state = {1.0, 1.0, 0.0, 0.0}};
+  const sensor::Builder builder{.channels = {vertical},
+                                .antenna  = sensor::GaussianAntenna(ZenGrid(Vector{0.0, 0.5, 1.0}), 0.4, 4)};
+  const Vector2         ell{Body::Earth::a, Body::Earth::b};
+  constexpr Size        n = 1 + 2 * 4;  // The lines of sight of a sub-placement: the boresight and two rings of four
+
+  // Fixed in space across the south pole: the end's line of sight and roll are those of the start's attitude there
+  const std::array<Vector3, 1> pos{{{600e3, -89.9, 0.0}}};
+  const std::array<Vector3, 1> end_pos{{{600e3, -89.9, 180.0}}};
+  const std::array<Vector2, 1> los{{{150.0, 30.0}}};
+  const std::array<Numeric, 1> roll{{10.0}};
+  const Vector3                bore = geodetic_los2ecef(pos[0], los[0], ell).second;
+  const std::array<Vector2, 1> end_los{{ecef2geodetic_los(geodetic2ecef(end_pos[0], ell), bore, ell).second}};
+  const std::array<Numeric, 1> end_roll{
+      {sensor::instrument_roll(end_pos[0], end_los[0], ell, sensor::instrument_reference(pos[0], los[0], ell, 10.0))}};
+
+  const Sensor fixed = builder(pos, los, ell, "", roll, 3, end_pos, end_los, end_roll);
+  if (fixed.geometry.size() != 3 * n) arts::user_error("Expected {} lines of sight per sub-placement", n);
+  const auto direction = [&](const Sensor& sensor, Size i) {
+    return geodetic_los2ecef(sensor.geometry[i].pos, sensor.geometry[i].los, ell).second;
+  };
+  for (Size j = 1; j < 3; j++) {
+    for (Size k = 0; k < n; k++) {
+      const Vector3 a = direction(fixed, k), b = direction(fixed, j * n + k);
+      assert_close(std::atan2(hypot(cross(a, b)), dot(a, b)), 0.0, 1e-9, "direction fixed in space");
+    }
+  }
+
+  // Rolling in place from 0 to 40 degrees is halfway rolled by 20 degrees
+  const std::array<Vector3, 1> here{{{600e3, 10.0, 20.0}}};
+  const std::array<Numeric, 1> start_roll{{0.0}}, final_roll{{40.0}}, half_roll{{20.0}};
+  const Sensor                 rolling = builder(here, los, ell, "", start_roll, 3, {}, {}, final_roll);
+  const Sensor                 still   = builder(here, los, ell, "", half_roll);
+
+  for (Size k = 0; k < n; k++) {
+    const Vector3 a = direction(rolling, n + k), b = direction(still, k);
+    assert_close(std::atan2(hypot(cross(a, b)), dot(a, b)), 0.0, 1e-9, "direction halfway through the roll");
+  }
+
+  std::vector<Stokvec> halfway, rolled;
+  for (const auto& w : rolling.elements[0])
+    if (w.irow >= n and w.irow < 2 * n) halfway.push_back(w.data);
+  for (const auto& w : still.elements[0]) rolled.push_back(w.data);
+  if (halfway.size() != rolled.size()) arts::user_error("The halfway sub-placement must weight every line of sight");
+  for (Size i = 0; i < rolled.size(); i++)
+    for (Size s = 0; s < 4; s++)
+      assert_close(3.0 * halfway[i][s], rolled[i][s], 1e-10, "weight halfway through the roll");
+} catch (const std::exception& e) {
+  throw std::runtime_error(arts::format("test_sensor_builder_moving_attitude failed:\n{}", e.what()));
+}
+
 int main() try {
   test_sensor_builder_meta_has_placement_axis();
   test_sensor_builder_rejects_mismatched_geometry_counts();
@@ -430,6 +485,7 @@ int main() try {
   test_sensor_builder_cross_track();
   test_sensor_builder_with_camera();
   test_sensor_builder_moving_placement();
+  test_sensor_builder_moving_attitude();
   return EXIT_SUCCESS;
 } catch (const std::exception& e) {
   arts::println(stderr, "test_sensor_builder failed:\n{}", e.what());

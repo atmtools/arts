@@ -5,11 +5,10 @@
 #include <geodetic.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <optional>
-#include <tuple>
-#include <utility>
 
 namespace sensor {
 namespace {
@@ -75,23 +74,40 @@ String sensor_name(const Builder& builder, const String& name) {
   return name.empty() ? arts::format("sensor-with-{}-channels", builder.channels.size()) : name;
 }
 
-/** The position and line of sight a fraction t of the way from (pos0, los0) to (pos1, los1), in Cartesian coordinates
+/** The placement a fraction t of the way from start to end, in Cartesian coordinates
  *
- * The position moves along the straight line between the two positions, and the direction of the line of sight turns
- * at a constant rate in the plane of the two directions, so neither depends on the geodetic coordinates, which are
- * singular at the poles.
+ * The position moves along the straight line between the two positions.  The attitude of the instrument, its
+ * boresight and the direction of its zero azimuth offset, turns at a constant rate about one axis from the start to
+ * the end, the shortest such rotation.  Neither depends on the geodetic coordinates, which are singular at the poles.
  */
-std::pair<Vector3, Vector2> interpolate(
-    const Vector3& pos0, const Vector2& los0, const Vector3& pos1, const Vector2& los1, Numeric t, const Vector2& ell) {
-  const auto [x0, d0] = geodetic_los2ecef(pos0, los0, ell);
-  const auto [x1, d1] = geodetic_los2ecef(pos1, los1, ell);
+BoreGeometry interpolate(const BoreGeometry& start, const BoreGeometry& end, Numeric t, const Vector2& ell) {
+  const auto [x0, d0] = geodetic_los2ecef(start.pos, start.los, ell);
+  const auto [x1, d1] = geodetic_los2ecef(end.pos, end.los, ell);
+  const Vector3 r0    = instrument_reference(start.pos, start.los, ell, start.roll);
+  const Vector3 r1    = instrument_reference(end.pos, end.los, ell, end.roll);
 
-  const Numeric angle = std::atan2(hypot(cross(d0, d1)), dot(d0, d1));
-  const Vector3 d     = angle == 0.0 ? d0
-                                     : (std::sin((1.0 - t) * angle) / std::sin(angle)) * d0 +
-                                           (std::sin(t * angle) / std::sin(angle)) * d1;
+  // The rotation from the start's orthonormal frame a to the end's frame b, R = sum_k b_k a_k^T
+  const std::array<Vector3, 3> a{d0, r0, cross(d0, r0)}, b{d1, r1, cross(d1, r1)};
+  const auto R = [&](Size i, Size j) { return b[0][i] * a[0][j] + b[1][i] * a[1][j] + b[2][i] * a[2][j]; };
 
-  return ecef2geodetic_los(x0 + t * (x1 - x0), d, ell);
+  // Its axis and angle: the antisymmetric part is sin(angle) times the axis, the trace 1 + 2 cos(angle)
+  const Vector3 sine_axis{0.5 * (R(2, 1) - R(1, 2)), 0.5 * (R(0, 2) - R(2, 0)), 0.5 * (R(1, 0) - R(0, 1))};
+  const Numeric sine   = hypot(sine_axis);
+  const Numeric cosine = 0.5 * (R(0, 0) + R(1, 1) + R(2, 2) - 1.0);
+  if (sine == 0.0 and cosine < 0.0)
+    arts::user_error(
+        "The end attitude of a placement is turned half a turn from its start attitude, so no rotation is the shortest");
+
+  const Numeric angle = std::atan2(sine, cosine);
+  const auto    turn  = [&](const Vector3& v) -> Vector3 {
+    if (sine == 0.0) return v;
+    const Vector3 k = sine_axis / sine;
+    const Numeric c = std::cos(t * angle), s = std::sin(t * angle);
+    return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c);
+  };
+
+  const auto [pos, los] = ecef2geodetic_los(x0 + t * (x1 - x0), turn(d0), ell);
+  return {.pos = pos, .los = los, .roll = instrument_roll(pos, los, ell, turn(r0)), .scan_angle = std::nullopt};
 }
 
 /** The sensor of the placements, samples consecutive sub-placements to each element
@@ -218,7 +234,8 @@ Sensor Builder::operator()(std::span<const Vector3> pos,
                            std::span<const Numeric> roll,
                            Size                     samples,
                            std::span<const Vector3> end_pos,
-                           std::span<const Vector2> end_los) const {
+                           std::span<const Vector2> end_los,
+                           std::span<const Numeric> end_roll) const {
   const String sensor = sensor_name(*this, name);
 
   if (pos.empty()) arts::user_error(R"(Sensor "{}": the builder requires at least one sensor position)", sensor);
@@ -247,33 +264,42 @@ Sensor Builder::operator()(std::span<const Vector3> pos,
         sensor,
         los.size(),
         end_los.size());
+  if (not end_roll.empty() and end_roll.size() != pos.size())
+    arts::user_error(
+        R"(Sensor "{}": the builder requires one end roll per position, or none. Got {} positions and {} end rolls.)",
+        sensor,
+        pos.size(),
+        end_roll.size());
   if (samples == 0) arts::user_error(R"(Sensor "{}": the builder requires at least one sample per placement)", sensor);
-  if (samples == 1 and not(end_pos.empty() and end_los.empty()))
+  const bool moves = not(end_pos.empty() and end_los.empty() and end_roll.empty());
+  if (samples == 1 and moves)
     arts::user_error(
-        R"(Sensor "{}": a placement that moves to an end position or LOS requires at least two samples, the start and the end)",
+        R"(Sensor "{}": a placement that moves to an end position, LOS or roll requires at least two samples, the start and the end)",
         sensor);
-  if (samples > 1 and end_pos.empty() and end_los.empty())
+  if (samples > 1 and not moves)
     arts::user_error(
-        R"(Sensor "{}": {} samples per placement require an end position or an end LOS to move to)", sensor, samples);
+        R"(Sensor "{}": {} samples per placement require an end position, an end LOS or an end roll to move to)",
+        sensor,
+        samples);
 
   std::vector<BoreGeometry> placements;
   placements.reserve(pos.size() * samples);
   for (Size i = 0; i < pos.size(); ++i) {
-    const Numeric r  = roll.empty() ? 0.0 : roll[i];
-    const Vector3 p1 = end_pos.empty() ? pos[i] : end_pos[i];
-    const Vector2 l1 = end_los.empty() ? los[i] : end_los[i];
+    const Numeric      r = roll.empty() ? 0.0 : roll[i];
+    const BoreGeometry start{.pos = pos[i], .los = los[i], .roll = r, .scan_angle = std::nullopt};
+    const BoreGeometry end{.pos        = end_pos.empty() ? pos[i] : end_pos[i],
+                           .los        = end_los.empty() ? los[i] : end_los[i],
+                           .roll       = end_roll.empty() ? r : end_roll[i],
+                           .scan_angle = std::nullopt};
 
     for (Size k = 0; k < samples; ++k) {
-      Vector3 p = pos[i];
-      Vector2 l = los[i];
-      if (k + 1 == samples and samples > 1) {
-        p = p1;
-        l = l1;
-      } else if (k > 0) {
-        const Numeric t = static_cast<Numeric>(k) / static_cast<Numeric>(samples - 1);
-        std::tie(p, l)  = interpolate(pos[i], los[i], p1, l1, t, ell);
+      if (k == 0) {
+        placements.push_back(start);
+      } else if (k + 1 == samples) {
+        placements.push_back(end);
+      } else {
+        placements.push_back(interpolate(start, end, static_cast<Numeric>(k) / static_cast<Numeric>(samples - 1), ell));
       }
-      placements.push_back({.pos = p, .los = l, .roll = r, .scan_angle = std::nullopt});
     }
   }
 

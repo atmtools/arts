@@ -245,6 +245,22 @@ using AntennaPattern = std::variant<PencilBeamAntenna,
                                     CameraAntenna,
                                     GaussianRectangularAntenna>;
 
+/** The direction of the instrument's zero azimuth offset at the boresight after a roll [deg], an ECEF unit vector
+ *
+ *  It is perpendicular to the boresight, towards larger zenith angles at roll 0, and turns with the roll as the
+ *  offsets of the antenna pattern do, see AntennaPattern.  With the boresight it is the attitude of the instrument.
+ */
+[[nodiscard]] Vector3 instrument_reference(const Vector3& pos,
+                                           const Vector2& bore_los,
+                                           const Vector2& ell,
+                                           Numeric        roll);
+
+//! The roll [deg] of an instrument whose zero azimuth offset is along reference, see instrument_reference
+[[nodiscard]] Numeric instrument_roll(const Vector3& pos,
+                                      const Vector2& bore_los,
+                                      const Vector2& ell,
+                                      const Vector3& reference);
+
 //! The layout of the pixels of an antenna pattern, see PixelGrid
 [[nodiscard]] PixelGrid antenna_pixels(const AntennaPattern& antenna);
 

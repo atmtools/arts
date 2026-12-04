@@ -796,7 +796,8 @@ The trapezoid rule within each piece, delta weights as they are, summed where pi
              const std::vector<Numeric>& roll,
              const Size                  samples,
              const std::vector<Vector3>& end_pos,
-             const std::vector<Vector2>& end_los) {
+             const std::vector<Vector2>& end_los,
+             const std::vector<Numeric>& end_roll) {
             if (pos.size() != los.size()) {
               throw std::invalid_argument(arts::format(
                   "Sensor builder expects matching position and LOS counts. Got {} positions and {} LOS values.",
@@ -804,16 +805,17 @@ The trapezoid rule within each piece, delta weights as they are, summed where pi
                   los.size()));
             }
 
-            return self(pos, los, ell, name, roll, samples, end_pos, end_los);
+            return self(pos, los, ell, name, roll, samples, end_pos, end_los, end_roll);
           },
           "pos"_a,
           "los"_a,
           "ell"_a,
-          "name"_a    = String{},
-          "roll"_a    = std::vector<Numeric>{},
-          "samples"_a = Size{1},
-          "end_pos"_a = std::vector<Vector3>{},
-          "end_los"_a = std::vector<Vector2>{},
+          "name"_a     = String{},
+          "roll"_a     = std::vector<Numeric>{},
+          "samples"_a  = Size{1},
+          "end_pos"_a  = std::vector<Vector3>{},
+          "end_los"_a  = std::vector<Vector2>{},
+          "end_roll"_a = std::vector<Numeric>{},
           R"(Build a sensor from paired position and bore-LOS sequences.
 
 Each ``pos[i]`` with ``los[i]`` is one placement of the instrument, rolled about its
@@ -823,10 +825,12 @@ of the antenna, then channel, and its meta has these axes.  The sensor is named 
 after its number of channels if ``name`` is empty.
 
 A placement that moves during its integration is sampled at ``samples`` evenly spaced
-sub-placements from ``pos[i]`` and ``los[i]`` to ``end_pos[i]`` and ``end_los[i]``, both
-included.  The position moves along the straight line between the start and the end, and
-the direction of the line of sight turns at a constant rate from its start to its end, both in
-Cartesian coordinates, so a motion across a pole is as any other.  An empty ``end_pos`` or ``end_los`` keeps the start for every sub-placement.  The
+sub-placements from ``pos[i]``, ``los[i]`` and ``roll[i]`` to ``end_pos[i]``, ``end_los[i]``
+and ``end_roll[i]``, both included.  The position moves along the straight line between the
+start and the end, and the attitude of the instrument, its boresight and its roll about it,
+turns at a constant rate about one axis from the start to the end, the shortest such rotation,
+both in Cartesian coordinates, so a motion across a pole is as any other.  An empty
+``end_pos``, ``end_los`` or ``end_roll`` keeps the start's for the end.  The
 element of a placement is the mean of those of its sub-placements.  This is meant for short
 motions, such as during an integration time of a few seconds.)")
       .def(

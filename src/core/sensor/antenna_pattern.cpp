@@ -708,6 +708,29 @@ Sensor CameraAntenna::operator()(std::span<const Channel> channels,
   return out;
 }
 
+namespace {
+/** The ECEF unit vector towards larger zenith angles at the boresight, the direction of the zero azimuth offset at
+ *  roll 0
+ *
+ *  It is the direction of the line of sight 90 degrees further from the zenith, so it follows the conventions of the
+ *  geodetic lines of sight, also at the poles, where the azimuth is the longitude the line of sight goes along.
+ */
+Vector3 zenith_direction(const Vector3& pos, const Vector2& bore_los, const Vector2& ell) {
+  return geodetic_los2ecef(pos, {bore_los[0] + 90.0, bore_los[1]}, ell).second;
+}
+}  // namespace
+
+Vector3 instrument_reference(const Vector3& pos, const Vector2& bore_los, const Vector2& ell, Numeric roll) {
+  // The offsets of the pattern are turned by their azimuth minus the roll about the boresight
+  return turn(zenith_direction(pos, bore_los, ell), geodetic_los2ecef(pos, bore_los, ell).second, -roll);
+}
+
+Numeric instrument_roll(const Vector3& pos, const Vector2& bore_los, const Vector2& ell, const Vector3& reference) {
+  const Vector3 bore = geodetic_los2ecef(pos, bore_los, ell).second;
+  const Vector3 zero = zenith_direction(pos, bore_los, ell);
+  return -Conversion::atan2d(dot(bore, cross(zero, reference)), dot(zero, reference));
+}
+
 PixelGrid antenna_pixels(const AntennaPattern& antenna) {
   return std::visit([](const auto& pattern) { return pattern.pixels(); }, antenna);
 }
