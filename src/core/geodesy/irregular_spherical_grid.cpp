@@ -288,28 +288,28 @@ Numeric irregular_spherical_data_t::interp(const Vector2& a) const {
   return lagrange_interp::interp(data, std::get<0>(grids).weights(a));
 }
 
-void IrregularGeodeticData2::check() const {
+void IrregularSphericalData2::check() const {
   if (data.shape() != std::array{static_cast<Index>(std::get<0>(grids).size())})
-    arts::user_error("IrregularGeodeticData2: bad shape");
+    arts::user_error("IrregularSphericalData2: bad shape");
 }
 
-void IrregularGeodeticData3::check() const {
+void IrregularSphericalData3::check() const {
   if (data.shape() !=
       std::array{static_cast<Index>(std::get<0>(grids).size()), static_cast<Index>(std::get<1>(grids).size())})
-    arts::user_error("IrregularGeodeticData3: bad shape");
+    arts::user_error("IrregularSphericalData3: bad shape");
 }
 
-void IrregularSpectralGeodeticData2::check() const {
+void IrregularSpectralSphericalData2::check() const {
   if (data.shape() !=
       std::array{static_cast<Index>(std::get<0>(grids).size()), static_cast<Index>(std::get<1>(grids).size())})
-    arts::user_error("IrregularSpectralGeodeticData2: bad shape");
+    arts::user_error("IrregularSpectralSphericalData2: bad shape");
 }
 
-void IrregularSpectralGeodeticData3::check() const {
+void IrregularSpectralSphericalData3::check() const {
   if (data.shape() != std::array{static_cast<Index>(std::get<0>(grids).size()),
                                  static_cast<Index>(std::get<1>(grids).size()),
                                  static_cast<Index>(std::get<2>(grids).size())})
-    arts::user_error("IrregularSpectralGeodeticData3: bad shape");
+    arts::user_error("IrregularSpectralSphericalData3: bad shape");
 }
 }  // namespace geodesy
 
@@ -326,10 +326,10 @@ void xml_io_stream<IrregularSphericalGrid>::read(std::istream& is, IrregularSphe
   x = IrregularSphericalGrid{std::move(positions)};
 }
 
-void xml_io_stream<IrregularGeodeticData2>::write(std::ostream&                 os,
-                                                  const IrregularGeodeticData2& x,
-                                                  bofstream*                    pbofs,
-                                                  std::string_view              name) {
+void xml_io_stream<IrregularSphericalData2>::write(std::ostream&                  os,
+                                                   const IrregularSphericalData2& x,
+                                                   bofstream*                     pbofs,
+                                                   std::string_view               name) {
   XMLTag tag(type_name, "name", name);
   tag.write_to_stream(os);
 
@@ -340,7 +340,7 @@ void xml_io_stream<IrregularGeodeticData2>::write(std::ostream&                 
   tag.write_to_end_stream(os);
 }
 
-void xml_io_stream<IrregularGeodeticData2>::read(std::istream& is, IrregularGeodeticData2& x, bifstream* pbifs) {
+void xml_io_stream<IrregularSphericalData2>::read(std::istream& is, IrregularSphericalData2& x, bifstream* pbifs) {
   XMLTag tag;
   tag.read_from_stream(is);
   tag.check_name(type_name);
@@ -355,10 +355,10 @@ void xml_io_stream<IrregularGeodeticData2>::read(std::istream& is, IrregularGeod
   x.check();
 }
 
-void xml_io_stream<IrregularGeodeticData3>::write(std::ostream&                 os,
-                                                  const IrregularGeodeticData3& x,
-                                                  bofstream*                    pbofs,
-                                                  std::string_view              name) {
+void xml_io_stream<IrregularSphericalData3>::write(std::ostream&                  os,
+                                                   const IrregularSphericalData3& x,
+                                                   bofstream*                     pbofs,
+                                                   std::string_view               name) {
   XMLTag tag(type_name, "name", name);
   tag.write_to_stream(os);
 
@@ -369,7 +369,7 @@ void xml_io_stream<IrregularGeodeticData3>::write(std::ostream&                 
   tag.write_to_end_stream(os);
 }
 
-void xml_io_stream<IrregularGeodeticData3>::read(std::istream& is, IrregularGeodeticData3& x, bifstream* pbifs) {
+void xml_io_stream<IrregularSphericalData3>::read(std::istream& is, IrregularSphericalData3& x, bifstream* pbifs) {
   XMLTag tag;
   tag.read_from_stream(is);
   tag.check_name(type_name);
@@ -384,10 +384,10 @@ void xml_io_stream<IrregularGeodeticData3>::read(std::istream& is, IrregularGeod
   x.check();
 }
 
-void xml_io_stream<IrregularSpectralGeodeticData2>::write(std::ostream&                         os,
-                                                          const IrregularSpectralGeodeticData2& x,
-                                                          bofstream*                            pbofs,
-                                                          std::string_view                      name) {
+void xml_io_stream<IrregularSpectralSphericalData2>::write(std::ostream&                          os,
+                                                           const IrregularSpectralSphericalData2& x,
+                                                           bofstream*                             pbofs,
+                                                           std::string_view                       name) {
   XMLTag tag(type_name, "name", name);
   tag.write_to_stream(os);
 
@@ -398,9 +398,9 @@ void xml_io_stream<IrregularSpectralGeodeticData2>::write(std::ostream&         
   tag.write_to_end_stream(os);
 }
 
-void xml_io_stream<IrregularSpectralGeodeticData2>::read(std::istream&                   is,
-                                                         IrregularSpectralGeodeticData2& x,
-                                                         bifstream*                      pbifs) {
+void xml_io_stream<IrregularSpectralSphericalData2>::read(std::istream&                    is,
+                                                          IrregularSpectralSphericalData2& x,
+                                                          bifstream*                       pbifs) {
   XMLTag tag;
   tag.read_from_stream(is);
   tag.check_name(type_name);
@@ -415,10 +415,10 @@ void xml_io_stream<IrregularSpectralGeodeticData2>::read(std::istream&          
   x.check();
 }
 
-void xml_io_stream<IrregularSpectralGeodeticData3>::write(std::ostream&                         os,
-                                                          const IrregularSpectralGeodeticData3& x,
-                                                          bofstream*                            pbofs,
-                                                          std::string_view                      name) {
+void xml_io_stream<IrregularSpectralSphericalData3>::write(std::ostream&                          os,
+                                                           const IrregularSpectralSphericalData3& x,
+                                                           bofstream*                             pbofs,
+                                                           std::string_view                       name) {
   XMLTag tag(type_name, "name", name);
   tag.write_to_stream(os);
 
@@ -429,9 +429,9 @@ void xml_io_stream<IrregularSpectralGeodeticData3>::write(std::ostream&         
   tag.write_to_end_stream(os);
 }
 
-void xml_io_stream<IrregularSpectralGeodeticData3>::read(std::istream&                   is,
-                                                         IrregularSpectralGeodeticData3& x,
-                                                         bifstream*                      pbifs) {
+void xml_io_stream<IrregularSpectralSphericalData3>::read(std::istream&                    is,
+                                                          IrregularSpectralSphericalData3& x,
+                                                          bifstream*                       pbifs) {
   XMLTag tag;
   tag.read_from_stream(is);
   tag.check_name(type_name);

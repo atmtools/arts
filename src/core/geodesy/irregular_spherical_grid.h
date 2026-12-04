@@ -101,11 +101,11 @@ struct irregular_spherical_spectral_altitude_data_t {
 
 using IrregularSphericalGrid = geodesy::irregular_spherical_grid_t;
 
-using IrregularGeodeticData2 = geodesy::irregular_spherical_data_t;
-using IrregularGeodeticData3 = geodesy::irregular_spherical_altitude_data_t;
+using IrregularSphericalData2 = geodesy::irregular_spherical_data_t;
+using IrregularSphericalData3 = geodesy::irregular_spherical_altitude_data_t;
 
-using IrregularSpectralGeodeticData2 = geodesy::irregular_spherical_spectral_data_t;
-using IrregularSpectralGeodeticData3 = geodesy::irregular_spherical_spectral_altitude_data_t;
+using IrregularSpectralSphericalData2 = geodesy::irregular_spherical_spectral_data_t;
+using IrregularSpectralSphericalData3 = geodesy::irregular_spherical_spectral_altitude_data_t;
 
 template <> struct std::formatter<geodesy::distance_lag_t> {
   format_tags tags;
@@ -135,7 +135,7 @@ template <> struct std::formatter<IrregularSphericalGrid> {
   }
 };
 
-template <> struct std::formatter<IrregularGeodeticData2> {
+template <> struct std::formatter<IrregularSphericalData2> {
   format_tags tags;
 
   [[nodiscard]] constexpr auto& inner_fmt() { return *this; }
@@ -145,12 +145,12 @@ template <> struct std::formatter<IrregularGeodeticData2> {
     return parse_format_tags(tags, ctx);
   }
 
-  template <class FmtContext> FmtContext::iterator format(const IrregularGeodeticData2& v, FmtContext& ctx) const {
+  template <class FmtContext> FmtContext::iterator format(const IrregularSphericalData2& v, FmtContext& ctx) const {
     return tags.format(ctx, v.data, tags.sep(), v.grids, tags.sep(), v.data_name);
   }
 };
 
-template <> struct std::formatter<IrregularGeodeticData3> {
+template <> struct std::formatter<IrregularSphericalData3> {
   format_tags tags;
 
   [[nodiscard]] constexpr auto& inner_fmt() { return *this; }
@@ -160,12 +160,12 @@ template <> struct std::formatter<IrregularGeodeticData3> {
     return parse_format_tags(tags, ctx);
   }
 
-  template <class FmtContext> FmtContext::iterator format(const IrregularGeodeticData3& v, FmtContext& ctx) const {
+  template <class FmtContext> FmtContext::iterator format(const IrregularSphericalData3& v, FmtContext& ctx) const {
     return tags.format(ctx, v.data, tags.sep(), v.grids, tags.sep(), v.data_name);
   }
 };
 
-template <> struct std::formatter<IrregularSpectralGeodeticData2> {
+template <> struct std::formatter<IrregularSpectralSphericalData2> {
   format_tags tags;
 
   [[nodiscard]] constexpr auto& inner_fmt() { return *this; }
@@ -176,12 +176,12 @@ template <> struct std::formatter<IrregularSpectralGeodeticData2> {
   }
 
   template <class FmtContext>
-  FmtContext::iterator format(const IrregularSpectralGeodeticData2& v, FmtContext& ctx) const {
+  FmtContext::iterator format(const IrregularSpectralSphericalData2& v, FmtContext& ctx) const {
     return tags.format(ctx, v.data, tags.sep(), v.grids, tags.sep(), v.data_name);
   }
 };
 
-template <> struct std::formatter<IrregularSpectralGeodeticData3> {
+template <> struct std::formatter<IrregularSpectralSphericalData3> {
   format_tags tags;
 
   [[nodiscard]] constexpr auto& inner_fmt() { return *this; }
@@ -192,7 +192,7 @@ template <> struct std::formatter<IrregularSpectralGeodeticData3> {
   }
 
   template <class FmtContext>
-  FmtContext::iterator format(const IrregularSpectralGeodeticData3& v, FmtContext& ctx) const {
+  FmtContext::iterator format(const IrregularSpectralSphericalData3& v, FmtContext& ctx) const {
     return tags.format(ctx, v.data, tags.sep(), v.grids, tags.sep(), v.data_name);
   }
 };
@@ -208,46 +208,46 @@ template <> struct xml_io_stream<IrregularSphericalGrid> {
   static void read(std::istream& is, IrregularSphericalGrid& x, bifstream* pbifs = nullptr);
 };
 
-template <> struct xml_io_stream<IrregularGeodeticData2> {
-  constexpr static std::string_view type_name = "IrregularGeodeticData2"sv;
+template <> struct xml_io_stream<IrregularSphericalData2> {
+  constexpr static std::string_view type_name = "IrregularSphericalData2"sv;
 
-  static void write(std::ostream&                 os,
-                    const IrregularGeodeticData2& x,
-                    bofstream*                    pbofs = nullptr,
-                    std::string_view              name  = ""sv);
+  static void write(std::ostream&                  os,
+                    const IrregularSphericalData2& x,
+                    bofstream*                     pbofs = nullptr,
+                    std::string_view               name  = ""sv);
 
-  static void read(std::istream& is, IrregularGeodeticData2& x, bifstream* pbifs = nullptr);
+  static void read(std::istream& is, IrregularSphericalData2& x, bifstream* pbifs = nullptr);
 };
 
-template <> struct xml_io_stream<IrregularGeodeticData3> {
-  constexpr static std::string_view type_name = "IrregularGeodeticData3"sv;
+template <> struct xml_io_stream<IrregularSphericalData3> {
+  constexpr static std::string_view type_name = "IrregularSphericalData3"sv;
 
-  static void write(std::ostream&                 os,
-                    const IrregularGeodeticData3& x,
-                    bofstream*                    pbofs = nullptr,
-                    std::string_view              name  = ""sv);
+  static void write(std::ostream&                  os,
+                    const IrregularSphericalData3& x,
+                    bofstream*                     pbofs = nullptr,
+                    std::string_view               name  = ""sv);
 
-  static void read(std::istream& is, IrregularGeodeticData3& x, bifstream* pbifs = nullptr);
+  static void read(std::istream& is, IrregularSphericalData3& x, bifstream* pbifs = nullptr);
 };
 
-template <> struct xml_io_stream<IrregularSpectralGeodeticData2> {
-  constexpr static std::string_view type_name = "IrregularSpectralGeodeticData2"sv;
+template <> struct xml_io_stream<IrregularSpectralSphericalData2> {
+  constexpr static std::string_view type_name = "IrregularSpectralSphericalData2"sv;
 
-  static void write(std::ostream&                         os,
-                    const IrregularSpectralGeodeticData2& x,
-                    bofstream*                            pbofs = nullptr,
-                    std::string_view                      name  = ""sv);
+  static void write(std::ostream&                          os,
+                    const IrregularSpectralSphericalData2& x,
+                    bofstream*                             pbofs = nullptr,
+                    std::string_view                       name  = ""sv);
 
-  static void read(std::istream& is, IrregularSpectralGeodeticData2& x, bifstream* pbifs = nullptr);
+  static void read(std::istream& is, IrregularSpectralSphericalData2& x, bifstream* pbifs = nullptr);
 };
 
-template <> struct xml_io_stream<IrregularSpectralGeodeticData3> {
-  constexpr static std::string_view type_name = "IrregularSpectralGeodeticData3"sv;
+template <> struct xml_io_stream<IrregularSpectralSphericalData3> {
+  constexpr static std::string_view type_name = "IrregularSpectralSphericalData3"sv;
 
-  static void write(std::ostream&                         os,
-                    const IrregularSpectralGeodeticData3& x,
-                    bofstream*                            pbofs = nullptr,
-                    std::string_view                      name  = ""sv);
+  static void write(std::ostream&                          os,
+                    const IrregularSpectralSphericalData3& x,
+                    bofstream*                             pbofs = nullptr,
+                    std::string_view                       name  = ""sv);
 
-  static void read(std::istream& is, IrregularSpectralGeodeticData3& x, bifstream* pbifs = nullptr);
+  static void read(std::istream& is, IrregularSpectralSphericalData3& x, bifstream* pbifs = nullptr);
 };

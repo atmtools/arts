@@ -75,7 +75,7 @@ void adjust_(Data &d, const GeodeticField3 &field) {
   if (field.grid<2>().size() == 1) d.lon_upp = d.lon_low = Nearest;
 }
 
-void adjust_(Data &d, const IrregularGeodeticData3 &field) {
+void adjust_(Data &d, const IrregularSphericalData3 &field) {
   using enum InterpolationExtrapolation;
   if (std::get<0>(field.grids).size() == 1) d.alt_upp = d.alt_low = Nearest;
   d.lat_upp = d.lat_low = d.lon_upp = d.lon_low = Nearest;
@@ -112,9 +112,9 @@ Data &Data::operator=(GeodeticField3 x) {
   return *this;
 }
 
-Data::Data(IrregularGeodeticData3 x) : data(std::move(x)) { adjust_interpolation_extrapolation(); }
+Data::Data(IrregularSphericalData3 x) : data(std::move(x)) { adjust_interpolation_extrapolation(); }
 
-Data &Data::operator=(IrregularGeodeticData3 x) {
+Data &Data::operator=(IrregularSphericalData3 x) {
   data = std::move(x);
   adjust_interpolation_extrapolation();
   return *this;
@@ -130,7 +130,7 @@ Data &Data::operator=(FunctionalData x) {
 
 namespace {
 String data_type_(const GeodeticField3 &) { return "GeodeticField3"; }
-String data_type_(const IrregularGeodeticData3 &) { return "IrregularGeodeticData3"; }
+String data_type_(const IrregularSphericalData3 &) { return "IrregularSphericalData3"; }
 String data_type_(const Numeric &) { return "Numeric"; }
 String data_type_(const FunctionalData &) { return "FunctionalData"; }
 }  // namespace
@@ -197,7 +197,7 @@ Limits find_limits(const GeodeticField3 &gf3) {
 }
 
 //! The irregular grid has no edges in latitude and longitude
-Limits find_limits(const IrregularGeodeticData3 &x) {
+Limits find_limits(const IrregularSphericalData3 &x) {
   const auto &alt = std::get<0>(x.grids);
   if (alt.empty()) arts::user_error("Cannot interpolate the subsurface field data with an empty altitude grid");
   return {.alt_low = alt.front(), .alt_upp = alt.back()};
@@ -285,7 +285,7 @@ Numeric get(const GeodeticField3 &gf3, const Numeric alt, const Numeric lat, con
       lonlag(gf3.grid<2>(), lon));
 }
 
-Numeric get(const IrregularGeodeticData3 &f, const Numeric alt, const Numeric lat, const Numeric lon) {
+Numeric get(const IrregularSphericalData3 &f, const Numeric alt, const Numeric lat, const Numeric lon) {
   f.check();
   const auto &alts = std::get<0>(f.grids);
   const auto  w    = std::get<1>(f.grids).weights({lat, lon});
@@ -359,7 +359,7 @@ void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
 }
 
 void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
-                  const IrregularGeodeticData3           &f,
+                  const IrregularSphericalData3          &f,
                   const Numeric                           alt,
                   const Numeric                           lat,
                   const Numeric                           lon) {
@@ -390,12 +390,12 @@ Numeric Data::at(const Vector3 pos) const { return at(pos[0], pos[1], pos[2]); }
 
 namespace {
 ConstVectorView flat_view_(const GeodeticField3 &x) { return x.data.view_as(x.data.size()); }
-ConstVectorView flat_view_(const IrregularGeodeticData3 &x) { return x.data.view_as(x.data.size()); }
+ConstVectorView flat_view_(const IrregularSphericalData3 &x) { return x.data.view_as(x.data.size()); }
 ConstVectorView flat_view_(const Numeric &x) { return ConstVectorView{x}; }
 ConstVectorView flat_view_(const FunctionalData &) { return ConstVectorView{}; }
 
 VectorView flat_view_(GeodeticField3 &x) { return x.data.view_as(x.data.size()); }
-VectorView flat_view_(IrregularGeodeticData3 &x) { return x.data.view_as(x.data.size()); }
+VectorView flat_view_(IrregularSphericalData3 &x) { return x.data.view_as(x.data.size()); }
 VectorView flat_view_(Numeric &x) { return VectorView{x}; }
 VectorView flat_view_(FunctionalData &) { return VectorView{}; }
 }  // namespace
@@ -418,7 +418,7 @@ void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
 }
 
 void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
-                  const IrregularGeodeticData3           &data,
+                  const IrregularSphericalData3          &data,
                   Numeric                                 alt,
                   Numeric                                 lat,
                   Numeric                                 lon) {
@@ -456,7 +456,7 @@ bool ok_(const GeodeticField3 &v) {
          v.grid<1>().back() <= 90;
 }
 
-bool ok_(const IrregularGeodeticData3 &v) {
+bool ok_(const IrregularSphericalData3 &v) {
   const auto &pos = std::get<1>(v.grids).grid();
   return v.data.shape() ==
              std::array{static_cast<Index>(std::get<0>(v.grids).size()), static_cast<Index>(pos.size())} and

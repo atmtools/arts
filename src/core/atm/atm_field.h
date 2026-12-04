@@ -161,13 +161,13 @@ struct Point {
 //! All the field data; if these types grow too much we might want to
 //! reconsider...
 using FunctionalData = NumericTernaryOperator;
-using FieldData      = std::variant<GeodeticField3, IrregularGeodeticData3, Numeric, FunctionalData>;
+using FieldData      = std::variant<GeodeticField3, IrregularSphericalData3, Numeric, FunctionalData>;
 
 template <typename T>
 concept isGeodeticField3 = std::is_same_v<std::remove_cvref_t<T>, GeodeticField3>;
 
 template <typename T>
-concept isIrregularGeodeticData3 = std::is_same_v<std::remove_cvref_t<T>, IrregularGeodeticData3>;
+concept isIrregularSphericalData3 = std::is_same_v<std::remove_cvref_t<T>, IrregularSphericalData3>;
 
 template <typename T>
 concept isNumeric = std::is_same_v<std::remove_cvref_t<T>, Numeric>;
@@ -176,7 +176,7 @@ template <typename T>
 concept isFunctionalDataType = std::is_same_v<std::remove_cvref_t<T>, FunctionalData>;
 
 template <typename T>
-concept RawDataType = isGeodeticField3<T> or isIrregularGeodeticData3<T> or isNumeric<T> or isFunctionalDataType<T>;
+concept RawDataType = isGeodeticField3<T> or isIrregularSphericalData3<T> or isNumeric<T> or isFunctionalDataType<T>;
 
 //! Hold all atmospheric data
 struct Data {
@@ -206,8 +206,8 @@ struct Data {
   explicit Data(GeodeticField3 x);
   Data &operator=(GeodeticField3 x);
 
-  explicit Data(IrregularGeodeticData3 x);
-  Data &operator=(IrregularGeodeticData3 x);
+  explicit Data(IrregularSphericalData3 x);
+  Data &operator=(IrregularSphericalData3 x);
 
   explicit Data(FunctionalData x);
   Data &operator=(FunctionalData x);

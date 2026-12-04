@@ -73,39 +73,39 @@ pos = (20.0, 10.0)
 
 def make(kind, data):
     if kind == "surf":
-        return pa.arts.SurfaceData(pa.arts.IrregularGeodeticData2(data=data, grids=(grid,)))
+        return pa.arts.SurfaceData(pa.arts.IrregularSphericalData2(data=data, grids=(grid,)))
     if kind == "surf_spectral":
         return pa.arts.SurfaceSpectralData(
-            pa.arts.IrregularSpectralGeodeticData2(data=data, grids=(freqs, grid))
+            pa.arts.IrregularSpectralSphericalData2(data=data, grids=(freqs, grid))
         )
     if kind in ("atm", "subsurf"):
         cls = pa.arts.AtmData if kind == "atm" else pa.arts.SubsurfaceData
-        return cls(pa.arts.IrregularGeodeticData3(data=data, grids=(alts, grid)))
+        return cls(pa.arts.IrregularSphericalData3(data=data, grids=(alts, grid)))
     cls = pa.arts.AtmSpectralData if kind == "atm_spectral" else pa.arts.SubsurfaceSpectralData
-    return cls(pa.arts.IrregularSpectralGeodeticData3(data=data, grids=(freqs, alts, grid)))
+    return cls(pa.arts.IrregularSpectralSphericalData3(data=data, grids=(freqs, alts, grid)))
 
 
 # kind: (data, the linear grids in order, expected data type, has log_interpolation)
 cases = {
-    "surf": (values[1], [], "IrregularGeodeticData2", False),
-    "atm": (values[2], [alts], "IrregularGeodeticData3", True),
-    "subsurf": (values[2], [alts], "IrregularGeodeticData3", False),
+    "surf": (values[1], [], "IrregularSphericalData2", False),
+    "atm": (values[2], [alts], "IrregularSphericalData3", True),
+    "subsurf": (values[2], [alts], "IrregularSphericalData3", False),
     "surf_spectral": (
         1.0 + rng.random((len(freqs), len(latlons))),
         [freqs],
-        "IrregularSpectralGeodeticData2",
+        "IrregularSpectralSphericalData2",
         True,
     ),
     "atm_spectral": (
         1.0 + rng.random((len(freqs), len(alts), len(latlons))),
         [freqs, alts],
-        "IrregularSpectralGeodeticData3",
+        "IrregularSpectralSphericalData3",
         True,
     ),
     "subsurf_spectral": (
         1.0 + rng.random((len(freqs), len(alts), len(latlons))),
         [freqs, alts],
-        "IrregularSpectralGeodeticData3",
+        "IrregularSpectralSphericalData3",
         True,
     ),
 }

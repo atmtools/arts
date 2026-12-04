@@ -9,7 +9,7 @@ values = np.array([1.0, 2.0, 30.0, 50.0])
 latlons = np.array([[1.0, 1.0], [50.0, 50.0], [1.0, 5.0], [30.0, 1.0]])
 
 data = pa.arts.SurfaceData(
-    pa.arts.IrregularGeodeticData2(
+    pa.arts.IrregularSphericalData2(
         data=values, grids=(pa.arts.IrregularSphericalGrid(latlons.tolist()),), data_name="test_data"
     )
 )
@@ -27,7 +27,7 @@ assert values.min() <= field.min() and field.max() <= values.max()
 # Few positions: one is constant; two are linear along their great circle, by symmetry their mean at its midpoint,
 # and each end's value beyond it; the field is continuous across the boundary of the triangles
 def irregular(positions, data):
-    return pa.arts.IrregularGeodeticData2(data=data, grids=(pa.arts.IrregularSphericalGrid(positions),))
+    return pa.arts.IrregularSphericalData2(data=data, grids=(pa.arts.IrregularSphericalGrid(positions),))
 
 
 one = irregular([[10.0, 20.0]], [5.0])

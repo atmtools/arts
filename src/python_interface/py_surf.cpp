@@ -91,7 +91,7 @@ void py_surf(py::module_ &m) try {
 
   py::class_<Surf::Data> surfdata(m, "SurfaceData");
   surfdata.def(py::init_implicit<GeodeticField2>())
-      .def(py::init_implicit<IrregularGeodeticData2>())
+      .def(py::init_implicit<IrregularSphericalData2>())
       .def(py::init_implicit<Numeric>())
       .def(py::init_implicit<Surf::FunctionalData>())
       .def(
@@ -102,7 +102,7 @@ void py_surf(py::module_ &m) try {
       .def_rw(
           "data",
           &Surf::Data::data,
-          "The data\n\n.. :class:`~pyarts3.arts.GeodeticField2`\n\n.. :class:`~pyarts3.arts.IrregularGeodeticData2`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.NumericBinaryOperator`")
+          "The data\n\n.. :class:`~pyarts3.arts.GeodeticField2`\n\n.. :class:`~pyarts3.arts.IrregularSphericalData2`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.NumericBinaryOperator`")
       .def_rw("lat_upp",
               &Surf::Data::lat_upp,
               "Upper latitude limit\n\n.. :class:`~pyarts3.arts.InterpolationExtrapolation`")
@@ -203,7 +203,7 @@ void py_surf(py::module_ &m) try {
 
   py::class_<SurfaceSpectralData> surfsd(m, "SurfaceSpectralData");
   surfsd.def(py::init_implicit<SpectralGeodeticField3>())
-      .def(py::init_implicit<IrregularSpectralGeodeticData2>())
+      .def(py::init_implicit<IrregularSpectralSphericalData2>())
       .def(py::init_implicit<Numeric>())
       .def(py::init_implicit<Surf::SpectralFunctionalData>())
       .def(
@@ -214,7 +214,7 @@ void py_surf(py::module_ &m) try {
       .def_rw(
           "data",
           &Surf::SpectralData::data,
-          "The data.\n\n.. :class:`~pyarts3.arts.SpectralGeodeticField3`\n\n.. :class:`~pyarts3.arts.IrregularSpectralGeodeticData2`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.NumericTernaryOperator`")
+          "The data.\n\n.. :class:`~pyarts3.arts.SpectralGeodeticField3`\n\n.. :class:`~pyarts3.arts.IrregularSpectralSphericalData2`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.NumericTernaryOperator`")
       .def_rw("frq_upp",
               &Surf::SpectralData::frq_upp,
               "Upper frequency limit\n\n.. :class:`~pyarts3.arts.InterpolationExtrapolation`")
@@ -514,7 +514,7 @@ void py_surf(py::module_ &m) try {
 
   py::class_<SubsurfaceData> ssd(m, "SubsurfaceData");
   ssd.def(py::init_implicit<GeodeticField3>())
-      .def(py::init_implicit<IrregularGeodeticData3>())
+      .def(py::init_implicit<IrregularSphericalData3>())
       .def(py::init_implicit<Numeric>())
       .def(py::init_implicit<Subsurface::FunctionalData>())
       .def(
@@ -525,7 +525,7 @@ void py_surf(py::module_ &m) try {
       .def_rw(
           "data",
           &Subsurface::Data::data,
-          "The data.\n\n.. :class:`~pyarts3.arts.GeodeticField3`\n\n.. :class:`~pyarts3.arts.IrregularGeodeticData3`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.NumericTernaryOperator`")
+          "The data.\n\n.. :class:`~pyarts3.arts.GeodeticField3`\n\n.. :class:`~pyarts3.arts.IrregularSphericalData3`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.NumericTernaryOperator`")
       .def_rw("alt_upp",
               &Subsurface::Data::alt_upp,
               "Upper altitude limit\n\n.. :class:`~pyarts3.arts.InterpolationExtrapolation`")
@@ -581,7 +581,7 @@ void py_surf(py::module_ &m) try {
 
   py::class_<SubsurfaceSpectralData> sssd(m, "SubsurfaceSpectralData");
   sssd.def(py::init_implicit<SpectralGeodeticField4>())
-      .def(py::init_implicit<IrregularSpectralGeodeticData3>())
+      .def(py::init_implicit<IrregularSpectralSphericalData3>())
       .def(py::init_implicit<Numeric>())
       .def(py::init_implicit<Subsurface::SpectralFunctionalData>())
       .def(
@@ -594,7 +594,7 @@ void py_surf(py::module_ &m) try {
       .def_rw(
           "data",
           &Subsurface::SpectralData::data,
-          "The data.\n\n.. :class:`~pyarts3.arts.SpectralGeodeticField4`\n\n.. :class:`~pyarts3.arts.IrregularSpectralGeodeticData3`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.NumericQuaternaryOperator`")
+          "The data.\n\n.. :class:`~pyarts3.arts.SpectralGeodeticField4`\n\n.. :class:`~pyarts3.arts.IrregularSpectralSphericalData3`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.NumericQuaternaryOperator`")
       .def_rw("frq_upp",
               &Subsurface::SpectralData::frq_upp,
               "Upper frequency limit\n\n.. :class:`~pyarts3.arts.InterpolationExtrapolation`")

@@ -587,42 +587,42 @@ pos : ~pyarts3.arts.Vector3
       .doc() = "An irregular spherical grid";
   generic_interface(irr);
 
-  py::class_<IrregularGeodeticData2> irgd2(m, "IrregularGeodeticData2");
+  py::class_<IrregularSphericalData2> irgd2(m, "IrregularSphericalData2");
   irgd2.def(py::init<>())
       .def(py::init<Vector, std::tuple<IrregularSphericalGrid>, String>(), "data"_a, "grids"_a, "data_name"_a = ""s)
       .def(
           "interp",
-          [](const IrregularGeodeticData2& self, const Vector2& a) { return self.interp(a); },
+          [](const IrregularSphericalData2& self, const Vector2& a) { return self.interp(a); },
           "latlon"_a,
           "Interpolate to a latitude and longitude [deg]")
-      .doc() = "An irregular geodetic data structure with one grid";
+      .doc() = "An irregular spherical data structure with one grid";
   generic_interface(irgd2);
 
-  py::class_<IrregularGeodeticData3> irgd3(m, "IrregularGeodeticData3");
+  py::class_<IrregularSphericalData3> irgd3(m, "IrregularSphericalData3");
   irgd3.def(py::init<>())
       .def(py::init<Matrix, std::tuple<AscendingGrid, IrregularSphericalGrid>, String>(),
            "data"_a,
            "grids"_a,
            "data_name"_a = ""s)
-      .doc() = "An irregular geodetic data structure with altitude and one grid";
+      .doc() = "An irregular spherical data structure with altitude and one grid";
   generic_interface(irgd3);
 
-  py::class_<IrregularSpectralGeodeticData2> irsgd2(m, "IrregularSpectralGeodeticData2");
+  py::class_<IrregularSpectralSphericalData2> irsgd2(m, "IrregularSpectralSphericalData2");
   irsgd2.def(py::init<>())
       .def(py::init<Matrix, std::tuple<FreqGrid, IrregularSphericalGrid>, String>(),
            "data"_a,
            "grids"_a,
            "data_name"_a = ""s)
-      .doc() = "An irregular geodetic data structure with frequency and one grid";
+      .doc() = "An irregular spherical data structure with frequency and one grid";
   generic_interface(irsgd2);
 
-  py::class_<IrregularSpectralGeodeticData3> irsgd3(m, "IrregularSpectralGeodeticData3");
+  py::class_<IrregularSpectralSphericalData3> irsgd3(m, "IrregularSpectralSphericalData3");
   irsgd3.def(py::init<>())
       .def(py::init<Tensor3, std::tuple<FreqGrid, AscendingGrid, IrregularSphericalGrid>, String>(),
            "data"_a,
            "grids"_a,
            "data_name"_a = ""s)
-      .doc() = "An irregular geodetic data structure with frequency, altitude, and one grid";
+      .doc() = "An irregular spherical data structure with frequency, altitude, and one grid";
   generic_interface(irsgd3);
 }
 
