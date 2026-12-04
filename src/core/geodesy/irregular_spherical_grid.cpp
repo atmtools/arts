@@ -39,8 +39,8 @@ bool sees(const hull_face& f, const std::vector<Vector3>& u, const Vector3& p) {
 std::pair<std::vector<Index>, std::vector<Numeric>> by_angle(const std::vector<Vector3>& u,
                                                              const Vector3&              n,
                                                              const Vector3&              centre) {
-  Vector3 e1 = u[0] - centre;
-  e1         = e1 / hypot(e1);
+  Vector3 e1       = u[0] - centre;
+  e1               = e1 / hypot(e1);
   const Vector3 e2 = cross(n / hypot(n), e1);
 
   std::vector<Numeric> angle(u.size());
@@ -84,10 +84,11 @@ irregular_spherical_grid_t::irregular_spherical_grid_t(std::vector<value_type> p
     }
   }
   const Vector3 circle = cross(units[0], units[ib]);
-  if (std::ranges::all_of(units, [&](const Vector3& u) { return std::abs(dot(circle, u)) <= tolerance * hypot(circle); })) {
+  if (std::ranges::all_of(units,
+                          [&](const Vector3& u) { return std::abs(dot(circle, u)) <= tolerance * hypot(circle); })) {
     const auto [order, angle] = by_angle(units, circle, Vector3{0.0, 0.0, 0.0});
-    Size       start          = 0;
-    Numeric    gap            = -1.0;
+    Size    start             = 0;
+    Numeric gap               = -1.0;
     for (Size i = 0; i < n; i++) {
       const Numeric g = angle[order[(i + 1) % n]] - angle[order[i]] + (i + 1 == n ? Constant::two_pi : 0.0);
       if (g > gap) {
@@ -121,10 +122,10 @@ irregular_spherical_grid_t::irregular_spherical_grid_t(std::vector<value_type> p
 
   // Positions in a plane that misses the centre are on one small circle: their polygon, triangulated as a fan
   if (height <= tolerance * hypot(units[i1] - units[i0])) {
-    const Vector3            outward = dot(plane, units[i0]) > 0.0 ? plane : -1.0 * plane;
-    Vector3                  centre{0.0, 0.0, 0.0};
+    const Vector3 outward = dot(plane, units[i0]) > 0.0 ? plane : -1.0 * plane;
+    Vector3       centre{0.0, 0.0, 0.0};
     for (const Vector3& u : units) centre = centre + u;
-    centre = centre / static_cast<Numeric>(n);
+    centre           = centre / static_cast<Numeric>(n);
     const auto order = by_angle(units, outward, centre).first;
     for (Size i = 1; i + 1 < n; i++) {
       std::array<Index, 3> t{order[0], order[i], order[i + 1]};
@@ -138,10 +139,10 @@ irregular_spherical_grid_t::irregular_spherical_grid_t(std::vector<value_type> p
     }
   } else {
     // The convex hull, grown a position at a time from the tetrahedron
-    const Vector3 inside = (units[i0] + units[i1] + units[i2] + units[i3]) / 4.0;
+    const Vector3          inside = (units[i0] + units[i1] + units[i2] + units[i3]) / 4.0;
     std::vector<hull_face> faces;
-    for (const auto& [a, b, c] : std::array<std::array<Size, 3>, 4>{
-             {{i0, i1, i2}, {i0, i1, i3}, {i0, i2, i3}, {i1, i2, i3}}}) {
+    for (const auto& [a, b, c] :
+         std::array<std::array<Size, 3>, 4>{{{i0, i1, i2}, {i0, i1, i3}, {i0, i2, i3}, {i1, i2, i3}}}) {
       hull_face f = make_face(units, a, b, c);
       if (dot(f.normal, inside - units[a]) > 0.0) f = make_face(units, a, c, b);
       faces.push_back(f);
@@ -179,9 +180,8 @@ irregular_spherical_grid_t::irregular_spherical_grid_t(std::vector<value_type> p
     std::vector<std::pair<Index, Index>> edges;
     for (const hull_face& f : faces) {
       const auto& [a, b, c] = f.corners;
-      const Numeric span    = std::max({hypot(cross(units[a], units[b])),
-                                        hypot(cross(units[b], units[c])),
-                                        hypot(cross(units[c], units[a]))});
+      const Numeric span    = std::max(
+          {hypot(cross(units[a], units[b])), hypot(cross(units[b], units[c])), hypot(cross(units[c], units[a]))});
       if (dot(f.normal, units[a]) > tolerance * span) {
         triangles.push_back(f.corners);
         for (Size k = 0; k < 3; k++) edges.emplace_back(f.corners[k], f.corners[(k + 1) % 3]);
@@ -236,7 +236,7 @@ void irregular_spherical_grid_t::weights(const value_type& a, distance_lag_t& re
     const Numeric wc         = dot(q, m[0]);
     const Numeric total      = wa + wb + wc;
     ret.data                 = {wa / total, wb / total, wc / total};
-    ret.indx = {ia, ib, ic};
+    ret.indx                 = {ia, ib, ic};
     return;
   }
 

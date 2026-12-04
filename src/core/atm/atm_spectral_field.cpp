@@ -127,7 +127,8 @@ std::optional<Numeric> extrapolate(const auto                &grid,
                                    std::string_view           coordinate) {
   using enum InterpolationExtrapolation;
 
-  if (grid.empty()) arts::user_error("Cannot interpolate on an empty {} grid of the atmospheric spectral data", coordinate);
+  if (grid.empty())
+    arts::user_error("Cannot interpolate on an empty {} grid of the atmospheric spectral data", coordinate);
 
   const bool below = x < grid.front();
   if (not below and x <= grid.back()) return x;

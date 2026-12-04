@@ -149,8 +149,8 @@ Numeric Point::operator[](const SurfaceKeyVal &x) const {
 
 namespace {
 using latlags = std::variant<lagrange_interp::lag_t<0>, lagrange_interp::lag_t<1>>;
-using lonlags =
-    std::variant<lagrange_interp::lag_t<0, lagrange_interp::loncross>, lagrange_interp::lag_t<1, lagrange_interp::loncross>>;
+using lonlags = std::variant<lagrange_interp::lag_t<0, lagrange_interp::loncross>,
+                             lagrange_interp::lag_t<1, lagrange_interp::loncross>>;
 
 //! Linear interpolation, or constant on a grid of one point
 latlags latlag(const LatGrid &xs, const Numeric x) {
@@ -215,8 +215,9 @@ std::optional<spatial_lags> spatial(const Data &d, const GeodeticField2 &field, 
 Numeric numeric_interpolation(const Data &d, const GeodeticField2 &field, const Numeric lat, const Numeric lon) {
   const auto s = spatial(d, field, lat, lon);
   if (not s) return 0.0;
-  return std::visit(
-      [&data = field.data](const auto &a, const auto &b) { return lagrange_interp::interp(data, a, b); }, s->lat, s->lon);
+  return std::visit([&data = field.data](const auto &a, const auto &b) { return lagrange_interp::interp(data, a, b); },
+                    s->lat,
+                    s->lon);
 }
 
 //! The irregular grid has no edges, so the latitude and longitude extrapolations do not apply

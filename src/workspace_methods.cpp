@@ -4980,26 +4980,20 @@ empty ``end_pos`` or ``end_los`` keeps the start for every sub-placement.  The
 element of a placement is the mean of those of its sub-placements.  This is
 meant for short motions, such as during an integration time of a few seconds.
 )--",
-      .author    = {"Richard Larsson"},
-      .out       = {"measurement_sensors"},
-      .in        = {"measurement_sensors", "surf_field"},
-      .gin       = {"pos", "los", "sensor_builder", "name", "roll", "samples", "end_pos", "end_los"},
-      .gin_type  = {"ArrayOfVector3",
-                    "ArrayOfVector2",
-                    "SensorBuilder",
-                    "String",
-                    "Vector",
-                    "Index",
-                    "ArrayOfVector3",
-                    "ArrayOfVector2"},
-      .gin_value = {std::nullopt,
-                    std::nullopt,
-                    std::nullopt,
-                    String{},
-                    Vector{},
-                    Index{1},
-                    ArrayOfVector3{},
-                    ArrayOfVector2{}},
+      .author   = {"Richard Larsson"},
+      .out      = {"measurement_sensors"},
+      .in       = {"measurement_sensors", "surf_field"},
+      .gin      = {"pos", "los", "sensor_builder", "name", "roll", "samples", "end_pos", "end_los"},
+      .gin_type = {"ArrayOfVector3",
+                   "ArrayOfVector2",
+                   "SensorBuilder",
+                   "String",
+                   "Vector",
+                   "Index",
+                   "ArrayOfVector3",
+                   "ArrayOfVector2"},
+      .gin_value =
+          {std::nullopt, std::nullopt, std::nullopt, String{}, Vector{}, Index{1}, ArrayOfVector3{}, ArrayOfVector2{}},
       .gin_desc =
           {"The positions [alt, lat, lon], where each placement starts",
            "The bore lines of sight [zenith, azimuth], one per position, where each placement starts",
@@ -6501,7 +6495,8 @@ by surface, subsurface and spectral subsurface targets.
   };
 
   wsm_data["subsurf_spectral_rad_fieldVDisort"] = {
-      .desc           = R"--(The spectral radiance within the subsurface just below its interface, by VDISORT, on a horizontal grid.
+      .desc =
+          R"--(The spectral radiance within the subsurface just below its interface, by VDISORT, on a horizontal grid.
 
 At each node of *lat_grid* and *lon_grid*, a column of the subsurface below
 the elevation of *surf_field* there, through the depths of ``depth_profile``,
@@ -6549,7 +6544,7 @@ again when they change, e.g., in *inversion_iterate_agenda* after
   };
 
   wsm_data["spectral_radSubsurfaceFromField"] = {
-      .desc           = R"--(The radiance that leaves the subsurface along *ray_point*, from *subsurf_spectral_rad_field*.
+      .desc   = R"--(The radiance that leaves the subsurface along *ray_point*, from *subsurf_spectral_rad_field*.
 
 As *spectral_radSubsurfaceVDisort*, but the radiance within the subsurface
 that refracts into the ray is interpolated from *subsurf_spectral_rad_field*,
@@ -6567,20 +6562,20 @@ The derivatives are those of the reflected radiance by the targets of
 coefficients by the ``"refractive index"`` and ``"loss tangent"`` at the
 interface, by perturbing them by the ``d`` of their targets.
 )--",
-      .author         = {"Richard Larsson"},
-      .out            = {"spectral_rad", "spectral_rad_jac"},
-      .in             = {"freq_grid",
-                         "atm_field",
-                         "surf_field",
-                         "subsurf_field",
-                         "atm_spectral_field",
-                         "surf_spectral_field",
-                         "subsurf_spectral_field",
-                         "jac_targets",
-                         "ray_point",
-                         "spectral_rad_observer_agenda",
-                         "subsurf_spectral_rad_field",
-                         "subsurf_spectral_rad_field_jac"},
+      .author = {"Richard Larsson"},
+      .out    = {"spectral_rad", "spectral_rad_jac"},
+      .in     = {"freq_grid",
+                 "atm_field",
+                 "surf_field",
+                 "subsurf_field",
+                 "atm_spectral_field",
+                 "surf_spectral_field",
+                 "subsurf_spectral_field",
+                 "jac_targets",
+                 "ray_point",
+                 "spectral_rad_observer_agenda",
+                 "subsurf_spectral_rad_field",
+                 "subsurf_spectral_rad_field_jac"},
       .pass_workspace = true,
   };
 

@@ -38,7 +38,7 @@ class irregular_spherical_grid_t {
   //! The positions [lat, lon] [deg], all distinct, and their triangulation
   irregular_spherical_grid_t(std::vector<value_type> positions);
 
-  [[nodiscard]] Size                         size() const;
+  [[nodiscard]] Size                        size() const;
   [[nodiscard]] const std::vector<Vector2>& grid() const;
 
   //! The triangles, as indices of their corners, counterclockwise seen from outside the sphere

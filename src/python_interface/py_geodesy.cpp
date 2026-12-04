@@ -565,11 +565,12 @@ pos : ~pyarts3.arts.Vector3
 
   py::class_<geodesy::distance_lag_t> irrlag(m, "DistanceLag");
   irrlag.def(py::init<>())
-      .def_rw("indx",
-              &geodesy::distance_lag_t::indx,
-              "The indices of the weighted positions\n\n.. :class:`list[int]`")
+      .def_rw("indx", &geodesy::distance_lag_t::indx, "The indices of the weighted positions\n\n.. :class:`list[int]`")
       .def_rw("data", &geodesy::distance_lag_t::data, "Their weights\n\n.. :class:`list[float]`")
-      .def("size", [](const geodesy::distance_lag_t &) { return geodesy::distance_lag_t::size(); }, "The number of weights, 3")
+      .def(
+          "size",
+          [](const geodesy::distance_lag_t&) { return geodesy::distance_lag_t::size(); },
+          "The number of weights, 3")
       .doc() = "The interpolation weights of the corners of a triangle of an irregular grid";
   generic_interface(irrlag);
 

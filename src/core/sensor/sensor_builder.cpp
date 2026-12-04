@@ -243,7 +243,7 @@ Sensor Builder::operator()(std::span<const Vector3> pos,
   std::vector<BoreGeometry> placements;
   placements.reserve(pos.size() * samples);
   for (Size i = 0; i < pos.size(); ++i) {
-    const Numeric r = roll.empty() ? 0.0 : roll[i];
+    const Numeric r  = roll.empty() ? 0.0 : roll[i];
     const Vector3 p1 = end_pos.empty() ? pos[i] : end_pos[i];
     const Vector2 l1 = end_los.empty() ? los[i] : end_los[i];
 
@@ -255,10 +255,10 @@ Sensor Builder::operator()(std::span<const Vector3> pos,
         l = l1;
       } else if (k > 0) {
         const Numeric t = static_cast<Numeric>(k) / static_cast<Numeric>(samples - 1);
-        p = {interpolate(pos[i][0], p1[0], t, false),
-             interpolate(pos[i][1], p1[1], t, false),
-             interpolate(pos[i][2], p1[2], t, true)};
-        l = {interpolate(los[i][0], l1[0], t, false), interpolate(los[i][1], l1[1], t, true)};
+        p               = {interpolate(pos[i][0], p1[0], t, false),
+                           interpolate(pos[i][1], p1[1], t, false),
+                           interpolate(pos[i][2], p1[2], t, true)};
+        l               = {interpolate(los[i][0], l1[0], t, false), interpolate(los[i][1], l1[1], t, true)};
       }
       placements.push_back({.pos = p, .los = l, .roll = r, .scan_angle = std::nullopt});
     }

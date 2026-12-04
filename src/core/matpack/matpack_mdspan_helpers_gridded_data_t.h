@@ -102,7 +102,7 @@ template <typename T, grid_type Grid0, grid_type... Grids> struct gridded_data_t
  * by, as they do the elements of an array of tensors.
  */
 template <typename T, grid_type Grid0, grid_type... Grids>
-constexpr bool all_same_shape(const integer_helper<1 + sizeof...(Grids)>&             sz,
+constexpr bool all_same_shape(const integer_helper<1 + sizeof...(Grids)>&            sz,
                               const std::vector<gridded_data_t<T, Grid0, Grids...>>& b) {
   return stdr::all_of(b, [&sz](const auto& x) {
     const auto shape = x.shape();
