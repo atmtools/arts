@@ -4782,6 +4782,121 @@ same inputs, so call this method directly after it.
       .pass_workspace = true,
   };
 
+  wsm_data["measurement_ray_pathsFromSensor"] = {
+      .desc =
+          R"--(The propagation path of every geometry of *measurement_sensors*, by *ray_path_observer_agenda*.
+
+These are the paths that *measurement_vecFromSensor* computes through
+*spectral_rad_observer_agenda* for its default options, computed here once so
+that *measurement_vecFromRayPaths* can use them for many simulations.
+)--",
+      .author         = {"Richard Larsson"},
+      .out            = {"measurement_ray_paths"},
+      .in             = {"measurement_sensors", "ray_path_observer_agenda"},
+      .pass_workspace = true,
+  };
+
+  wsm_data["measurement_ray_pathsGeometric"] = {
+      .desc =
+          R"--(The geometric path of every geometry of *measurement_sensors*, as *ray_pathGeometric* gives it.
+
+Each path is the one *ray_pathGeometric* gives for the position and line of
+sight of its geometry, as an observer, with the same options.  The surface is
+prepared once for all paths: the lowest and highest elevation are found once,
+and an elevation on a *GeodeticField2* gets a pyramid of boxes around the
+cells of its grid, so the first crossing of each path with the surface is
+found by visiting only the cells along it, to within
+``surf_search_accuracy``.  The prepared surface is dropped at the end.
+
+Where a path leaves the grid of the elevation between the highest and the
+lowest elevation, so the elevation there is extrapolated, and for elevation
+that is not a *GeodeticField2*, the crossing is searched as
+*ray_pathGeometric* searches it, with ``surf_safe_search``.
+)--",
+      .author    = {"Richard Larsson"},
+      .out       = {"measurement_ray_paths"},
+      .in        = {"measurement_sensors", "atm_field", "surf_field", "max_stepsize"},
+      .gin       = {"surf_search_accuracy", "add_limb", "remove_non_atm", "fix_updown_azi", "surf_safe_search"},
+      .gin_type  = {"Numeric", "Index", "Index", "Index", "Index"},
+      .gin_value = {Numeric{0.1}, Index{0}, Index{1}, Index{1}, Index{1}},
+      .gin_desc =
+          {"The accuracy within which the surface intersection is counted as a hit",
+           "Whether or not to add the limb point",
+           "Whether or not to keep only atmospheric points",
+           "Whether or not to attempt fix a potential issue with the path azimuthal angle",
+           "Whether or not to search for the surface intersection in a safer but slower manner where the prepared surface does not hold"},
+  };
+
+  wsm_data["measurement_vecFromRayPaths"] = {
+      .desc =
+          R"--(As *measurement_vecFromSensor*, but along the paths of *measurement_ray_paths*.
+
+The radiance of each geometry of each sensor is computed by
+*spectral_rad_path_agenda* along its path of *measurement_ray_paths*, instead
+of by *spectral_rad_observer_agenda*, so no path is computed for the
+geometries.  Rays that start within the calculation, such as the sky that a
+surface reflects, are still computed by *spectral_rad_observer_agenda*.
+
+*measurement_ray_paths* must have one path per geometry of each sensor, and
+each path must start on the line of sight of its geometry, looking back
+along it: at its position, or where the line of sight enters the
+atmosphere.  The paths are otherwise not checked, so it is up to the user to
+compute them again when anything that moves them changes.
+)--",
+      .author    = {"Richard Larsson"},
+      .out       = {"measurement_vec", "measurement_jac"},
+      .in        = {"measurement_sensors",
+                    "measurement_ray_paths",
+                    "jac_targets",
+                    "atm_field",
+                    "surf_field",
+                    "subsurf_field",
+                    "atm_spectral_field",
+                    "surf_spectral_field",
+                    "subsurf_spectral_field",
+                    "spectral_rad_transform_operator",
+                    "spectral_rad_path_agenda"},
+      .gin       = {"kernel"},
+      .gin_type  = {"String"},
+      .gin_value = {String{"Indexed"}},
+      .gin_desc  = {"The kernel to use for the spectral radiance calculations.  See type information for options."},
+      .pass_workspace = true,
+  };
+
+  wsm_data["measurement_jacPerturbationFromRayPaths"] = {
+      .desc =
+          R"--(As *measurement_jacPerturbationFromSensor*, but simulated by *measurement_vecFromRayPaths*.
+
+The perturbed simulations use the same *measurement_ray_paths*, so the
+manual targets must not move the paths.  A sensor target that changes the
+geometries of a sensor moves its paths, and is refused by the check of the
+paths in *measurement_vecFromRayPaths*.
+
+*measurement_vec* must be the result of *measurement_vecFromRayPaths* for the
+same inputs, so call this method directly after it.
+)--",
+      .author         = {"Richard Larsson"},
+      .out            = {"measurement_jac"},
+      .in             = {"measurement_jac",
+                         "measurement_vec",
+                         "measurement_sensors",
+                         "measurement_ray_paths",
+                         "jac_targets",
+                         "atm_field",
+                         "surf_field",
+                         "subsurf_field",
+                         "atm_spectral_field",
+                         "surf_spectral_field",
+                         "subsurf_spectral_field",
+                         "spectral_rad_transform_operator",
+                         "spectral_rad_path_agenda"},
+      .gin            = {"kernel"},
+      .gin_type       = {"String"},
+      .gin_value      = {String{"Indexed"}},
+      .gin_desc       = {"The kernel of *measurement_vecFromRayPaths* for the perturbed simulations."},
+      .pass_workspace = true,
+  };
+
   wsm_data["measurement_jacAtmosphereTransformation"] = {
       .desc             = "Applies transformations to the atmospheric state Jacobian\n",
       .author           = {"Richard Larsson"},

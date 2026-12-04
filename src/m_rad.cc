@@ -1,6 +1,7 @@
 #include <arts_omp.h>
 #include <atm.h>
 #include <enums.h>
+#include <geodetic.h>
 #include <jac_polyfit.h>
 #include <jacobian.h>
 #include <path_point.h>
@@ -12,6 +13,8 @@
 
 #include <algorithm>
 #include <exception>
+#include <functional>
+#include <span>
 
 void spectral_rad_jacEmpty(StokvecMatrix         &spectral_rad_jac,
                            const AscendingGrid   &freq_grid,
@@ -126,6 +129,13 @@ namespace {
  */
 bool keep_local_workspace(const Agenda &agenda) { return agenda.get_copy().empty(); }
 
+/** The radiance and its Jacobian of geometry ip of sensor isensor, in the unit of the transform
+ *
+ * local is the workspace a thread keeps for the agenda of the radiance from one geometry to the next, or nullptr for
+ * a new one each time, see keep_local_workspace.
+ */
+using Simulation = std::function<void(Workspace *local, StokvecVector &, StokvecMatrix &, Size isensor, Size ip)>;
+
 /** The radiance and its Jacobian of geometry ip of a sensor, in the unit of the transform
  *
  * lws is the local workspace of spectral_rad_observer_agenda, or nullptr for a
@@ -172,19 +182,11 @@ void simulate(const Workspace                         &ws,
   spectral_rad_transform_operator(spectral_rad, spectral_rad_jac, sensor.freq_grid, ray_path.front());
 }
 
-void low_memory(const Workspace                         &ws,
-                Vector                                  &measurement_vec,
-                Matrix                                  &measurement_jac,
-                const ArrayOfSensor                     &measurement_sensors,
-                const JacobianTargets                   &jac_targets,
-                const AtmField                          &atm_field,
-                const SurfaceField                      &surf_field,
-                const SubsurfaceField                   &subsurf_field,
-                const AtmSpectralField                  &atm_spectral_field,
-                const SurfaceSpectralField              &surf_spectral_field,
-                const SubsurfaceSpectralField           &subsurf_spectral_field,
-                const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
-                const Agenda                            &spectral_rad_observer_agenda) {
+void low_memory(Vector              &measurement_vec,
+                Matrix              &measurement_jac,
+                const ArrayOfSensor &measurement_sensors,
+                const Simulation    &simulation,
+                bool                 keep_local) {
   ARTS_TIME_REPORT
 
   Size N = 0;
@@ -195,7 +197,7 @@ void low_memory(const Workspace                         &ws,
 #pragma omp parallel if (arts_omp_parallel(-1, N > 1))
   {
     Workspace  lws{WorkspaceInitialization::Empty};
-    Workspace *local = keep_local_workspace(spectral_rad_observer_agenda) ? &lws : nullptr;
+    Workspace *local = keep_local ? &lws : nullptr;
     Size       start = 0;
     for (Size isensor = 0; isensor < measurement_sensors.size(); isensor++) {
       const auto &sensor = measurement_sensors[isensor];
@@ -207,21 +209,7 @@ void low_memory(const Workspace                         &ws,
           StokvecVector spectral_rad;
           StokvecMatrix spectral_rad_jac;
 
-          simulate(ws,
-                   local,
-                   spectral_rad,
-                   spectral_rad_jac,
-                   sensor,
-                   ip,
-                   jac_targets,
-                   atm_field,
-                   surf_field,
-                   subsurf_field,
-                   atm_spectral_field,
-                   surf_spectral_field,
-                   subsurf_spectral_field,
-                   spectral_rad_transform_operator,
-                   spectral_rad_observer_agenda);
+          simulation(local, spectral_rad, spectral_rad_jac, isensor, ip);
 
 #pragma omp critical
           for (Size ie = 0; ie < sensor.elements.size(); ++ie) {
@@ -247,23 +235,15 @@ void low_memory(const Workspace                         &ws,
   if (not error.empty()) arts::user_error("Errors occurred:\n{:}", error);
 }
 
-void high_performance(const Workspace                         &ws,
-                      Vector                                  &measurement_vec,
-                      Matrix                                  &measurement_jac,
-                      const ArrayOfSensor                     &measurement_sensors,
-                      const JacobianTargets                   &jac_targets,
-                      const AtmField                          &atm_field,
-                      const SurfaceField                      &surf_field,
-                      const SubsurfaceField                   &subsurf_field,
-                      const AtmSpectralField                  &atm_spectral_field,
-                      const SurfaceSpectralField              &surf_spectral_field,
-                      const SubsurfaceSpectralField           &subsurf_spectral_field,
-                      const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
-                      const Agenda                            &spectral_rad_observer_agenda) {
+void high_performance(Vector              &measurement_vec,
+                      Matrix              &measurement_jac,
+                      const ArrayOfSensor &measurement_sensors,
+                      const Size           J,
+                      const Simulation    &simulation,
+                      bool                 keep_local) {
   ARTS_TIME_REPORT
 
   const Size M = measurement_vec.size();
-  const Size J = jac_targets.x_size();
 
   //! The radiance of every geometry of every sensor
   std::vector<std::vector<std::pair<StokvecVector, StokvecMatrix>>> cache(measurement_sensors.size());
@@ -278,7 +258,7 @@ void high_performance(const Workspace                         &ws,
 #pragma omp parallel if (arts_omp_parallel(-1, N > 1))
   {
     Workspace  lws{WorkspaceInitialization::Empty};
-    Workspace *local = keep_local_workspace(spectral_rad_observer_agenda) ? &lws : nullptr;
+    Workspace *local = keep_local ? &lws : nullptr;
     for (Size isensor = 0; isensor < measurement_sensors.size(); isensor++) {
       const auto &sensor = measurement_sensors[isensor];
 
@@ -288,21 +268,7 @@ void high_performance(const Workspace                         &ws,
         try {
           auto &[spectral_rad, spectral_rad_jac] = cache[isensor][ip];
 
-          simulate(ws,
-                   local,
-                   spectral_rad,
-                   spectral_rad_jac,
-                   sensor,
-                   ip,
-                   jac_targets,
-                   atm_field,
-                   surf_field,
-                   subsurf_field,
-                   atm_spectral_field,
-                   surf_spectral_field,
-                   subsurf_spectral_field,
-                   spectral_rad_transform_operator,
-                   spectral_rad_observer_agenda);
+          simulation(local, spectral_rad, spectral_rad_jac, isensor, ip);
         } catch (const std::exception &e) {
 #pragma omp critical
           if (error.empty())
@@ -348,22 +314,13 @@ void high_performance(const Workspace                         &ws,
   }
 }
 
-void indexed(const Workspace                         &ws,
-             Vector                                  &measurement_vec,
-             Matrix                                  &measurement_jac,
-             const ArrayOfSensor                     &measurement_sensors,
-             const JacobianTargets                   &jac_targets,
-             const AtmField                          &atm_field,
-             const SurfaceField                      &surf_field,
-             const SubsurfaceField                   &subsurf_field,
-             const AtmSpectralField                  &atm_spectral_field,
-             const SurfaceSpectralField              &surf_spectral_field,
-             const SubsurfaceSpectralField           &subsurf_spectral_field,
-             const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
-             const Agenda                            &spectral_rad_observer_agenda) {
+void indexed(Vector              &measurement_vec,
+             Matrix              &measurement_jac,
+             const ArrayOfSensor &measurement_sensors,
+             const Size           J,
+             const Simulation    &simulation,
+             bool                 keep_local) {
   ARTS_TIME_REPORT
-
-  const Size J = jac_targets.x_size();
 
   //! The elements of each sensor that have weights at each of its geometries
   std::vector<sensor::GeometryIndex> indices;
@@ -379,7 +336,7 @@ void indexed(const Workspace                         &ws,
 #pragma omp parallel if (arts_omp_parallel(-1, N > 1))
   {
     Workspace  lws{WorkspaceInitialization::Empty};
-    Workspace *local = keep_local_workspace(spectral_rad_observer_agenda) ? &lws : nullptr;
+    Workspace *local = keep_local ? &lws : nullptr;
     Size       start = 0;
     for (Size isensor = 0; isensor < measurement_sensors.size(); isensor++) {
       const auto &sensor = measurement_sensors[isensor];
@@ -392,21 +349,7 @@ void indexed(const Workspace                         &ws,
           StokvecVector spectral_rad;
           StokvecMatrix spectral_rad_jac;
 
-          simulate(ws,
-                   local,
-                   spectral_rad,
-                   spectral_rad_jac,
-                   sensor,
-                   ip,
-                   jac_targets,
-                   atm_field,
-                   surf_field,
-                   subsurf_field,
-                   atm_spectral_field,
-                   surf_spectral_field,
-                   subsurf_spectral_field,
-                   spectral_rad_transform_operator,
-                   spectral_rad_observer_agenda);
+          simulation(local, spectral_rad, spectral_rad_jac, isensor, ip);
 
           //! An element with weights at this geometry only is written by this thread only
           Size nshared = 0;
@@ -462,6 +405,171 @@ void indexed(const Workspace                         &ws,
 
   if (not error.empty()) arts::user_error("Errors occurred:\n{:}", error);
 }
+
+/** The measurement vector and its Jacobian of the sensors, the radiance of each geometry by simulation
+ *
+ * keep_local is whether a thread may keep the local workspace of the simulation's agenda from one geometry to the
+ * next, see keep_local_workspace.
+ */
+void measurement(Vector                &measurement_vec,
+                 Matrix                &measurement_jac,
+                 const ArrayOfSensor   &measurement_sensors,
+                 const JacobianTargets &jac_targets,
+                 const String          &kernel,
+                 const Simulation      &simulation,
+                 bool                   keep_local) {
+  const Size ny = measurement_size(measurement_sensors);
+
+  measurement_vec.resize(ny);
+  measurement_vec = 0.0;
+
+  measurement_jac.resize(ny, jac_targets.x_size());
+  measurement_jac = 0.0;
+
+  if (ny == 0) return;
+
+  for (auto &sensor : measurement_sensors) sensor.check();
+
+  switch (to<MeasurementVectorSumupKernel>(kernel)) {
+    using enum MeasurementVectorSumupKernel;
+    case LowMem: low_memory(measurement_vec, measurement_jac, measurement_sensors, simulation, keep_local); break;
+    case HighPerf:
+      high_performance(
+          measurement_vec, measurement_jac, measurement_sensors, jac_targets.x_size(), simulation, keep_local);
+      break;
+    case Indexed:
+      indexed(measurement_vec, measurement_jac, measurement_sensors, jac_targets.x_size(), simulation, keep_local);
+      break;
+  }
+}
+
+/** Throws unless there is one path per geometry of each sensor, starting on the line of sight of its geometry
+ *
+ * A path starts at the position of its geometry, or where its line of sight enters the atmosphere, and its first
+ * point looks back along the line of sight, towards the sensor.
+ */
+void check_ray_paths(const ArrayOfSensor                                &measurement_sensors,
+                     std::span<const ArrayOfArrayOfPropagationPathPoint> ray_paths,
+                     const Vector2                                      &ell) {
+  if (ray_paths.size() != measurement_sensors.size())
+    arts::user_error("measurement_ray_paths has paths for {} sensors, but measurement_sensors has {} sensors",
+                     ray_paths.size(),
+                     measurement_sensors.size());
+
+  // The tolerance of the directions [rad], and of the distance of the start from the line of sight relative to its
+  // distance along it, so that it holds through the geodetic conversions of the paths
+  constexpr Numeric tolerance = 1e-6;
+
+  for (Size isensor = 0; isensor < measurement_sensors.size(); isensor++) {
+    const Sensor &sensor = measurement_sensors[isensor];
+    if (ray_paths[isensor].size() != sensor.geometry.size())
+      arts::user_error(R"(Sensor "{}" has {} geometries, but measurement_ray_paths has {} paths for it)",
+                       sensor.name(),
+                       sensor.geometry.size(),
+                       ray_paths[isensor].size());
+
+    for (Size ip = 0; ip < sensor.geometry.size(); ip++) {
+      const auto &path = ray_paths[isensor][ip];
+      if (path.empty()) arts::user_error(R"(Sensor "{}", geometry {}: its path is empty)", sensor.name(), ip);
+
+      const auto [x, d]   = geodetic_los2ecef(sensor.geometry[ip].pos, sensor.geometry[ip].los, ell);
+      const auto [x0, d0] = geodetic_los2ecef(path.front().pos, path.front().los, ell);
+      const Vector3 along = x0 - x;
+      const Numeric reach = dot(along, d);
+
+      const bool looks_back = hypot(d0 + d) <= tolerance;
+      const bool on_line    = reach >= -tolerance and hypot(along - reach * d) <= tolerance * (1.0 + reach);
+      if (not looks_back or not on_line)
+        arts::user_error(
+            R"(Sensor "{}", geometry {} at {:B,} looking {:B,}: its path starts at {:B,} looking {:B,}, which is not on its line of sight looking back along it)",
+            sensor.name(),
+            ip,
+            sensor.geometry[ip].pos,
+            sensor.geometry[ip].los,
+            path.front().pos,
+            path.front().los);
+    }
+  }
+}
+
+//! As simulate, but along a copy of a given path by spectral_rad_path_agenda, which may add points to it
+void simulate_path(const Workspace                         &ws,
+                   Workspace                               *lws,
+                   StokvecVector                           &spectral_rad,
+                   StokvecMatrix                           &spectral_rad_jac,
+                   const Sensor                            &sensor,
+                   ArrayOfPropagationPathPoint              ray_path,
+                   const JacobianTargets                   &jac_targets,
+                   const AtmField                          &atm_field,
+                   const SurfaceField                      &surf_field,
+                   const SubsurfaceField                   &subsurf_field,
+                   const AtmSpectralField                  &atm_spectral_field,
+                   const SurfaceSpectralField              &surf_spectral_field,
+                   const SubsurfaceSpectralField           &subsurf_spectral_field,
+                   const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
+                   const Agenda                            &spectral_rad_path_agenda) {
+  Workspace used = spectral_rad_path_agendaExecute(ws,
+                                                   spectral_rad,
+                                                   spectral_rad_jac,
+                                                   ray_path,
+                                                   sensor.freq_grid,
+                                                   jac_targets,
+                                                   atm_field,
+                                                   surf_field,
+                                                   subsurf_field,
+                                                   atm_spectral_field,
+                                                   surf_spectral_field,
+                                                   subsurf_spectral_field,
+                                                   spectral_rad_path_agenda,
+                                                   lws);
+  if (lws) *lws = std::move(used);
+
+  spectral_rad_transform_operator(spectral_rad, spectral_rad_jac, sensor.freq_grid, ray_path.front());
+}
+
+//! The measurement of the sensors along their paths, see measurement_vecFromRayPaths
+void measurement_from_paths(const Workspace                                    &ws,
+                            Vector                                             &measurement_vec,
+                            Matrix                                             &measurement_jac,
+                            const ArrayOfSensor                                &measurement_sensors,
+                            std::span<const ArrayOfArrayOfPropagationPathPoint> ray_paths,
+                            const JacobianTargets                              &jac_targets,
+                            const AtmField                                     &atm_field,
+                            const SurfaceField                                 &surf_field,
+                            const SubsurfaceField                              &subsurf_field,
+                            const AtmSpectralField                             &atm_spectral_field,
+                            const SurfaceSpectralField                         &surf_spectral_field,
+                            const SubsurfaceSpectralField                      &subsurf_spectral_field,
+                            const SpectralRadianceTransformOperator            &spectral_rad_transform_operator,
+                            const Agenda                                       &spectral_rad_path_agenda,
+                            const String                                       &kernel) {
+  check_ray_paths(measurement_sensors, ray_paths, surf_field.ellipsoid);
+
+  measurement(
+      measurement_vec,
+      measurement_jac,
+      measurement_sensors,
+      jac_targets,
+      kernel,
+      [&](Workspace *local, StokvecVector &spectral_rad, StokvecMatrix &spectral_rad_jac, Size isensor, Size ip) {
+        simulate_path(ws,
+                      local,
+                      spectral_rad,
+                      spectral_rad_jac,
+                      measurement_sensors[isensor],
+                      ray_paths[isensor][ip],
+                      jac_targets,
+                      atm_field,
+                      surf_field,
+                      subsurf_field,
+                      atm_spectral_field,
+                      surf_spectral_field,
+                      subsurf_spectral_field,
+                      spectral_rad_transform_operator,
+                      spectral_rad_path_agenda);
+      },
+      keep_local_workspace(spectral_rad_path_agenda));
+}
 }  // namespace
 
 void measurement_vecFromSensor(const Workspace                         &ws,
@@ -480,25 +588,19 @@ void measurement_vecFromSensor(const Workspace                         &ws,
                                const String                            &kernel) try {
   ARTS_TIME_REPORT
 
-  const Size ny = measurement_size(measurement_sensors);
-
-  measurement_vec.resize(ny);
-  measurement_vec = 0.0;
-
-  measurement_jac.resize(ny, jac_targets.x_size());
-  measurement_jac = 0.0;
-
-  if (ny == 0) return;
-
-  for (auto &sensor : measurement_sensors) sensor.check();
-
-  switch (to<MeasurementVectorSumupKernel>(kernel)) {
-    using enum MeasurementVectorSumupKernel;
-    case LowMem:
-      low_memory(ws,
-                 measurement_vec,
-                 measurement_jac,
-                 measurement_sensors,
+  measurement(
+      measurement_vec,
+      measurement_jac,
+      measurement_sensors,
+      jac_targets,
+      kernel,
+      [&](Workspace *local, StokvecVector &spectral_rad, StokvecMatrix &spectral_rad_jac, Size isensor, Size ip) {
+        simulate(ws,
+                 local,
+                 spectral_rad,
+                 spectral_rad_jac,
+                 measurement_sensors[isensor],
+                 ip,
                  jac_targets,
                  atm_field,
                  surf_field,
@@ -508,38 +610,89 @@ void measurement_vecFromSensor(const Workspace                         &ws,
                  subsurf_spectral_field,
                  spectral_rad_transform_operator,
                  spectral_rad_observer_agenda);
-      break;
-    case HighPerf:
-      high_performance(ws,
-                       measurement_vec,
-                       measurement_jac,
-                       measurement_sensors,
-                       jac_targets,
-                       atm_field,
-                       surf_field,
-                       subsurf_field,
-                       atm_spectral_field,
-                       surf_spectral_field,
-                       subsurf_spectral_field,
-                       spectral_rad_transform_operator,
-                       spectral_rad_observer_agenda);
-      break;
-    case Indexed:
-      indexed(ws,
-              measurement_vec,
-              measurement_jac,
-              measurement_sensors,
-              jac_targets,
-              atm_field,
-              surf_field,
-              subsurf_field,
-              atm_spectral_field,
-              surf_spectral_field,
-              subsurf_spectral_field,
-              spectral_rad_transform_operator,
-              spectral_rad_observer_agenda);
-      break;
+      },
+      keep_local_workspace(spectral_rad_observer_agenda));
+}
+ARTS_METHOD_ERROR_CATCH
+
+void measurement_ray_pathsFromSensor(const Workspace                           &ws,
+                                     ArrayOfArrayOfArrayOfPropagationPathPoint &measurement_ray_paths,
+                                     const ArrayOfSensor                       &measurement_sensors,
+                                     const Agenda                              &ray_path_observer_agenda) try {
+  ARTS_TIME_REPORT
+
+  measurement_ray_paths.resize(measurement_sensors.size());
+
+  Size N = 0;
+  for (Size isensor = 0; isensor < measurement_sensors.size(); isensor++) {
+    measurement_ray_paths[isensor].resize(measurement_sensors[isensor].geometry.size());
+    N += measurement_sensors[isensor].geometry.size();
   }
+
+  std::string error{};
+
+#pragma omp parallel if (arts_omp_parallel(-1, N > 1))
+  {
+    for (Size isensor = 0; isensor < measurement_sensors.size(); isensor++) {
+      const auto &sensor = measurement_sensors[isensor];
+
+#pragma omp for schedule(dynamic) nowait
+      for (Size ip = 0; ip < sensor.geometry.size(); ip++) {
+        try {
+          ray_path_observer_agendaExecute(ws,
+                                          measurement_ray_paths[isensor][ip],
+                                          sensor.geometry[ip].pos,
+                                          sensor.geometry[ip].los,
+                                          ray_path_observer_agenda);
+        } catch (const std::exception &e) {
+#pragma omp critical
+          if (error.empty())
+            error = arts::format(R"(Sensor "{}", geometry {}:
+{})",
+                                 sensor.name(),
+                                 ip,
+                                 e.what());
+        }
+      }
+    }
+  }
+
+  if (not error.empty()) arts::user_error("Errors occurred:\n{:}", error);
+}
+ARTS_METHOD_ERROR_CATCH
+
+void measurement_vecFromRayPaths(const Workspace                                 &ws,
+                                 Vector                                          &measurement_vec,
+                                 Matrix                                          &measurement_jac,
+                                 const ArrayOfSensor                             &measurement_sensors,
+                                 const ArrayOfArrayOfArrayOfPropagationPathPoint &measurement_ray_paths,
+                                 const JacobianTargets                           &jac_targets,
+                                 const AtmField                                  &atm_field,
+                                 const SurfaceField                              &surf_field,
+                                 const SubsurfaceField                           &subsurf_field,
+                                 const AtmSpectralField                          &atm_spectral_field,
+                                 const SurfaceSpectralField                      &surf_spectral_field,
+                                 const SubsurfaceSpectralField                   &subsurf_spectral_field,
+                                 const SpectralRadianceTransformOperator         &spectral_rad_transform_operator,
+                                 const Agenda                                    &spectral_rad_path_agenda,
+                                 const String                                    &kernel) try {
+  ARTS_TIME_REPORT
+
+  measurement_from_paths(ws,
+                         measurement_vec,
+                         measurement_jac,
+                         measurement_sensors,
+                         measurement_ray_paths,
+                         jac_targets,
+                         atm_field,
+                         surf_field,
+                         subsurf_field,
+                         atm_spectral_field,
+                         surf_spectral_field,
+                         subsurf_spectral_field,
+                         spectral_rad_transform_operator,
+                         spectral_rad_path_agenda,
+                         kernel);
 }
 ARTS_METHOD_ERROR_CATCH
 
@@ -612,22 +765,23 @@ template <typename Target, typename Field> void perturb_field(Matrix            
 }
 }  // namespace
 
-void measurement_jacPerturbationFromSensor(const Workspace                         &ws,
-                                           Matrix                                  &measurement_jac,
-                                           const Vector                            &measurement_vec,
-                                           const ArrayOfSensor                     &measurement_sensors,
-                                           const JacobianTargets                   &jac_targets,
-                                           const AtmField                          &atm_field,
-                                           const SurfaceField                      &surf_field,
-                                           const SubsurfaceField                   &subsurf_field,
-                                           const AtmSpectralField                  &atm_spectral_field,
-                                           const SurfaceSpectralField              &surf_spectral_field,
-                                           const SubsurfaceSpectralField           &subsurf_spectral_field,
-                                           const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
-                                           const Agenda                            &spectral_rad_observer_agenda,
-                                           const String                            &kernel) try {
-  ARTS_TIME_REPORT
-
+namespace {
+/** Overwrites the derivatives of the manual targets in measurement_jac, see measurement_jacPerturbationFromSensor
+ *
+ * measurement(sensors, first, atm, surf, subsurf, atm_spectral, surf_spectral, subsurf_spectral) is the measurement
+ * vector of sensors, those of measurement_sensors from index first on, for the fields, without derivatives.
+ */
+template <typename Measurement> void perturbation_jacobian(Matrix                        &measurement_jac,
+                                                           const Vector                  &measurement_vec,
+                                                           const ArrayOfSensor           &measurement_sensors,
+                                                           const JacobianTargets         &jac_targets,
+                                                           const AtmField                &atm_field,
+                                                           const SurfaceField            &surf_field,
+                                                           const SubsurfaceField         &subsurf_field,
+                                                           const AtmSpectralField        &atm_spectral_field,
+                                                           const SurfaceSpectralField    &surf_spectral_field,
+                                                           const SubsurfaceSpectralField &subsurf_spectral_field,
+                                                           const Measurement             &measurement) {
   const Size ny = measurement_size(measurement_sensors);
   if (static_cast<Size>(measurement_vec.size()) != ny)
     arts::user_error("measurement_vec has {} elements but measurement_sensors has {}", measurement_vec.size(), ny);
@@ -635,37 +789,9 @@ void measurement_jacPerturbationFromSensor(const Workspace                      
     arts::user_error(
         "measurement_jac must have shape [{}, {}], got {:B,}", ny, jac_targets.x_size(), measurement_jac.shape());
 
-  const JacobianTargets no_targets{};
-
-  //! The measurement vector of sensors for the fields, without derivatives
-  const auto measurement = [&](const ArrayOfSensor           &sensors,
-                               const AtmField                &atm,
-                               const SurfaceField            &surf,
-                               const SubsurfaceField         &subsurf,
-                               const AtmSpectralField        &atm_spectral,
-                               const SurfaceSpectralField    &surf_spectral,
-                               const SubsurfaceSpectralField &subsurf_spectral) {
-    Vector y;
-    Matrix jac;
-    measurement_vecFromSensor(ws,
-                              y,
-                              jac,
-                              sensors,
-                              no_targets,
-                              atm,
-                              surf,
-                              subsurf,
-                              atm_spectral,
-                              surf_spectral,
-                              subsurf_spectral,
-                              spectral_rad_transform_operator,
-                              spectral_rad_observer_agenda,
-                              kernel);
-    return y;
-  };
-
   perturb_field(measurement_jac, measurement_vec, jac_targets.atm, atm_field, [&](const AtmField &f) {
     return measurement(measurement_sensors,
+                       0,
                        f,
                        surf_field,
                        subsurf_field,
@@ -675,6 +801,7 @@ void measurement_jacPerturbationFromSensor(const Workspace                      
   });
   perturb_field(measurement_jac, measurement_vec, jac_targets.surf, surf_field, [&](const SurfaceField &f) {
     return measurement(measurement_sensors,
+                       0,
                        atm_field,
                        f,
                        subsurf_field,
@@ -683,23 +810,40 @@ void measurement_jacPerturbationFromSensor(const Workspace                      
                        subsurf_spectral_field);
   });
   perturb_field(measurement_jac, measurement_vec, jac_targets.subsurf, subsurf_field, [&](const SubsurfaceField &f) {
-    return measurement(
-        measurement_sensors, atm_field, surf_field, f, atm_spectral_field, surf_spectral_field, subsurf_spectral_field);
+    return measurement(measurement_sensors,
+                       0,
+                       atm_field,
+                       surf_field,
+                       f,
+                       atm_spectral_field,
+                       surf_spectral_field,
+                       subsurf_spectral_field);
   });
   perturb_field(
       measurement_jac, measurement_vec, jac_targets.atm_spectral, atm_spectral_field, [&](const AtmSpectralField &f) {
-        return measurement(
-            measurement_sensors, atm_field, surf_field, subsurf_field, f, surf_spectral_field, subsurf_spectral_field);
+        return measurement(measurement_sensors,
+                           0,
+                           atm_field,
+                           surf_field,
+                           subsurf_field,
+                           f,
+                           surf_spectral_field,
+                           subsurf_spectral_field);
       });
-  perturb_field(
-      measurement_jac,
-      measurement_vec,
-      jac_targets.surf_spectral,
-      surf_spectral_field,
-      [&](const SurfaceSpectralField &f) {
-        return measurement(
-            measurement_sensors, atm_field, surf_field, subsurf_field, atm_spectral_field, f, subsurf_spectral_field);
-      });
+  perturb_field(measurement_jac,
+                measurement_vec,
+                jac_targets.surf_spectral,
+                surf_spectral_field,
+                [&](const SurfaceSpectralField &f) {
+                  return measurement(measurement_sensors,
+                                     0,
+                                     atm_field,
+                                     surf_field,
+                                     subsurf_field,
+                                     atm_spectral_field,
+                                     f,
+                                     subsurf_spectral_field);
+                });
   perturb_field(
       measurement_jac,
       measurement_vec,
@@ -707,7 +851,7 @@ void measurement_jacPerturbationFromSensor(const Workspace                      
       subsurf_spectral_field,
       [&](const SubsurfaceSpectralField &f) {
         return measurement(
-            measurement_sensors, atm_field, surf_field, subsurf_field, atm_spectral_field, surf_spectral_field, f);
+            measurement_sensors, 0, atm_field, surf_field, subsurf_field, atm_spectral_field, surf_spectral_field, f);
       });
 
   //! The polynomial offset of each sensor target, and the sensor grid that it offsets
@@ -767,6 +911,7 @@ void measurement_jacPerturbationFromSensor(const Workspace                      
       perturbed.front().unflatten(x, target.type.type);
 
       const Vector y = measurement(perturbed,
+                                   offset.isensor,
                                    atm_field,
                                    surf_field,
                                    subsurf_field,
@@ -785,5 +930,124 @@ void measurement_jacPerturbationFromSensor(const Workspace                      
   }
 
   if (not error.empty()) arts::user_error("{}", error);
+}
+}  // namespace
+
+void measurement_jacPerturbationFromSensor(const Workspace                         &ws,
+                                           Matrix                                  &measurement_jac,
+                                           const Vector                            &measurement_vec,
+                                           const ArrayOfSensor                     &measurement_sensors,
+                                           const JacobianTargets                   &jac_targets,
+                                           const AtmField                          &atm_field,
+                                           const SurfaceField                      &surf_field,
+                                           const SubsurfaceField                   &subsurf_field,
+                                           const AtmSpectralField                  &atm_spectral_field,
+                                           const SurfaceSpectralField              &surf_spectral_field,
+                                           const SubsurfaceSpectralField           &subsurf_spectral_field,
+                                           const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
+                                           const Agenda                            &spectral_rad_observer_agenda,
+                                           const String                            &kernel) try {
+  ARTS_TIME_REPORT
+
+  const JacobianTargets no_targets{};
+  perturbation_jacobian(measurement_jac,
+                        measurement_vec,
+                        measurement_sensors,
+                        jac_targets,
+                        atm_field,
+                        surf_field,
+                        subsurf_field,
+                        atm_spectral_field,
+                        surf_spectral_field,
+                        subsurf_spectral_field,
+                        [&](const ArrayOfSensor &sensors,
+                            Size,
+                            const AtmField                &atm,
+                            const SurfaceField            &surf,
+                            const SubsurfaceField         &subsurf,
+                            const AtmSpectralField        &atm_spectral,
+                            const SurfaceSpectralField    &surf_spectral,
+                            const SubsurfaceSpectralField &subsurf_spectral) {
+                          Vector y;
+                          Matrix jac;
+                          measurement_vecFromSensor(ws,
+                                                    y,
+                                                    jac,
+                                                    sensors,
+                                                    no_targets,
+                                                    atm,
+                                                    surf,
+                                                    subsurf,
+                                                    atm_spectral,
+                                                    surf_spectral,
+                                                    subsurf_spectral,
+                                                    spectral_rad_transform_operator,
+                                                    spectral_rad_observer_agenda,
+                                                    kernel);
+                          return y;
+                        });
+}
+ARTS_METHOD_ERROR_CATCH
+
+void measurement_jacPerturbationFromRayPaths(const Workspace                                 &ws,
+                                             Matrix                                          &measurement_jac,
+                                             const Vector                                    &measurement_vec,
+                                             const ArrayOfSensor                             &measurement_sensors,
+                                             const ArrayOfArrayOfArrayOfPropagationPathPoint &measurement_ray_paths,
+                                             const JacobianTargets                           &jac_targets,
+                                             const AtmField                                  &atm_field,
+                                             const SurfaceField                              &surf_field,
+                                             const SubsurfaceField                           &subsurf_field,
+                                             const AtmSpectralField                          &atm_spectral_field,
+                                             const SurfaceSpectralField                      &surf_spectral_field,
+                                             const SubsurfaceSpectralField                   &subsurf_spectral_field,
+                                             const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
+                                             const Agenda                            &spectral_rad_path_agenda,
+                                             const String                            &kernel) try {
+  ARTS_TIME_REPORT
+
+  if (measurement_ray_paths.size() != measurement_sensors.size())
+    arts::user_error("measurement_ray_paths has paths for {} sensors, but measurement_sensors has {} sensors",
+                     measurement_ray_paths.size(),
+                     measurement_sensors.size());
+
+  const JacobianTargets no_targets{};
+  perturbation_jacobian(measurement_jac,
+                        measurement_vec,
+                        measurement_sensors,
+                        jac_targets,
+                        atm_field,
+                        surf_field,
+                        subsurf_field,
+                        atm_spectral_field,
+                        surf_spectral_field,
+                        subsurf_spectral_field,
+                        [&](const ArrayOfSensor           &sensors,
+                            Size                           first,
+                            const AtmField                &atm,
+                            const SurfaceField            &surf,
+                            const SubsurfaceField         &subsurf,
+                            const AtmSpectralField        &atm_spectral,
+                            const SurfaceSpectralField    &surf_spectral,
+                            const SubsurfaceSpectralField &subsurf_spectral) {
+                          Vector y;
+                          Matrix jac;
+                          measurement_from_paths(ws,
+                                                 y,
+                                                 jac,
+                                                 sensors,
+                                                 std::span{measurement_ray_paths}.subspan(first, sensors.size()),
+                                                 no_targets,
+                                                 atm,
+                                                 surf,
+                                                 subsurf,
+                                                 atm_spectral,
+                                                 surf_spectral,
+                                                 subsurf_spectral,
+                                                 spectral_rad_transform_operator,
+                                                 spectral_rad_path_agenda,
+                                                 kernel);
+                          return y;
+                        });
 }
 ARTS_METHOD_ERROR_CATCH

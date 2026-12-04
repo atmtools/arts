@@ -1,3 +1,4 @@
+#include <arts_omp.h>
 #include <atm_field.h>
 #include <enumsSurfaceKey.h>
 #include <path_point.h>
@@ -189,6 +190,62 @@ void ray_path_observer_agendaSetGeometric(Agenda&        ray_path_observer_agend
   }
 
   ray_path_observer_agenda = std::move(creator).finalize(false);
+}
+
+void measurement_ray_pathsGeometric(ArrayOfArrayOfArrayOfPropagationPathPoint& measurement_ray_paths,
+                                    const ArrayOfSensor&                       measurement_sensors,
+                                    const AtmField&                            atm_field,
+                                    const SurfaceField&                        surf_field,
+                                    const Numeric&                             max_stepsize,
+                                    const Numeric&                             surf_search_accuracy,
+                                    const Index&                               add_limb,
+                                    const Index&                               remove_non_atm,
+                                    const Index&                               fix_updown_azi,
+                                    const Index&                               surf_safe_search) {
+  ARTS_TIME_REPORT
+
+  const path::terrain surface(surf_field);
+
+  measurement_ray_paths.resize(measurement_sensors.size());
+  Size N = 0;
+  for (Size isensor = 0; isensor < measurement_sensors.size(); isensor++) {
+    measurement_ray_paths[isensor].resize(measurement_sensors[isensor].geometry.size());
+    N += measurement_sensors[isensor].geometry.size();
+  }
+
+  std::string error{};
+
+#pragma omp parallel if (arts_omp_parallel(-1, N > 1))
+  {
+    for (Size isensor = 0; isensor < measurement_sensors.size(); isensor++) {
+      const auto& sensor = measurement_sensors[isensor];
+
+#pragma omp for schedule(dynamic) nowait
+      for (Size ip = 0; ip < sensor.geometry.size(); ip++) {
+        try {
+          // As ray_pathGeometric, with the surface prepared once
+          auto& ray_path = measurement_ray_paths[isensor][ip];
+          ray_pathInit(ray_path, atm_field, surf_field, sensor.geometry[ip].pos, sensor.geometry[ip].los, 1);
+          path::set_geometric_extremes(
+              ray_path, atm_field, surf_field, surface, surf_search_accuracy, static_cast<bool>(surf_safe_search));
+          ray_pathFillGeometricStepwise(ray_path, surf_field, max_stepsize);
+          if (add_limb) ray_pathAddLimbPoint(ray_path, surf_field);
+          if (fix_updown_azi) ray_pathFixUpdownAzimuth(ray_path);
+          if (remove_non_atm) ray_pathRemoveNonAtm(ray_path);
+        } catch (const std::exception& e) {
+#pragma omp critical
+          if (error.empty())
+            error = arts::format(R"(Sensor "{}", geometry {}:
+{})",
+                                 sensor.name(),
+                                 ip,
+                                 e.what());
+        }
+      }
+    }
+  }
+
+  if (not error.empty()) arts::user_error("Errors occurred:\n{:}", error);
 }
 
 void ray_pathGeometric(ArrayOfPropagationPathPoint& ray_path,

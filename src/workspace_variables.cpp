@@ -1112,6 +1112,21 @@ the frequency grid or the geometries of one sensor.
       .type = "ArrayOfSensor",
   };
 
+  wsv_data["measurement_ray_paths"] = {
+      .desc = R"(The propagation paths of the geometries of *measurement_sensors*, computed beforehand.
+
+Dimensions: *measurement_sensors* x geometries of the sensor x points of the path.
+
+Each path is a *ray_path* as *ray_path_observer_agenda* gives it for the
+position and line of sight of its geometry.  *measurement_vecFromRayPaths*
+uses them instead of computing them, so they can be computed once for many
+simulations that do not change the paths, e.g., for all iterations of a
+retrieval whose targets do not move the paths.  It is up to the user to
+compute them again when the paths change.
+)",
+      .type = "ArrayOfArrayOfArrayOfPropagationPathPoint",
+  };
+
   //! Solar input
 
   wsv_data["sun"] = {

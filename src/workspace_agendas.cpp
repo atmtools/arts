@@ -161,12 +161,42 @@ is warranted.
                        "atm_spectral_field",
                        "surf_spectral_field",
                        "subsurf_spectral_field"},
-      .enum_options = {"Emission", "EmissionAdaptiveHalfsteps", "EmissionProfile2Path", "MonteCarlo"},
+      .enum_options = {"PathAndRadiance", "MonteCarlo"},
       .enum_desc =
-          {R"--(Clear-sky emission along the path of *ray_path_observer_agenda*, see *spectral_radClearskyEmission*.  *spectral_propmat_and_atm_path_agenda* gives the path data.)--",
-           R"--(Clear-sky emission along the path of *ray_path_observer_agenda*, with points added where a step is optically too thick, see *spectral_propmat_pathAddAdaptiveHalfPath*.  The radiance is computed one frequency at a time, see *spectral_radSinglePathEmissionFrequencyLoop*.)--",
-           R"--(Clear-sky emission along the path of *ray_path_observer_agenda*, with the path data taken from a profile computed beforehand by *ProfileFromAltitude*, see *Profile2Path*.  Points of the path between the altitudes of *alt_grid*, such as the tangent points of limb paths, are computed by *spectral_propmat_agenda*.  The radiance is computed a few frequencies at a time, see *spectral_radStepByStepEmissionFromPropmat*.)--",
+          {R"--(The path of *ray_path_observer_agenda* from the observer, and the radiance along it of *spectral_rad_path_agenda*.)--",
            R"--(Passive Monte Carlo radiance for a pencil beam, see *spectral_radMonteCarlo*.)--"},
+      .enum_default = "PathAndRadiance",
+  };
+
+  wsa_data["spectral_rad_path_agenda"] = {
+      .desc =
+          R"--(Computes spectral radiance along a given propagation path.
+
+The radiance as seen along the *ray_path* that it is given, from its first
+point.  The default option of *spectral_rad_observer_agenda* computes that
+path from the observer by *ray_path_observer_agenda* and then calls this
+agenda; *measurement_vecFromRayPaths* calls it for the paths of
+*measurement_ray_paths*.  Rays that start within the calculation, such as the
+sky that a surface reflects, are computed by *spectral_rad_observer_agenda*.
+
+It may add points to *ray_path*, e.g., where a step is optically too thick,
+so it returns the path along which it computed the radiance.
+)--",
+      .output       = {"spectral_rad", "spectral_rad_jac", "ray_path"},
+      .input        = {"freq_grid",
+                       "jac_targets",
+                       "ray_path",
+                       "atm_field",
+                       "surf_field",
+                       "subsurf_field",
+                       "atm_spectral_field",
+                       "surf_spectral_field",
+                       "subsurf_spectral_field"},
+      .enum_options = {"Emission", "EmissionAdaptiveHalfsteps", "EmissionProfile2Path"},
+      .enum_desc =
+          {R"--(Clear-sky emission along *ray_path*, see *spectral_radClearskyEmission*.  *spectral_propmat_and_atm_path_agenda* gives the path data.)--",
+           R"--(Clear-sky emission along *ray_path*, with points added where a step is optically too thick, see *spectral_propmat_pathAddAdaptiveHalfPath*.  The radiance is computed one frequency at a time, see *spectral_radSinglePathEmissionFrequencyLoop*.)--",
+           R"--(Clear-sky emission along *ray_path*, with the path data taken from a profile computed beforehand by *ProfileFromAltitude*, see *Profile2Path*.  Points of the path between the altitudes of *alt_grid*, such as the tangent points of limb paths, are computed by *spectral_propmat_agenda*.  The radiance is computed a few frequencies at a time, see *spectral_radStepByStepEmissionFromPropmat*.)--"},
       .enum_default = "Emission",
   };
 
@@ -306,11 +336,19 @@ when it is empty, *measurement_jac* is empty.  Both target sets are read-only.
 )--",
       .output       = {"measurement_vec_fit", "measurement_jac"},
       .input        = {"model_state_targets", "jac_targets"},
-      .enum_options = {"LowMemory", "HighPerformance", "Indexed"},
+      .enum_options = {"LowMemory",
+                       "HighPerformance",
+                       "Indexed",
+                       "LowMemoryRayPaths",
+                       "HighPerformanceRayPaths",
+                       "IndexedRayPaths"},
       .enum_desc =
           {R"--(The measurement is simulated with the ``"Low Memory"`` kernel of *MeasurementVectorSumupKernel*, which keeps the least in memory.)--",
            R"--(The measurement is simulated with the ``"High Performance"`` kernel of *MeasurementVectorSumupKernel*, which keeps the spectral radiance of every geometry in memory to sum it faster.)--",
-           R"--(The measurement is simulated with the ``"Indexed"`` kernel of *MeasurementVectorSumupKernel*, which lists the weights of each geometry before the agenda calls.)--"},
+           R"--(The measurement is simulated with the ``"Indexed"`` kernel of *MeasurementVectorSumupKernel*, which lists the weights of each geometry before the agenda calls.)--",
+           R"--(As ``"LowMemory"``, but along the paths of *measurement_ray_paths* by *measurement_vecFromRayPaths* and *measurement_jacPerturbationFromRayPaths*, so the paths are computed once, before the retrieval, which must not move them.)--",
+           R"--(As ``"HighPerformance"``, but along the paths of *measurement_ray_paths* by *measurement_vecFromRayPaths* and *measurement_jacPerturbationFromRayPaths*, so the paths are computed once, before the retrieval, which must not move them.)--",
+           R"--(As ``"Indexed"``, but along the paths of *measurement_ray_paths* by *measurement_vecFromRayPaths* and *measurement_jacPerturbationFromRayPaths*, so the paths are computed once, before the retrieval, which must not move them.)--"},
       .enum_default = "Indexed",
 
       // Returning an empty *measurement_jac* when *jac_targets* is empty is the point

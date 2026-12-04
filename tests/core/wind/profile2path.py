@@ -10,7 +10,7 @@ cover a path with wind, so Profile2Path throws unless f_extrapolfac allows
 the extrapolation.  A ray that misses the atmosphere has a path of one point,
 which needs no profile, and sees the background as with the default agenda.
 
-The EmissionProfile2Path option of spectral_rad_observer_agenda calls
+The EmissionProfile2Path option of spectral_rad_path_agenda calls
 Profile2Path itself, in place of spectral_propmat_and_atm_path_agenda, so its
 radiances and Jacobians are those of the Emission option with Profile2Path to
 the bit.
@@ -174,15 +174,15 @@ if PLOT:
 assert rad_err < 1e-4, rad_err
 assert np.all(jac_err <= 1e-3 * jac_max), jac_err / jac_max
 
-# %% The EmissionProfile2Path option of spectral_rad_observer_agenda
+# %% The EmissionProfile2Path option of spectral_rad_path_agenda
 #
 # It calls Profile2Path itself, in place of spectral_propmat_and_atm_path_agenda, which is set to its default here so
 # that it cannot take part.  Otherwise it is the Emission option, so it gives the radiances and Jacobians to the bit.
 
 ws.spectral_propmat_and_atm_path_agendaSet(option="Default")
-ws.spectral_rad_observer_agendaSet(option="EmissionProfile2Path")
+ws.spectral_rad_path_agendaSet(option="EmissionProfile2Path")
 rad_obs, jac_obs = spectra()
-ws.spectral_rad_observer_agendaSet(option="Emission")
+ws.spectral_rad_path_agendaSet(option="Emission")
 ws.spectral_propmat_and_atm_path_agendaSet(option="Profile2Path")
 
 assert np.array_equal(rad_obs, rad), "EmissionProfile2Path must give the radiances of Emission with Profile2Path"
@@ -346,7 +346,7 @@ ws.alt_grid = np.linspace(0, 100e3, 51)
 ws.ray_path_observer_agendaSet(option="GeometricProfile")
 rad_ref, jac_ref = default_spectra()
 ws.ProfileFromAltitude()
-ws.spectral_rad_observer_agendaSet(option="EmissionProfile2Path")
+ws.spectral_rad_path_agendaSet(option="EmissionProfile2Path")
 rad, jac = spectra()
 
 rad_err = np.abs(rad - rad_ref).max() / np.abs(rad_ref).max()
@@ -383,12 +383,12 @@ assert ws.atm_path[0].temperature == atm_path[0].temperature and ws.atm_path[0].
 # altitude from the profile, so a profile at the altitudes of the crossings serves all paths.
 
 ws.ray_path_observer_agendaSetGeometric(max_step_option="None", add_crossings=1, add_limb=1)
-ws.spectral_rad_observer_agendaSet(option="Emission")
+ws.spectral_rad_path_agendaSet(option="Emission")
 rad_ref, jac_ref = default_spectra()
 crossings = np.asarray(ws.atm_field["t"].data.grids[0])
 ws.alt_grid = crossings[crossings <= ws.atm_field.top_of_atmosphere]
 ws.ProfileFromAltitude()
-ws.spectral_rad_observer_agendaSet(option="EmissionProfile2Path")
+ws.spectral_rad_path_agendaSet(option="EmissionProfile2Path")
 rad, jac = spectra()
 
 rad_err = np.abs(rad - rad_ref).max() / np.abs(rad_ref).max()
