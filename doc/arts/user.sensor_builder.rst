@@ -174,16 +174,19 @@ sensor of a builder at positions, bore lines of sight and rolls to
 :attr:`~pyarts3.workspace.Workspace.measurement_sensors`.
 
 An instrument that moves during its integration sees the antenna pattern
-smeared along its motion.  The optional ``samples``, ``end_pos`` and
-``end_los`` sample this motion: each placement then starts at its position and
-line of sight and ends at its end position and end line of sight, and is
-sampled at ``samples`` evenly spaced sub-placements, its start and end
-included.  Each coordinate is interpolated linearly, longitude and azimuth the
-shorter way around, and an empty ``end_pos`` or ``end_los`` keeps the start.
-The roll is that of the placement.  The observation element of a placement is
-the mean of those of its sub-placements, so the meta keeps one placement each.
-The linear interpolation is meant for short motions, such as during an
-integration time of a few seconds.
+smeared along its motion.  The optional ``samples``, ``end_pos``, ``end_los``
+and ``end_roll`` sample this motion: each placement then starts at its
+position, line of sight and roll and ends at its end position, end line of
+sight and end roll, and is sampled at ``samples`` evenly spaced
+sub-placements, its start and end included.  The position moves along the
+straight line between the start and the end, and the attitude of the
+instrument, its boresight and its roll about it, turns at a constant rate
+about one axis from the start to the end, the shortest such rotation, both in
+Cartesian coordinates, so a motion across a pole is as any other.  An empty
+``end_pos``, ``end_los`` or ``end_roll`` keeps the start's for the end.  The
+observation element of a placement is the mean of those of its sub-placements,
+so the meta keeps one placement each.  The interpolation is meant for short
+motions, such as during an integration time of a few seconds.
 
 :meth:`~pyarts3.arts.SensorBuilder.cross_track` places a cross-track scanner.
 Each position has a heading, its flight direction in degrees clockwise from

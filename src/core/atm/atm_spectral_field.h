@@ -28,7 +28,7 @@ namespace Atm {
 //! A function of frequency [Hz], altitude [m], latitude [deg], and longitude [deg]
 using SpectralFunctionalData = NumericQuaternaryOperator;
 using SpectralFieldData =
-    std::variant<SpectralGeodeticField4, IrregularSpectralGeodeticData3, Numeric, SpectralFunctionalData>;
+    std::variant<SpectralGeodeticField4, IrregularSpectralSphericalData3, Numeric, SpectralFunctionalData>;
 
 /** One parameter of the atmosphere as a function of frequency and position
  *
@@ -70,8 +70,8 @@ struct SpectralData {
   explicit SpectralData(SpectralGeodeticField4 x);
   SpectralData &operator=(SpectralGeodeticField4 x);
 
-  explicit SpectralData(IrregularSpectralGeodeticData3 x);
-  SpectralData &operator=(IrregularSpectralGeodeticData3 x);
+  explicit SpectralData(IrregularSpectralSphericalData3 x);
+  SpectralData &operator=(IrregularSpectralSphericalData3 x);
 
   explicit SpectralData(SpectralFunctionalData x);
   SpectralData &operator=(SpectralFunctionalData x);

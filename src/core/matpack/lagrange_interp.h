@@ -498,7 +498,7 @@ template <Index N, grid_transformer transform = grid_identity> struct lag_t {
     set_weights<transform, N + 1, grid>(data, indx, xi, x);
   }
 
-  template <grid_order grid> constexpr lag_t(std::span<const Numeric> xi, Numeric x, Index M, grid) requires(runtime)
+  template <grid_order grid> constexpr lag_t(std::span<const Numeric> xi, Numeric x, Size M, grid) requires(runtime)
       : data(M + 1), indx(M + 1) {
     find_pos<transform, std::dynamic_extent, grid>(indx, xi, x);
     set_weights<transform, std::dynamic_extent, grid>(data, indx, xi, x);
@@ -733,7 +733,7 @@ constexpr auto make_lags(const Orig&                   xi,
 template <grid_transformer transform, Size Extent, class FlagT = lag_t<-1, transform>>
 constexpr auto make_lags(std::span<const Numeric>         xi,
                          std::span<const Numeric, Extent> xn,
-                         const Index                      polyorder           = 1,
+                         const Size                       polyorder           = 1,
                          Numeric                          extrapolation_limit = 0.5,
                          const char*                      info                = "UNNAMED") {
   constexpr bool dynamic_extent = Extent == std::dynamic_extent;
@@ -787,7 +787,7 @@ template <grid_transformer      transform,
           class FlagT = lag_t<-1, transform>>
 constexpr auto make_lags(const Orig& xi,
                          const New&  xn,
-                         const Index polyorder           = 1,
+                         const Size  polyorder           = 1,
                          Numeric     extrapolation_limit = 0.5,
                          const char* info                = "UNNAMED") {
   if constexpr (matpack::any_cdata<New>) {
@@ -800,7 +800,7 @@ constexpr auto make_lags(const Orig& xi,
 template <grid_transformer transform, matpack::ranked_md<1> Orig, Size M, class FlagT = lag_t<-1, transform>>
 constexpr auto make_lags(const Orig&                   xi,
                          const std::array<Numeric, M>& xn,
-                         const Index                   polyorder           = 1,
+                         const Size                    polyorder           = 1,
                          Numeric                       extrapolation_limit = 0.5,
                          const char*                   info                = "UNNAMED") {
   return make_lags<transform, M>(xi, xn, polyorder, extrapolation_limit, info);

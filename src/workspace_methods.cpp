@@ -4782,6 +4782,121 @@ same inputs, so call this method directly after it.
       .pass_workspace = true,
   };
 
+  wsm_data["measurement_ray_pathsFromSensor"] = {
+      .desc =
+          R"--(The propagation path of every geometry of *measurement_sensors*, by *ray_path_observer_agenda*.
+
+These are the paths that *measurement_vecFromSensor* computes through
+*spectral_rad_observer_agenda* for its default options, computed here once so
+that *measurement_vecFromRayPaths* can use them for many simulations.
+)--",
+      .author         = {"Richard Larsson"},
+      .out            = {"measurement_ray_paths"},
+      .in             = {"measurement_sensors", "ray_path_observer_agenda"},
+      .pass_workspace = true,
+  };
+
+  wsm_data["measurement_ray_pathsGeometric"] = {
+      .desc =
+          R"--(The geometric path of every geometry of *measurement_sensors*, as *ray_pathGeometric* gives it.
+
+Each path is the one *ray_pathGeometric* gives for the position and line of
+sight of its geometry, as an observer, with the same options.  The surface is
+prepared once for all paths: the lowest and highest elevation are found once,
+and an elevation on a *GeodeticField2* gets a pyramid of boxes around the
+cells of its grid, so the first crossing of each path with the surface is
+found by visiting only the cells along it, to within
+``surf_search_accuracy``.  The prepared surface is dropped at the end.
+
+Where a path leaves the grid of the elevation between the highest and the
+lowest elevation, so the elevation there is extrapolated, and for elevation
+that is not a *GeodeticField2*, the crossing is searched as
+*ray_pathGeometric* searches it, with ``surf_safe_search``.
+)--",
+      .author    = {"Richard Larsson"},
+      .out       = {"measurement_ray_paths"},
+      .in        = {"measurement_sensors", "atm_field", "surf_field", "max_stepsize"},
+      .gin       = {"surf_search_accuracy", "add_limb", "remove_non_atm", "fix_updown_azi", "surf_safe_search"},
+      .gin_type  = {"Numeric", "Index", "Index", "Index", "Index"},
+      .gin_value = {Numeric{0.1}, Index{0}, Index{1}, Index{1}, Index{1}},
+      .gin_desc =
+          {"The accuracy within which the surface intersection is counted as a hit",
+           "Whether or not to add the limb point",
+           "Whether or not to keep only atmospheric points",
+           "Whether or not to attempt fix a potential issue with the path azimuthal angle",
+           "Whether or not to search for the surface intersection in a safer but slower manner where the prepared surface does not hold"},
+  };
+
+  wsm_data["measurement_vecFromRayPaths"] = {
+      .desc =
+          R"--(As *measurement_vecFromSensor*, but along the paths of *measurement_ray_paths*.
+
+The radiance of each geometry of each sensor is computed by
+*spectral_rad_path_agenda* along its path of *measurement_ray_paths*, instead
+of by *spectral_rad_observer_agenda*, so no path is computed for the
+geometries.  Rays that start within the calculation, such as the sky that a
+surface reflects, are still computed by *spectral_rad_observer_agenda*.
+
+*measurement_ray_paths* must have one path per geometry of each sensor, and
+each path must start on the line of sight of its geometry, looking back
+along it: at its position, or where the line of sight enters the
+atmosphere.  The paths are otherwise not checked, so it is up to the user to
+compute them again when anything that moves them changes.
+)--",
+      .author    = {"Richard Larsson"},
+      .out       = {"measurement_vec", "measurement_jac"},
+      .in        = {"measurement_sensors",
+                    "measurement_ray_paths",
+                    "jac_targets",
+                    "atm_field",
+                    "surf_field",
+                    "subsurf_field",
+                    "atm_spectral_field",
+                    "surf_spectral_field",
+                    "subsurf_spectral_field",
+                    "spectral_rad_transform_operator",
+                    "spectral_rad_path_agenda"},
+      .gin       = {"kernel"},
+      .gin_type  = {"String"},
+      .gin_value = {String{"Indexed"}},
+      .gin_desc  = {"The kernel to use for the spectral radiance calculations.  See type information for options."},
+      .pass_workspace = true,
+  };
+
+  wsm_data["measurement_jacPerturbationFromRayPaths"] = {
+      .desc =
+          R"--(As *measurement_jacPerturbationFromSensor*, but simulated by *measurement_vecFromRayPaths*.
+
+The perturbed simulations use the same *measurement_ray_paths*, so the
+manual targets must not move the paths.  A sensor target that changes the
+geometries of a sensor moves its paths, and is refused by the check of the
+paths in *measurement_vecFromRayPaths*.
+
+*measurement_vec* must be the result of *measurement_vecFromRayPaths* for the
+same inputs, so call this method directly after it.
+)--",
+      .author         = {"Richard Larsson"},
+      .out            = {"measurement_jac"},
+      .in             = {"measurement_jac",
+                         "measurement_vec",
+                         "measurement_sensors",
+                         "measurement_ray_paths",
+                         "jac_targets",
+                         "atm_field",
+                         "surf_field",
+                         "subsurf_field",
+                         "atm_spectral_field",
+                         "surf_spectral_field",
+                         "subsurf_spectral_field",
+                         "spectral_rad_transform_operator",
+                         "spectral_rad_path_agenda"},
+      .gin            = {"kernel"},
+      .gin_type       = {"String"},
+      .gin_value      = {String{"Indexed"}},
+      .gin_desc       = {"The kernel of *measurement_vecFromRayPaths* for the perturbed simulations."},
+      .pass_workspace = true,
+  };
+
   wsm_data["measurement_jacAtmosphereTransformation"] = {
       .desc             = "Applies transformations to the atmospheric state Jacobian\n",
       .author           = {"Richard Larsson"},
@@ -4973,17 +5088,20 @@ its lines of sight around each bore line of sight on the ellipsoid of
 antenna and then by channel, as the meta of the sensor.
 
 A placement that moves during its integration is sampled at ``samples``
-evenly spaced sub-placements from its position and line of sight to its end
-position and end line of sight, both included.  Each coordinate is
-interpolated linearly, longitude and azimuth the shorter way around.  An
-empty ``end_pos`` or ``end_los`` keeps the start for every sub-placement.  The
+evenly spaced sub-placements from its position, line of sight and roll to its
+end position, end line of sight and end roll, both included.  The position
+moves along the straight line between the start and the end, and the attitude
+of the instrument, its boresight and its roll about it, turns at a constant
+rate about one axis from the start to the end, the shortest such rotation,
+both in Cartesian coordinates, so a motion across a pole is as any other.  An
+empty ``end_pos``, ``end_los`` or ``end_roll`` keeps the start's for the end.  The
 element of a placement is the mean of those of its sub-placements.  This is
 meant for short motions, such as during an integration time of a few seconds.
 )--",
       .author    = {"Richard Larsson"},
       .out       = {"measurement_sensors"},
       .in        = {"measurement_sensors", "surf_field"},
-      .gin       = {"pos", "los", "sensor_builder", "name", "roll", "samples", "end_pos", "end_los"},
+      .gin       = {"pos", "los", "sensor_builder", "name", "roll", "samples", "end_pos", "end_los", "end_roll"},
       .gin_type  = {"ArrayOfVector3",
                     "ArrayOfVector2",
                     "SensorBuilder",
@@ -4991,7 +5109,8 @@ meant for short motions, such as during an integration time of a few seconds.
                     "Vector",
                     "Index",
                     "ArrayOfVector3",
-                    "ArrayOfVector2"},
+                    "ArrayOfVector2",
+                    "Vector"},
       .gin_value = {std::nullopt,
                     std::nullopt,
                     std::nullopt,
@@ -4999,7 +5118,8 @@ meant for short motions, such as during an integration time of a few seconds.
                     Vector{},
                     Index{1},
                     ArrayOfVector3{},
-                    ArrayOfVector2{}},
+                    ArrayOfVector2{},
+                    Vector{}},
       .gin_desc =
           {"The positions [alt, lat, lon], where each placement starts",
            "The bore lines of sight [zenith, azimuth], one per position, where each placement starts",
@@ -5008,7 +5128,8 @@ meant for short motions, such as during an integration time of a few seconds.
            "The roll of each placement about its boresight [deg], or empty for none",
            "The number of sub-placements of each placement, its start and end included, or 1 for a placement that does not move",
            "The positions [alt, lat, lon] where each placement ends, one per position, or empty to keep the positions",
-           "The bore lines of sight [zenith, azimuth] where each placement ends, one per position, or empty to keep the lines of sight"},
+           "The bore lines of sight [zenith, azimuth] where each placement ends, one per position, or empty to keep the lines of sight",
+           "The roll of each placement about its boresight [deg] where it ends, one per position, or empty to keep the rolls"},
   };
 
   wsm_data["measurement_sensorsAddCamera"] = {
@@ -6457,11 +6578,16 @@ angle :math:`\theta'` with :math:`\sin\theta = \mathrm{Re}(n)\sin\theta'`, with
 The radiance is the sum of two parts, each in the facet's basis (p, s) with
 s across the plane of incidence:
 
-1. The radiance within the subsurface that propagates towards the interface at
-   :math:`\theta'`, transmitted with one minus the Fresnel reflectance of each
-   polarization.  It is VDISORT's along a path into the subsurface from
-   *ray_point* through the depths of ``depth_profile``, set up by
-   *subsurf_vdisort_settings_agenda* (see *vdisort_settingsSubsurfaceInit*).
+1. The radiance within the subsurface that propagates towards the interface
+   along the refracted direction, at :math:`\theta'` from the facet normal,
+   transmitted with one minus the Fresnel reflectance of each polarization.
+   It is VDISORT's along a path into the subsurface from *ray_point* through
+   the depths of ``depth_profile``, set up by *subsurf_vdisort_settings_agenda*
+   (see *vdisort_settingsSubsurfaceInit*).  The column is layered
+   horizontally, so this is its radiance at the zenith angle of the refracted
+   direction in the local east-north-up frame, in the polarization basis of
+   that direction, rotated into the facet's basis.  On flat ground the two
+   frames are the same.
 2. The radiance of *spectral_rad_observer_agenda* along the specular direction
    of the facet, reflected by the Fresnel reflectance.  This is the sky, with
    the sun when it is in that direction.
@@ -6492,6 +6618,91 @@ by surface, subsurface and spectral subsurface targets.
       .gin_type       = {"DescendingGrid"},
       .gin_value      = {std::nullopt},
       .gin_desc       = {"The depths of the path into the subsurface, relative to *ray_point* [m]"},
+      .pass_workspace = true,
+  };
+
+  wsm_data["subsurf_spectral_rad_fieldVDisort"] = {
+      .desc =
+          R"--(The spectral radiance within the subsurface just below its interface, by VDISORT, on a horizontal grid.
+
+At each node of *lat_grid* and *lon_grid*, a column of the subsurface below
+the elevation of *surf_field* there, through the depths of ``depth_profile``,
+is set up by *subsurf_vdisort_settings_agenda*, as for
+*spectral_radSubsurfaceVDisort*.  VDISORT gives the radiance within that
+propagates towards the interface along each direction of *zen_grid* and
+``azi_grid``, as the line of sight of a *ray_point*, so the zenith angles
+must be below 90 degrees.  Its altitude grid is the depth 0 of the interface.
+*spectral_radSubsurfaceFromField* interpolates it for each ray that meets the
+surface.
+
+*subsurf_spectral_rad_field_jac* holds its derivatives by every element of
+the model state.  Those by the elements of the subsurface and spectral
+subsurface targets of *jac_targets* are by perturbing each element by the
+``d`` of its target and solving again the columns that use it; those by all
+other elements are zero.  None of these targets may be manual, as the
+perturbations of *measurement_jacPerturbationFromSensor* would not reach the
+kept radiance.  The derivatives are with respect to the fields; the
+transformations of the targets apply to them as to any other.
+
+The subsurface fields are those of the inputs.  The field must be computed
+again when they change, e.g., in *inversion_iterate_agenda* after
+*UpdateModelStates*.
+)--",
+      .author         = {"Richard Larsson"},
+      .out            = {"subsurf_spectral_rad_field", "subsurf_spectral_rad_field_jac"},
+      .in             = {"freq_grid",
+                         "jac_targets",
+                         "surf_field",
+                         "subsurf_field",
+                         "subsurf_spectral_field",
+                         "lat_grid",
+                         "lon_grid",
+                         "zen_grid",
+                         "quadrature_dimension",
+                         "fourier_mode_dimension",
+                         "legendre_polynomial_dimension",
+                         "subsurf_vdisort_settings_agenda"},
+      .gin            = {"azi_grid", "depth_profile"},
+      .gin_type       = {"AziGrid", "DescendingGrid"},
+      .gin_value      = {AziGrid{{0.0}}, std::nullopt},
+      .gin_desc       = {"The azimuths of the directions of the radiance within [deg]",
+                         "The depths of each column, relative to the surface [m]"},
+      .pass_workspace = true,
+  };
+
+  wsm_data["spectral_radSubsurfaceFromField"] = {
+      .desc   = R"--(The radiance that leaves the subsurface along *ray_point*, from *subsurf_spectral_rad_field*.
+
+As *spectral_radSubsurfaceVDisort*, but the radiance within the subsurface
+that refracts into the ray is interpolated from *subsurf_spectral_rad_field*,
+linearly in latitude, longitude, zenith and azimuth (cyclically), instead of
+solved for the ray.  The direction within is that of the ray refracted at the
+facet, in the local east-north-up frame of the column.  It throws outside the
+grids of the field, which must have the frequencies of *freq_grid* and the
+single depth 0, except in longitude where its grid goes around the planet, its
+gap across +-180 degrees no wider than its widest step: such a grid is cyclic.
+
+The derivatives are those of the reflected radiance by the targets of
+*spectral_rad_observer_agenda*, those of the radiance within from
+*subsurf_spectral_rad_field_jac*, which must hold at least as many as
+*jac_targets* has elements, and those of the refraction and the Fresnel
+coefficients by the ``"refractive index"`` and ``"loss tangent"`` at the
+interface, by perturbing them by the ``d`` of their targets.
+)--",
+      .author = {"Richard Larsson"},
+      .out    = {"spectral_rad", "spectral_rad_jac"},
+      .in     = {"freq_grid",
+                 "atm_field",
+                 "surf_field",
+                 "subsurf_field",
+                 "atm_spectral_field",
+                 "surf_spectral_field",
+                 "subsurf_spectral_field",
+                 "jac_targets",
+                 "ray_point",
+                 "spectral_rad_observer_agenda",
+                 "subsurf_spectral_rad_field",
+                 "subsurf_spectral_rad_field_jac"},
       .pass_workspace = true,
   };
 

@@ -334,6 +334,28 @@ Propmat
            "Rh"_a,
            R"(Return the Fresnel Mueller matrix for the complex amplitude
 coefficients `Rv` and `Rh`.)")
+      .def("fresnel_transmittance",
+           &rtepack::fresnel_transmittance,
+           "Rv"_a,
+           "Rh"_a,
+           R"(Return the Fresnel transmission Mueller matrix of a loss-free interface for the
+amplitude reflection coefficients `Rv` and `Rh`.)")
+      .def("refracted_direction",
+           &rtepack::refracted_direction,
+           "k_out"_a,
+           "n_surface"_a,
+           "nr"_a,
+           R"(Return the propagation direction within a medium of real refractive index `nr`
+below the surface that the surface refracts into `k_out`.)")
+      .def("fresnel_transmittance_refracted",
+           &rtepack::fresnel_transmittance_refracted,
+           "Rv"_a,
+           "Rh"_a,
+           "k_in"_a,
+           "k_out"_a,
+           "n_surface"_a,
+           R"(Return the Fresnel Mueller matrix for transmission from `k_in` within the medium
+below the facet into `k_out` above it.  `n_surface` is the outward facet normal.)")
       .def("fresnel_reflectance_specular",
            &rtepack::fresnel_reflectance_specular,
            "Rv"_a,

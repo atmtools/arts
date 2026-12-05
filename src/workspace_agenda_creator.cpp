@@ -88,12 +88,23 @@ Agenda get_spectral_rad_observer_agenda(const std::string_view option) {
 
   using enum spectral_rad_observer_agendaPredefined;
   switch (to<spectral_rad_observer_agendaPredefined>(option)) {
-    case Emission:
+    case PathAndRadiance:
       agenda.add("ray_path_observer_agendaExecute");
-      agenda.add("spectral_radClearskyEmission");
+      agenda.add("spectral_rad_path_agendaExecute");
       break;
+    case MonteCarlo: agenda.add("spectral_radMonteCarlo"); break;
+  }
+
+  return std::move(agenda).finalize(true);
+}
+
+Agenda get_spectral_rad_path_agenda(const std::string_view option) {
+  AgendaCreator agenda("spectral_rad_path_agenda");
+
+  using enum spectral_rad_path_agendaPredefined;
+  switch (to<spectral_rad_path_agendaPredefined>(option)) {
+    case Emission: agenda.add("spectral_radClearskyEmission"); break;
     case EmissionAdaptiveHalfsteps:
-      agenda.add("ray_path_observer_agendaExecute");
       agenda.add("ray_pointBackground");
       agenda.add("spectral_rad_bkgAgendasAtEndOfPath");
       agenda.add("atm_pathFromPath");
@@ -104,14 +115,13 @@ Agenda get_spectral_rad_observer_agenda(const std::string_view option) {
       agenda.add("spectral_radSinglePathEmissionFrequencyLoop");
       break;
     case EmissionProfile2Path:
-      agenda.add("ray_path_observer_agendaExecute");
       agenda.add("ray_pointBackground");
       agenda.add("spectral_rad_bkgAgendasAtEndOfPath");
       agenda.add("Profile2Path");
       agenda.add("spectral_radStepByStepEmissionFromPropmat");
       agenda.add("spectral_rad_jacAddPathPropagation");
+      agenda.add("Touch", "ray_path");
       break;
-    case MonteCarlo: agenda.add("spectral_radMonteCarlo"); break;
   }
 
   return std::move(agenda).finalize(true);
@@ -177,32 +187,24 @@ Agenda get_inversion_iterate_agenda(const std::string_view option) {
 Agenda get_measurement_inversion_agenda(const std::string_view option) {
   AgendaCreator agenda("measurement_inversion_agenda");
 
+  //! The measurement, by the sensors or along the paths of measurement_ray_paths, with kernel
+  const auto add = [&agenda](const std::string& from, const std::string& kernel) {
+    agenda.add("measurement_vec_errorFromModelState");
+    agenda.add("measurement_vecFrom" + from, SetWsv("kernel", kernel));
+    agenda.add("measurement_jacPerturbationFrom" + from, SetWsv("kernel", kernel));
+    agenda.add("measurement_jacTransformations");
+    agenda.add("measurement_vecAddError");
+    agenda.add("measurement_vec_fitFromMeasurement");
+  };
+
   using enum measurement_inversion_agendaPredefined;
   switch (to<measurement_inversion_agendaPredefined>(option)) {
-    case LowMemory:
-      agenda.add("measurement_vec_errorFromModelState");
-      agenda.add("measurement_vecFromSensor", SetWsv("kernel", "Low Memory"s));
-      agenda.add("measurement_jacPerturbationFromSensor", SetWsv("kernel", "Low Memory"s));
-      agenda.add("measurement_jacTransformations");
-      agenda.add("measurement_vecAddError");
-      agenda.add("measurement_vec_fitFromMeasurement");
-      break;
-    case HighPerformance:
-      agenda.add("measurement_vec_errorFromModelState");
-      agenda.add("measurement_vecFromSensor", SetWsv("kernel", "High Performance"s));
-      agenda.add("measurement_jacPerturbationFromSensor", SetWsv("kernel", "High Performance"s));
-      agenda.add("measurement_jacTransformations");
-      agenda.add("measurement_vecAddError");
-      agenda.add("measurement_vec_fitFromMeasurement");
-      break;
-    case Indexed:
-      agenda.add("measurement_vec_errorFromModelState");
-      agenda.add("measurement_vecFromSensor", SetWsv("kernel", "Indexed"s));
-      agenda.add("measurement_jacPerturbationFromSensor", SetWsv("kernel", "Indexed"s));
-      agenda.add("measurement_jacTransformations");
-      agenda.add("measurement_vecAddError");
-      agenda.add("measurement_vec_fitFromMeasurement");
-      break;
+    case LowMemory:               add("Sensor", "Low Memory"s); break;
+    case HighPerformance:         add("Sensor", "High Performance"s); break;
+    case Indexed:                 add("Sensor", "Indexed"s); break;
+    case LowMemoryRayPaths:       add("RayPaths", "Low Memory"s); break;
+    case HighPerformanceRayPaths: add("RayPaths", "High Performance"s); break;
+    case IndexedRayPaths:         add("RayPaths", "Indexed"s); break;
   }
 
   return std::move(agenda).finalize(true);

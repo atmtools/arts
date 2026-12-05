@@ -1268,6 +1268,7 @@ transfer do not use them.  Set it to true when writing a non-LTE source.
                 {"optproperties.h"});
 
   add_arrays_of(wsg_data, {"JplSpeciesInfo"}, {"jpl_species_info.h"});
+  add_arrays_of(wsg_data, {"GriddedSpectralField6"}, {"rtepack.h"});
 
   return wsg_data;
 }

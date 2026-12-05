@@ -61,6 +61,57 @@ A reflection exists only for the facet whose normal is along k_out - k_inc.
          basis_rotation(in, {cross(s, k_inc), s});
 }
 
+muelmat fresnel_transmittance(Complex Rv, Complex Rh) {
+  const Numeric tv         = 1.0 - std::norm(Rv);
+  const Numeric th         = 1.0 - std::norm(Rh);
+  const Numeric mean       = 0.5 * (tv + th);
+  const Numeric difference = 0.5 * (tv - th);
+  const Numeric product    = std::sqrt(tv * th);
+  return {mean, difference, 0, 0, difference, mean, 0, 0, 0, 0, product, 0, 0, 0, 0, product};
+}
+
+Vector3 refracted_direction(const Vector3& k_out, const Vector3& n_surface, Numeric nr) {
+  const Numeric mu   = dot(k_out, n_surface);
+  const Numeric sin2 = 1.0 - mu * mu;
+  if (not(mu > 0.0 and sin2 < nr * nr))
+    arts::user_error(
+        "A medium of refractive index {} below the surface cannot refract a ray into {}, at {} deg from the normal {}",
+        nr,
+        k_out,
+        Conversion::acosd(mu),
+        n_surface);
+  return normalized((k_out - mu * n_surface) / nr + std::sqrt(1.0 - sin2 / (nr * nr)) * n_surface);
+}
+
+muelmat fresnel_transmittance_refracted(
+    Complex Rv, Complex Rh, const Vector3& k_in, const Vector3& k_out, const Vector3& n_surface) {
+  // The fields of both waves in their (p, s) frames, as for fresnel_reflectance_nonspecular, with s across the plane
+  // of incidence, which holds k_in, k_out and the normal.  At normal incidence the plane is undefined and any s
+  // across k_out will do.
+  Vector3       s      = cross(k_out, n_surface);
+  const Numeric norm_s = hypot(s);
+  if (norm_s > detail::parallel and std::abs(dot(cross(k_in, k_out), n_surface)) > 1e-9 * norm_s)
+    arts::user_error(R"(The surface normal {} is not in the plane of k_in = {} and k_out = {}.
+
+A refraction exists only for a facet whose normal is in the plane of the two rays.
+)",
+                     n_surface,
+                     k_in,
+                     k_out);
+
+  const Vector3            x{1.0, 0.0, 0.0};
+  const polarization_basis in  = meridional_basis(k_in, x);
+  const polarization_basis out = meridional_basis(k_out, x);
+  if (not(norm_s > detail::parallel)) {
+    s = out.second;
+  } else {
+    s /= norm_s;
+  }
+
+  return basis_rotation({cross(s, k_out), s}, out) * fresnel_transmittance(Rv, Rh) *
+         basis_rotation(in, {cross(s, k_in), s});
+}
+
 Vector3 specular_reflected_direction(const Vector3& k_inc, const Vector3& n_surface) {
   const Vector3 out = k_inc - 2.0 * dot(k_inc, n_surface) * n_surface;
   return normalized(out);

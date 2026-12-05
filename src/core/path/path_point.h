@@ -6,7 +6,11 @@
 #include <surf.h>
 #include <xml.h>
 
+#include <array>
 #include <format>
+#include <optional>
+#include <utility>
+#include <vector>
 
 namespace path {
 
@@ -118,6 +122,71 @@ ArrayOfPropagationPathPoint& set_geometric_extremes(ArrayOfPropagationPathPoint&
                                                     const SurfaceField&          surf_field,
                                                     const Numeric                surf_search_accuracy = 0.1,
                                                     const bool                   surf_search_safe     = false);
+
+/** The elevation of a surface field, prepared for the first crossings of many lines with it
+ *
+ * It is made from the field as it is, for a computation that traces many
+ * lines through it, and is not updated when the field changes.  The lowest
+ * and highest elevations are found once for all lines.  An elevation on a
+ * GeodeticField2 also gets a pyramid of boxes in Cartesian (ECEF)
+ * coordinates: one around each cell of its grid, from its lowest to its
+ * highest corner and bulging with the ellipsoid, and one around each 2 x 2
+ * boxes of the level below.  A line then visits only the cells whose boxes it
+ * passes through, nearest first.  The grid of a longitude grid that goes
+ * around the planet, its gap across +-180 degrees no wider than its widest
+ * step, with linear extrapolation in longitude, includes the cell across the
+ * gap.
+ *
+ * Each cell is about 64 bytes, with the pyramid above it.
+ */
+class terrain {
+  struct box {
+    Vector3 lo, hi;
+  };
+
+  const SurfaceField*              surf_field;
+  Numeric                          z_min{0.0}, z_max{0.0};
+  Vector                           lat_grid{}, lon_grid{};
+  bool                             cyclic{false};
+  std::vector<std::vector<box>>    boxes{};
+  std::vector<std::array<Size, 2>> shapes{};
+
+  //! The elevation minus that of the surface at the distance l along the line from ecef in direction decef
+  [[nodiscard]] Numeric above(const Vector3& ecef, const Vector3& decef, Numeric l) const;
+
+  //! Whether the line stays above the grid of the elevation from distance l0 to l1, so the pyramid holds there
+  [[nodiscard]] bool covers(const Vector3& ecef, const Vector3& decef, Numeric l0, Numeric l1) const;
+
+  //! The first crossing of the line with the surface in a cell from distance l0 to l1, or NaN, within accuracy
+  [[nodiscard]] Numeric cell_crossing(
+      const Vector3& ecef, const Vector3& decef, Numeric l0, Numeric l1, Numeric accuracy) const;
+
+ public:
+  explicit terrain(const SurfaceField& surf_field);
+
+  //! The lowest and highest elevation
+  [[nodiscard]] std::pair<Numeric, Numeric> range() const { return {z_min, z_max}; }
+
+  /** The first crossing of the line from ecef in direction decef with the surface between distances l0 and l1
+   *
+   * The distance of the crossing within accuracy, NaN if there is none, or nothing if the pyramid does not hold
+   * there: there is none, or the line leaves the grid, where the elevation is extrapolated.
+   */
+  [[nodiscard]] std::optional<Numeric> first_crossing(
+      const Vector3& ecef, const Vector3& decef, Numeric l0, Numeric l1, Numeric accuracy) const;
+};
+
+/** As set_geometric_extremes, with the surface crossing found by a terrain of surf_field
+ *
+ * Where the terrain does not hold, the crossing is searched as set_geometric_extremes searches it, with
+ * surf_search_safe.
+ */
+ArrayOfPropagationPathPoint& set_geometric_extremes(ArrayOfPropagationPathPoint& path,
+                                                    const AtmField&              atm_field,
+                                                    const SurfaceField&          surf_field,
+                                                    const terrain&               surface,
+                                                    const Numeric                surf_search_accuracy,
+                                                    const bool                   surf_search_safe);
 
 /** Fills a propagation path with geometrically spaced points
  *

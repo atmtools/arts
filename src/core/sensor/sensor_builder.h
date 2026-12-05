@@ -42,11 +42,14 @@ struct Builder {
    *  whole instrument turns, see AntennaPattern.
    *
    *  A placement that moves during its integration is sampled at samples
-   *  evenly spaced sub-placements from its start, pos and los, to its end,
-   *  end_pos and end_los, both included.  Each coordinate is interpolated
-   *  linearly, longitude and azimuth the shorter way around.  An empty end_pos
-   *  or end_los keeps pos or los for every sub-placement, and the roll is that
-   *  of the placement.  The element of a placement is the mean of those of its
+   *  evenly spaced sub-placements from its start, pos, los and roll, to its
+   *  end, end_pos, end_los and end_roll, both included.  The position moves
+   *  along the straight line between the start and the end, and the attitude
+   *  of the instrument, its boresight and its roll about it, turns at a
+   *  constant rate about one axis from the start to the end, the shortest such
+   *  rotation, both in Cartesian coordinates, so a motion across a pole is as
+   *  any other.  An empty end_pos, end_los or end_roll keeps the start's for
+   *  the end.  The element of a placement is the mean of those of its
    *  sub-placements, whose lines of sight follow one another in the geometry.
    *  The interpolation is meant for short motions, such as during an
    *  integration time of a few seconds.
@@ -54,11 +57,12 @@ struct Builder {
   [[nodiscard]] Sensor operator()(std::span<const Vector3> pos,
                                   std::span<const Vector2> los,
                                   const Vector2&           ell,
-                                  const String&            name    = "",
-                                  std::span<const Numeric> roll    = {},
-                                  Size                     samples = 1,
-                                  std::span<const Vector3> end_pos = {},
-                                  std::span<const Vector2> end_los = {}) const;
+                                  const String&            name     = "",
+                                  std::span<const Numeric> roll     = {},
+                                  Size                     samples  = 1,
+                                  std::span<const Vector3> end_pos  = {},
+                                  std::span<const Vector2> end_los  = {},
+                                  std::span<const Numeric> end_roll = {}) const;
 
   /** The sensor of cross-track scans
    *

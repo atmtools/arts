@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "matpack_mdspan_data_t.h"
+#include "matpack_mdspan_helpers_check.h"
 #include "matpack_mdspan_helpers_grid_t.h"
 #include "matpack_mdspan_helpers_ranged_grid_t.h"
 
@@ -94,6 +95,22 @@ template <typename T, grid_type Grid0, grid_type... Grids> struct gridded_data_t
 
   constexpr auto operator<=>(const gridded_data_t&) const = default;
 };
+
+/** Whether every gridded data of b has the shape of sz, in its grids and its data alike
+ *
+ * The workspace size checks compare the elements of an array of gridded data against the dimensions they are named
+ * by, as they do the elements of an array of tensors.
+ */
+template <typename T, grid_type Grid0, grid_type... Grids>
+constexpr bool all_same_shape(const integer_helper<1 + sizeof...(Grids)>&            sz,
+                              const std::vector<gridded_data_t<T, Grid0, Grids...>>& b) {
+  return stdr::all_of(b, [&sz](const auto& x) {
+    const auto shape = x.shape();
+    return x.ok() and std::equal(shape.begin(), shape.end(), sz.shape.begin(), sz.shape.end(), [](Size a, Index b) {
+             return static_cast<Index>(a) == b;
+           });
+  });
+}
 }  // namespace matpack
 
 using GriddedField1 = matpack::gridded_data_t<Numeric, Vector>;

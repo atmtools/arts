@@ -25,7 +25,7 @@ void adjust_(SpectralData &d, const SpectralGeodeticField3 &field) {
   if (field.grid<2>().size() == 1) d.lon_upp = d.lon_low = Nearest;
 }
 
-void adjust_(SpectralData &d, const IrregularSpectralGeodeticData2 &field) {
+void adjust_(SpectralData &d, const IrregularSpectralSphericalData2 &field) {
   using enum InterpolationExtrapolation;
   if (std::get<0>(field.grids).size() == 1) d.frq_upp = d.frq_low = Nearest;
   d.lat_upp = d.lat_low = d.lon_upp = d.lon_low = Nearest;
@@ -62,11 +62,11 @@ SpectralData &SpectralData::operator=(SpectralGeodeticField3 x) {
   return *this;
 }
 
-SpectralData::SpectralData(IrregularSpectralGeodeticData2 x) : data(std::move(x)) {
+SpectralData::SpectralData(IrregularSpectralSphericalData2 x) : data(std::move(x)) {
   adjust_interpolation_extrapolation();
 }
 
-SpectralData &SpectralData::operator=(IrregularSpectralGeodeticData2 x) {
+SpectralData &SpectralData::operator=(IrregularSpectralSphericalData2 x) {
   data = std::move(x);
   adjust_interpolation_extrapolation();
   return *this;
@@ -82,7 +82,7 @@ SpectralData &SpectralData::operator=(SpectralFunctionalData x) {
 
 namespace {
 String data_type_(const SpectralGeodeticField3 &) { return "SpectralGeodeticField3"; }
-String data_type_(const IrregularSpectralGeodeticData2 &) { return "IrregularSpectralGeodeticData2"; }
+String data_type_(const IrregularSpectralSphericalData2 &) { return "IrregularSpectralSphericalData2"; }
 String data_type_(const Numeric &) { return "Numeric"; }
 String data_type_(const SpectralFunctionalData &) { return "SpectralFunctionalData"; }
 }  // namespace
@@ -111,7 +111,7 @@ const SpectralGeodeticField3 &checked(const SpectralGeodeticField3 &field) {
   return field;
 }
 
-const IrregularSpectralGeodeticData2 &checked(const IrregularSpectralGeodeticData2 &field) {
+const IrregularSpectralSphericalData2 &checked(const IrregularSpectralSphericalData2 &field) {
   field.check();
   return field;
 }
@@ -179,10 +179,10 @@ Numeric spatial_value(const SpectralGeodeticField3 &field, const Index k, const 
 }
 
 //! The irregularly interpolated data at the frequency index k
-Numeric spatial_value(const IrregularSpectralGeodeticData2 &field,
-                      const Index                           k,
-                      const geodesy::distance_lag_t        &w,
-                      const bool                            log) {
+Numeric spatial_value(const IrregularSpectralSphericalData2 &field,
+                      const Index                            k,
+                      const geodesy::distance_lag_t         &w,
+                      const bool                             log) {
   const auto data = field.data[k];
   return log ? lagrange_interp::interp<lagrange_interp::log_transform>(data, w) : lagrange_interp::interp(data, w);
 }
@@ -226,9 +226,9 @@ Numeric SpectralData::at(const Numeric frq, const Numeric lat, const Numeric lon
           if (not f or not s) return 0.0;
           return frequency_value(
               *f, [&](Index k) { return spatial_value(field, k, *s, log_interpolation); }, log_interpolation);
-        } else if constexpr (std::same_as<T, IrregularSpectralGeodeticData2>) {
-          const IrregularSpectralGeodeticData2 &field = checked(x);
-          const auto                            f     = frequency(*this, std::get<0>(field.grids), frq);
+        } else if constexpr (std::same_as<T, IrregularSpectralSphericalData2>) {
+          const IrregularSpectralSphericalData2 &field = checked(x);
+          const auto                             f     = frequency(*this, std::get<0>(field.grids), frq);
           if (not f) return 0.0;
           const auto w = std::get<1>(field.grids).weights({lat, lon});
           return frequency_value(
@@ -263,9 +263,9 @@ Vector SpectralData::at(const AscendingGrid &freq_grid, const Numeric lat, const
             const auto f = frequency(*this, field.grid<0>(), freq_grid[i]);
             out[i] = (f and s) ? frequency_value(*f, [&values](Index k) { return values[k]; }, log_interpolation) : 0.0;
           }
-        } else if constexpr (std::same_as<T, IrregularSpectralGeodeticData2>) {
-          const IrregularSpectralGeodeticData2 &field = checked(x);
-          const auto                            w     = std::get<1>(field.grids).weights({lat, lon});
+        } else if constexpr (std::same_as<T, IrregularSpectralSphericalData2>) {
+          const IrregularSpectralSphericalData2 &field = checked(x);
+          const auto                             w     = std::get<1>(field.grids).weights({lat, lon});
 
           // The data at each of its frequencies, interpolated to the position once
           Vector values(std::get<0>(field.grids).size());
@@ -322,19 +322,19 @@ void SpectralData::flat_weight(std::vector<std::pair<Index, Numeric>> &weights,
               s->lon);
 
           if (log_interpolation) log_scale(weights, field.data.view_as(field.data.size()));
-        } else if constexpr (std::same_as<T, IrregularSpectralGeodeticData2>) {
-          const IrregularSpectralGeodeticData2 &field = checked(x);
-          const auto                            f     = frequency(*this, std::get<0>(field.grids), frq);
+        } else if constexpr (std::same_as<T, IrregularSpectralSphericalData2>) {
+          const IrregularSpectralSphericalData2 &field = checked(x);
+          const auto                             f     = frequency(*this, std::get<0>(field.grids), frq);
           if (not f) return;
 
           const auto  w = std::get<1>(field.grids).weights({lat, lon});
-          const Index n = w.size();
+          const Index n = static_cast<Index>(std::get<1>(field.grids).size());
 
           std::visit(
               [&](const auto &l) {
                 for (Size m = 0; m < l.size(); m++) {
                   if (l.data[m] == 0.0) continue;
-                  for (Index i = 0; i < n; i++) {
+                  for (Index i = 0; i < w.size(); i++) {
                     if (w.data[i] == 0.0) continue;
                     weights.emplace_back(l.indx[m] * n + w.indx[i], l.data[m] * w.data[i]);
                   }
@@ -355,12 +355,12 @@ void SpectralData::flat_weight(std::vector<std::pair<Index, Numeric>> &weights,
 
 namespace {
 ConstVectorView flat_view_(const SpectralGeodeticField3 &x) { return x.data.view_as(x.data.size()); }
-ConstVectorView flat_view_(const IrregularSpectralGeodeticData2 &x) { return x.data.view_as(x.data.size()); }
+ConstVectorView flat_view_(const IrregularSpectralSphericalData2 &x) { return x.data.view_as(x.data.size()); }
 ConstVectorView flat_view_(const Numeric &x) { return ConstVectorView{x}; }
 ConstVectorView flat_view_(const SpectralFunctionalData &) { return ConstVectorView{}; }
 
 VectorView flat_view_(SpectralGeodeticField3 &x) { return x.data.view_as(x.data.size()); }
-VectorView flat_view_(IrregularSpectralGeodeticData2 &x) { return x.data.view_as(x.data.size()); }
+VectorView flat_view_(IrregularSpectralSphericalData2 &x) { return x.data.view_as(x.data.size()); }
 VectorView flat_view_(Numeric &x) { return VectorView{x}; }
 VectorView flat_view_(SpectralFunctionalData &) { return VectorView{}; }
 
@@ -369,8 +369,8 @@ bool ok_(const SpectralGeodeticField3 &v) {
          loncross::cycle(v.grid<2>().back()) == v.grid<2>().back();
 }
 
-bool ok_(const IrregularSpectralGeodeticData2 &v) {
-  const auto &pos = std::get<1>(v.grids).grid;
+bool ok_(const IrregularSpectralSphericalData2 &v) {
+  const auto &pos = std::get<1>(v.grids).grid();
   return v.data.shape() ==
              std::array{static_cast<Index>(std::get<0>(v.grids).size()), static_cast<Index>(pos.size())} and
          stdr::all_of(pos, [](const Vector2 &p) { return p[0] >= -90 and p[0] <= 90; });

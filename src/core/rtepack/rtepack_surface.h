@@ -97,6 +97,53 @@ muelmat fresnel_reflectance_specular(Complex Rv, Complex Rh, const Vector3& k_in
 muelmat fresnel_reflectance_nonspecular(
     Complex Rv, Complex Rh, const Vector3& k_inc, const Vector3& k_out, const Vector3& n_surface);
 
+/** Fresnel style transmittance matrix of a loss-free interface
+ *
+ *  The power transmittances are one minus the power reflectances, the same
+ *  from either side, and the interface keeps the phase between the
+ *  polarizations, so U and V go with the geometric mean of them.  It
+ *  transmits the radiance over the square of the refractive index, which
+ *  is conserved along a ray across the interface.
+ *
+ *  @param Rv Reflection AMPLITUDE coefficient for vertical polarisation, of a real refractive index.
+ *  @param Rh Reflection AMPLITUDE coefficient for horizontal polarisation, of a real refractive index.
+ */
+muelmat fresnel_transmittance(Complex Rv, Complex Rh);
+
+/** The propagation direction within a medium below a surface that the surface refracts into k_out
+ *
+ *  Its component along the surface is that of k_out over nr, so it lies in
+ *  the plane of k_out and the normal.  It throws where k_out cannot come
+ *  from within, beyond the angle of total internal reflection.
+ *
+ *  @param k_out     Unit propagation vector of the beam leaving the surface
+ *  @param n_surface Outward unit surface normal
+ *  @param nr        Real refractive index of the medium below relative to that above
+ *  @return          Unit propagation vector within, towards the surface
+ */
+Vector3 refracted_direction(const Vector3& k_out, const Vector3& n_surface, Numeric nr);
+
+/** Fresnel transmission Mueller matrix of the facet that refracts k_in from below it into k_out
+ *
+ *  The counterpart of fresnel_reflectance_nonspecular: the directions are
+ *  those of propagation in a local frame whose z is the local up, each Stokes
+ *  vector is in the meridional basis of its direction, and the transmission
+ *  is a rotation into the frames (p, s) of the waves, with s across the plane
+ *  of incidence and p = s x k, the Fresnel matrix fresnel_transmittance, and a
+ *  rotation out of them.  Rv and Rh are those of fresnel() of the outgoing
+ *  wave, from above into the medium below.
+ *
+ *  @param Rv        Reflection AMPLITUDE coefficient for vertical polarisation.
+ *  @param Rh        Reflection AMPLITUDE coefficient for horizontal polarisation.
+ *  @param k_in      Unit propagation vector within, towards the facet, e.g. refracted_direction
+ *  @param k_out     Unit propagation vector of the outgoing beam
+ *  @param n_surface Outward unit normal of the facet, in the plane of k_in and k_out;
+ *                   a normal out of that plane refracts k_in elsewhere and throws
+ *  @return          4x4 Mueller matrix from the Stokes vector within to the outgoing one
+ */
+muelmat fresnel_transmittance_refracted(
+    Complex Rv, Complex Rh, const Vector3& k_in, const Vector3& k_out, const Vector3& n_surface);
+
 /** Reflect and emit a Stokes vector
  *
  * To maintain R + E = 1, (id - R) * B is added as emission.  Named B

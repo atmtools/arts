@@ -35,7 +35,7 @@ ws.abs_speciesSet(species=[])
 ws.abs_bands = {}
 ws.spectral_propmat_agendaAuto()
 ws.ray_path_observer_agendaSetGeometric()
-ws.spectral_rad_observer_agendaSet(option="Emission")
+ws.spectral_rad_path_agendaSet(option="Emission")
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
 ws.spectral_rad_surface_agendaSet(option="Blackbody")
 

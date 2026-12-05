@@ -37,15 +37,17 @@ std::pair<Numeric, Numeric> minmax_surf_altitude(const SurfaceField& surf_field)
                                             : std::pair<Numeric, Numeric>{0.0, 0.0};
 }
 
+//! The distance to the first crossing of the line with the surface, or -1 if none; by surface where it holds
 Numeric find_crossing_with_surf_z(const Vector3       pos,
                                   const Vector2       los,
                                   const Vector3       ecef,
                                   const Vector3       decef,
                                   const SurfaceField& surf_field,
                                   const Numeric&      safe_search_accuracy,
-                                  const bool          search_safe) {
+                                  const bool          search_safe,
+                                  const terrain*      prepared = nullptr) {
   // Find min and max surface altitude
-  const auto [z_min, z_max] = minmax_surf_altitude(surf_field);
+  const auto [z_min, z_max] = prepared ? prepared->range() : minmax_surf_altitude(surf_field);
 
   // Catch upward looking cases that can not have a surface intersection
   if (pos[0] >= z_max && los[0] <= 90) { return -1; }
@@ -103,6 +105,12 @@ Numeric find_crossing_with_surf_z(const Vector3       pos,
     // a distance that depends om planet radius (for Earth 111 km).
     l_max                        += surf_field.ellipsoid[0] * Conversion::sind(1);
     l_max_could_be_above_surface  = true;
+  }
+
+  // The terrain finds the first crossing where it holds
+  if (prepared) {
+    if (const auto l = prepared->first_crossing(ecef, decef, l_min, l_max, safe_search_accuracy))
+      return nonstd::isnan(*l) ? -1 : *l;
   }
 
   // Safe but slow approach
@@ -345,10 +353,11 @@ Intersections pair_line_ellipsoid_intersect(const PropagationPathPoint& path,
                                             const AtmField&             atm_field,
                                             const SurfaceField&         surf_field,
                                             const Numeric               safe_search_accuracy,
-                                            const bool                  search_safe) {
+                                            const bool                  search_safe,
+                                            const terrain*              prepared = nullptr) {
   using enum PathPositionType;
 
-  const auto [surf_h_min, surf_h_max] = minmax_surf_altitude(surf_field);
+  const auto [surf_h_min, surf_h_max] = prepared ? prepared->range() : minmax_surf_altitude(surf_field);
   if (surf_h_max > atm_field.top_of_atmosphere)
     arts::user_error(
         "The top of the atmosphere must be above the surface. "
@@ -365,7 +374,8 @@ Intersections pair_line_ellipsoid_intersect(const PropagationPathPoint& path,
   const bool looking_down = path.los[0] < 90;
 
   const auto get_r_surface = [&, ecef = x.first, decef = x.second]() {
-    return find_crossing_with_surf_z(path.pos, looking_los, ecef, decef, surf_field, safe_search_accuracy, search_safe);
+    return find_crossing_with_surf_z(
+        path.pos, looking_los, ecef, decef, surf_field, safe_search_accuracy, search_safe, prepared);
   };
 
   const auto get_r_atm = [&, ecef = x.first, decef = x.second]() {
@@ -442,11 +452,13 @@ Intersections pair_line_ellipsoid_intersect(const PropagationPathPoint& path,
 bool not_looking_down(const Vector2 los) { return los[0] >= 90; }
 }  // namespace
 
+namespace {
 ArrayOfPropagationPathPoint& set_geometric_extremes(ArrayOfPropagationPathPoint& path,
                                                     const AtmField&              atm_field,
                                                     const SurfaceField&          surf_field,
                                                     const Numeric                safe_search_accuracy,
-                                                    const bool                   search_safe) {
+                                                    const bool                   search_safe,
+                                                    const terrain*               prepared) {
   if (path.size() == 0) arts::user_error("Must have at least one path point, please call some init() first");
   if (path.back().los_type != PathPositionType::unknown)
     arts::user_error("Cannot set extremes for path that knows where it is looking");
@@ -457,12 +469,260 @@ ArrayOfPropagationPathPoint& set_geometric_extremes(ArrayOfPropagationPathPoint&
   }
 
   const auto [first, second, second_is_valid] =
-      pair_line_ellipsoid_intersect(path.back(), atm_field, surf_field, safe_search_accuracy, search_safe);
+      pair_line_ellipsoid_intersect(path.back(), atm_field, surf_field, safe_search_accuracy, search_safe, prepared);
   path.back().los_type = first.pos_type;
   path.push_back(first);
   if (second_is_valid) path.push_back(second);
 
   return path;
+}
+
+//! The line from ecef in direction decef and a box: the distances where it enters and leaves it, empty if t0 > t1
+std::pair<Numeric, Numeric> slab(const Vector3& lo, const Vector3& hi, const Vector3& ecef, const Vector3& decef) {
+  constexpr Numeric inf = std::numeric_limits<Numeric>::infinity();
+  Numeric           t0 = -inf, t1 = inf;
+  for (Size k = 0; k < 3; k++) {
+    if (decef[k] == 0.0) {
+      if (ecef[k] < lo[k] or ecef[k] > hi[k]) return {inf, -inf};
+      continue;
+    }
+    Numeric ta = (lo[k] - ecef[k]) / decef[k], tb = (hi[k] - ecef[k]) / decef[k];
+    if (ta > tb) std::swap(ta, tb);
+    t0 = std::max(t0, ta);
+    t1 = std::min(t1, tb);
+  }
+  return {t0, t1};
+}
+}  // namespace
+
+ArrayOfPropagationPathPoint& set_geometric_extremes(ArrayOfPropagationPathPoint& path,
+                                                    const AtmField&              atm_field,
+                                                    const SurfaceField&          surf_field,
+                                                    const Numeric                safe_search_accuracy,
+                                                    const bool                   search_safe) {
+  return set_geometric_extremes(path, atm_field, surf_field, safe_search_accuracy, search_safe, nullptr);
+}
+
+ArrayOfPropagationPathPoint& set_geometric_extremes(ArrayOfPropagationPathPoint& path,
+                                                    const AtmField&              atm_field,
+                                                    const SurfaceField&          surf_field,
+                                                    const terrain&               surface,
+                                                    const Numeric                safe_search_accuracy,
+                                                    const bool                   search_safe) {
+  return set_geometric_extremes(path, atm_field, surf_field, safe_search_accuracy, search_safe, &surface);
+}
+
+terrain::terrain(const SurfaceField& field) : surf_field(&field) {
+  if (not field.contains(SurfaceKey::h)) return;
+  std::tie(z_min, z_max) = minmax_surf_altitude(field);
+
+  const auto& data = field[SurfaceKey::h];
+  const auto* gf   = std::get_if<GeodeticField2>(&data.data);
+  if (gf == nullptr or not gf->ok()) return;
+
+  const auto& lats = gf->grid<0>();
+  const auto& lons = gf->grid<1>();
+  if (lats.size() < 2 or lons.size() < 2) return;
+
+  lat_grid.resize(lats.size());
+  lon_grid.resize(lons.size());
+  stdr::copy(lats, lat_grid.begin());
+  stdr::copy(lons, lon_grid.begin());
+
+  Numeric widest = 0.0;
+  for (Size j = 1; j < lons.size(); j++) widest = std::max(widest, lons[j] - lons[j - 1]);
+  cyclic = lons.front() + 360.0 - lons.back() <= widest and data.lon_low == InterpolationExtrapolation::Linear and
+           data.lon_upp == InterpolationExtrapolation::Linear;
+
+  const Size     rows = lats.size() - 1, cols = lons.size() - 1 + cyclic;
+  const Vector2& ell = field.ellipsoid;
+
+  // The cells, from their lowest to their highest corner, padded by the bulge of the ellipsoid over them
+  auto& cells = boxes.emplace_back(rows * cols);
+  shapes.push_back({rows, cols});
+  for (Size i = 0; i < rows; i++) {
+    for (Size j = 0; j < cols; j++) {
+      const Size    j1        = (j + 1) % lons.size();
+      const Numeric lon1      = j + 1 < lons.size() ? lons[j + 1] : lons.front() + 360.0;
+      const Numeric h[4]      = {gf->data[i, j], gf->data[i + 1, j], gf->data[i, j1], gf->data[i + 1, j1]};
+      const auto [hmin, hmax] = std::minmax({h[0], h[1], h[2], h[3]});
+
+      Vector3 lo{std::numeric_limits<Numeric>::max(),
+                 std::numeric_limits<Numeric>::max(),
+                 std::numeric_limits<Numeric>::max()};
+      Vector3 hi{-lo[0], -lo[1], -lo[2]};
+      for (const Numeric lat : {lats[i], lats[i + 1]}) {
+        for (const Numeric lon : {lons[j], lon1}) {
+          for (const Numeric alt : {hmin, hmax}) {
+            const Vector3 x = geodetic2ecef({alt, lat, lon}, ell);
+            for (Size k = 0; k < 3; k++) {
+              lo[k] = std::min(lo[k], x[k]);
+              hi[k] = std::max(hi[k], x[k]);
+            }
+          }
+        }
+      }
+
+      const Numeric span = std::hypot(Conversion::deg2rad(lats[i + 1] - lats[i]), Conversion::deg2rad(lon1 - lons[j]));
+      const Numeric pad  = (ell[0] + hmax) * (1.0 - std::cos(0.5 * span)) + 1e-9 * (ell[0] + std::abs(hmax));
+      for (Size k = 0; k < 3; k++) {
+        lo[k] -= pad;
+        hi[k] += pad;
+      }
+      cells[i * cols + j] = {.lo = lo, .hi = hi};
+    }
+  }
+
+  // Each box above holds the 2 x 2 boxes below it
+  while (shapes.back()[0] > 1 or shapes.back()[1] > 1) {
+    const auto [r, c]  = shapes.back();
+    const Size       R = (r + 1) / 2, C = (c + 1) / 2;
+    std::vector<box> level(R * C);
+    for (Size i = 0; i < R; i++) {
+      for (Size j = 0; j < C; j++) {
+        box& b = level[i * C + j];
+        b      = boxes.back()[2 * i * c + 2 * j];
+        for (Size di = 0; di < 2; di++) {
+          for (Size dj = 0; dj < 2; dj++) {
+            if (2 * i + di >= r or 2 * j + dj >= c) continue;
+            const box& below = boxes.back()[(2 * i + di) * c + 2 * j + dj];
+            for (Size k = 0; k < 3; k++) {
+              b.lo[k] = std::min(b.lo[k], below.lo[k]);
+              b.hi[k] = std::max(b.hi[k], below.hi[k]);
+            }
+          }
+        }
+      }
+    }
+    boxes.push_back(std::move(level));
+    shapes.push_back({R, C});
+  }
+}
+
+Numeric terrain::above(const Vector3& ecef, const Vector3& decef, Numeric l) const {
+  const Vector3 p = pos_at_distance(ecef, decef, surf_field->ellipsoid, l);
+  return p[0] - surf_altitude(*surf_field, p[1], p[2]);
+}
+
+bool terrain::covers(const Vector3& ecef, const Vector3& decef, Numeric l0, Numeric l1) const {
+  const Vector2& ell = surf_field->ellipsoid;
+
+  // The start is above the grid
+  const Vector3 p = pos_at_distance(ecef, decef, ell, l0);
+  if (p[1] < lat_grid.front() or p[1] > lat_grid.back()) return false;
+  if (not cyclic) {
+    const Numeric lon = lon_grid.front() + std::fmod(std::fmod(p[2] - lon_grid.front(), 360.0) + 360.0, 360.0);
+    if (lon > lon_grid.back()) return false;
+  }
+
+  // And the line crosses no edge of the grid before l1
+  const auto between = [l0, l1](Numeric l) { return not nonstd::isnan(l) and l > l0 and l < l1; };
+  for (const Numeric lat : {lat_grid.front(), lat_grid.back()}) {
+    if (std::abs(lat) == 90.0) continue;
+    const auto [r0, r1] = line_ellipsoid_latitude_intersect(lat, ecef, decef, ell);
+    if (between(r0) or between(r1)) return false;
+  }
+  if (not cyclic) {
+    for (const Numeric lon : {lon_grid.front(), lon_grid.back()}) {
+      const Numeric c = Conversion::cosd(lon), s = Conversion::sind(lon);
+      const Numeric den = c * decef[1] - s * decef[0];
+      if (den == 0.0) continue;
+      const Numeric l = (s * ecef[0] - c * ecef[1]) / den;
+      if (between(l) and c * (ecef[0] + l * decef[0]) + s * (ecef[1] + l * decef[1]) > 0.0) return false;
+    }
+  }
+  return true;
+}
+
+Numeric terrain::cell_crossing(
+    const Vector3& ecef, const Vector3& decef, Numeric l0, Numeric l1, Numeric accuracy) const {
+  constexpr Size n = 4;
+
+  const auto bisect = [&](Numeric lo, Numeric hi) {
+    while (hi - lo > 2 * accuracy) {
+      const Numeric mid                        = std::midpoint(lo, hi);
+      (above(ecef, decef, mid) >= 0 ? lo : hi) = mid;
+    }
+    return std::midpoint(lo, hi);
+  };
+
+  std::array<Numeric, n + 1> l, f;
+  for (Size k = 0; k <= n; k++) {
+    l[k] = l0 + (l1 - l0) * static_cast<Numeric>(k) / n;
+    f[k] = above(ecef, decef, l[k]);
+  }
+
+  // Already below at the start: the crossing is before, in another cell
+  if (f[0] < 0) return std::numeric_limits<Numeric>::quiet_NaN();
+
+  for (Size k = 1; k <= n; k++) {
+    // A dip below the surface between two samples above it: the elevation along the line within a cell is close to
+    // a parabola, so that through three samples finds it
+    if (f[k] >= 0) {
+      const Size    m = k < n ? k : k - 1;
+      const Numeric h = l[m] - l[m - 1];
+      const Numeric a = (f[m + 1] - 2 * f[m] + f[m - 1]) / (2 * h * h);
+      const Numeric b = (f[m + 1] - f[m - 1]) / (2 * h);
+      if (a > 0) {
+        const Numeric v = l[m] - b / (2 * a);
+        if (v > l[k - 1] and v < l[k] and above(ecef, decef, v) < 0) return bisect(l[k - 1], v);
+      }
+      continue;
+    }
+
+    return bisect(l[k - 1], l[k]);
+  }
+
+  return std::numeric_limits<Numeric>::quiet_NaN();
+}
+
+std::optional<Numeric> terrain::first_crossing(
+    const Vector3& ecef, const Vector3& decef, Numeric l0, Numeric l1, Numeric accuracy) const {
+  if (boxes.empty() or not covers(ecef, decef, l0, l1)) return std::nullopt;
+
+  constexpr Numeric inf  = std::numeric_limits<Numeric>::infinity();
+  Numeric           best = inf;
+
+  struct node {
+    Size    level, i, j;
+    Numeric t0, t1;
+  };
+
+  // The part of the line from l0 to l1, before the best crossing so far, in a box.  The line can reach the lowest
+  // elevation at l1 on ground that is there, so the search goes the accuracy beyond, where it is below that ground
+  const Numeric end   = l1 + accuracy;
+  const auto    enter = [&](Size level, Size i, Size j, std::vector<node>& out) {
+    const box& b        = boxes[level][i * shapes[level][1] + j];
+    const auto [t0, t1] = slab(b.lo, b.hi, ecef, decef);
+    const Numeric a = std::max(t0, l0), z = std::min({t1, end, best});
+    if (a <= z) out.push_back({.level = level, .i = i, .j = j, .t0 = a, .t1 = z});
+  };
+
+  std::vector<node> stack, children;
+  enter(boxes.size() - 1, 0, 0, stack);
+
+  // Nearest first: the children are pushed farthest first
+  while (not stack.empty()) {
+    const node n = stack.back();
+    stack.pop_back();
+    if (n.t0 > best) continue;
+
+    if (n.level == 0) {
+      const Numeric l = cell_crossing(ecef, decef, n.t0, std::min(n.t1, best), accuracy);
+      if (l < best) best = l;
+      continue;
+    }
+
+    children.clear();
+    const Size level  = n.level - 1;
+    const auto [r, c] = shapes[level];
+    for (Size i = 2 * n.i; i < std::min(2 * n.i + 2, r); i++)
+      for (Size j = 2 * n.j; j < std::min(2 * n.j + 2, c); j++) enter(level, i, j, children);
+    stdr::sort(children, std::greater{}, &node::t0);
+    stack.insert(stack.end(), children.begin(), children.end());
+  }
+
+  return best < inf ? best : std::numeric_limits<Numeric>::quiet_NaN();
 }
 
 ArrayOfPropagationPathPoint& fill_geometric_stepwise(ArrayOfPropagationPathPoint& path,

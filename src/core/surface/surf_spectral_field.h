@@ -28,7 +28,7 @@ namespace Surf {
 //! A function of frequency [Hz], latitude [deg], and longitude [deg]
 using SpectralFunctionalData = NumericTernaryOperator;
 using SpectralFieldData =
-    std::variant<SpectralGeodeticField3, IrregularSpectralGeodeticData2, Numeric, SpectralFunctionalData>;
+    std::variant<SpectralGeodeticField3, IrregularSpectralSphericalData2, Numeric, SpectralFunctionalData>;
 
 /** One parameter of the surface as a function of frequency and position
  *
@@ -68,8 +68,8 @@ struct SpectralData {
   explicit SpectralData(SpectralGeodeticField3 x);
   SpectralData &operator=(SpectralGeodeticField3 x);
 
-  explicit SpectralData(IrregularSpectralGeodeticData2 x);
-  SpectralData &operator=(IrregularSpectralGeodeticData2 x);
+  explicit SpectralData(IrregularSpectralSphericalData2 x);
+  SpectralData &operator=(IrregularSpectralSphericalData2 x);
 
   explicit SpectralData(SpectralFunctionalData x);
   SpectralData &operator=(SpectralFunctionalData x);

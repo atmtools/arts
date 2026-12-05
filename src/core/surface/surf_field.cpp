@@ -121,7 +121,7 @@ std::ostream &operator<<(std::ostream &os, const SurfaceKeyVal &key) {
 namespace Surf {
 namespace {
 String data_type_(const GeodeticField2 &) { return "GeodeticField2"; }
-String data_type_(const IrregularGeodeticData2 &) { return "IrregularGeodeticData2"; }
+String data_type_(const IrregularSphericalData2 &) { return "IrregularSphericalData2"; }
 String data_type_(const Numeric &) { return "Numeric"; }
 String data_type_(const FunctionalData &) { return "FunctionalData"; }
 }  // namespace
@@ -149,8 +149,8 @@ Numeric Point::operator[](const SurfaceKeyVal &x) const {
 
 namespace {
 using latlags = std::variant<lagrange_interp::lag_t<0>, lagrange_interp::lag_t<1>>;
-using lonlags =
-    std::variant<lagrange_interp::lag_t<0, lagrange_interp::loncross>, lagrange_interp::lag_t<1, lagrange_interp::loncross>>;
+using lonlags = std::variant<lagrange_interp::lag_t<0, lagrange_interp::loncross>,
+                             lagrange_interp::lag_t<1, lagrange_interp::loncross>>;
 
 //! Linear interpolation, or constant on a grid of one point
 latlags latlag(const LatGrid &xs, const Numeric x) {
@@ -215,12 +215,13 @@ std::optional<spatial_lags> spatial(const Data &d, const GeodeticField2 &field, 
 Numeric numeric_interpolation(const Data &d, const GeodeticField2 &field, const Numeric lat, const Numeric lon) {
   const auto s = spatial(d, field, lat, lon);
   if (not s) return 0.0;
-  return std::visit(
-      [&data = field.data](const auto &a, const auto &b) { return lagrange_interp::interp(data, a, b); }, s->lat, s->lon);
+  return std::visit([&data = field.data](const auto &a, const auto &b) { return lagrange_interp::interp(data, a, b); },
+                    s->lat,
+                    s->lon);
 }
 
 //! The irregular grid has no edges, so the latitude and longitude extrapolations do not apply
-Numeric numeric_interpolation(const Data &, const IrregularGeodeticData2 &x, const Numeric lat, const Numeric lon) {
+Numeric numeric_interpolation(const Data &, const IrregularSphericalData2 &x, const Numeric lat, const Numeric lon) {
   x.check();
   return x.interp({lat, lon});
 }
@@ -335,7 +336,7 @@ Numeric Field::single_value(const KeyVal &key, Numeric lat, Numeric lon) const {
 namespace {
 constexpr std::pair<Numeric, Numeric> minmax(Numeric x) { return {x, x}; }
 
-std::pair<Numeric, Numeric> minmax(const IrregularGeodeticData2 &x) { return matpack::minmax(x.data); }
+std::pair<Numeric, Numeric> minmax(const IrregularSphericalData2 &x) { return matpack::minmax(x.data); }
 
 std::pair<Numeric, Numeric> minmax(const FunctionalData &) {
   arts::user_error("Cannot extract minmax from functional data");
@@ -358,12 +359,12 @@ bool Field::constant_value(const KeyVal &key) const {
 
 namespace {
 ConstVectorView flat_view_(const GeodeticField2 &x) { return x.data.view_as(x.data.size()); }
-ConstVectorView flat_view_(const IrregularGeodeticData2 &x) { return x.data; }
+ConstVectorView flat_view_(const IrregularSphericalData2 &x) { return x.data; }
 ConstVectorView flat_view_(const Numeric &x) { return ConstVectorView{x}; }
 ConstVectorView flat_view_(const FunctionalData &) { return ConstVectorView{}; }
 
 VectorView flat_view_(GeodeticField2 &x) { return x.data.view_as(x.data.size()); }
-VectorView flat_view_(IrregularGeodeticData2 &x) { return x.data; }
+VectorView flat_view_(IrregularSphericalData2 &x) { return x.data; }
 VectorView flat_view_(Numeric &x) { return VectorView{x}; }
 VectorView flat_view_(FunctionalData &) { return VectorView{}; }
 }  // namespace
@@ -383,9 +384,9 @@ void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights, const Data &,
 
 void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
                   const Data &,
-                  const IrregularGeodeticData2 &x,
-                  const Numeric                 lat,
-                  const Numeric                 lon) {
+                  const IrregularSphericalData2 &x,
+                  const Numeric                  lat,
+                  const Numeric                  lon) {
   x.check();
   const auto w = std::get<0>(x.grids).weights({lat, lon});
   weights.reserve(w.size());
@@ -429,8 +430,8 @@ bool ok_(const GeodeticField2 &v) {
          v.grid<0>().back() <= 90;
 }
 
-bool ok_(const IrregularGeodeticData2 &v) {
-  const auto &pos = std::get<0>(v.grids).grid;
+bool ok_(const IrregularSphericalData2 &v) {
+  const auto &pos = std::get<0>(v.grids).grid();
   return v.data.size() == pos.size() and stdr::all_of(pos, [](const Vector2 &p) { return p[0] >= -90 and p[0] <= 90; });
 }
 
@@ -444,7 +445,7 @@ void adjust_(Data &d, const GeodeticField2 &field) {
   if (field.grid<1>().size() == 1) d.lon_upp = d.lon_low = InterpolationExtrapolation::Nearest;
 }
 
-void adjust_(Data &d, const IrregularGeodeticData2 &) {
+void adjust_(Data &d, const IrregularSphericalData2 &) {
   d.lat_upp = d.lat_low = d.lon_upp = d.lon_low = InterpolationExtrapolation::Nearest;
 }
 
@@ -469,7 +470,7 @@ Data::Data(Numeric x) : data(x) { adjust_interpolation_extrapolation(); }
 
 Data::Data(GeodeticField2 x) : data(std::move(x)) { adjust_interpolation_extrapolation(); }
 
-Data::Data(IrregularGeodeticData2 x) : data(std::move(x)) { adjust_interpolation_extrapolation(); }
+Data::Data(IrregularSphericalData2 x) : data(std::move(x)) { adjust_interpolation_extrapolation(); }
 
 Data::Data(FunctionalData x) : data(std::move(x)) { adjust_interpolation_extrapolation(); }
 
@@ -485,7 +486,7 @@ Data &Data::operator=(GeodeticField2 x) {
   return *this;
 }
 
-Data &Data::operator=(IrregularGeodeticData2 x) {
+Data &Data::operator=(IrregularSphericalData2 x) {
   data = std::move(x);
   adjust_interpolation_extrapolation();
   return *this;
