@@ -51,6 +51,7 @@ void py_rtepack_stokvec(py::module_ &m) {
           [](py::object &x) { return x.attr("__array__")(); },
           [](Stokvec &x, Stokvec &y) { x = y; },
           "A :class:`~numpy.ndarray` of the object.\n\n.. :class:`~numpy.ndarray`");
+  cdata_from_resizable<Stokvec, Numeric, 4>(sv);
   common_ndarray(sv);
   generic_interface(sv);
   py::implicitly_convertible<PolarizationChoice, Stokvec>();
@@ -135,6 +136,7 @@ void py_rtepack_stokvec(py::module_ &m) {
         [i](CompactPlanarStokvec &x, Numeric v) { x.data[i] = v; },
         "An element of the Stokes vector\n\n.. :class:`float`");
   }
+  cdata_from_resizable<CompactPlanarStokvec, Numeric, 2>(csv);
   common_ndarray(csv);
   generic_interface(csv);
   csv.doc() =

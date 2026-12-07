@@ -1,6 +1,9 @@
 #include <matpack.h>
 #include <xml.h>
 
+#include <fstream>
+#include <numeric>
+
 namespace {
 template <typename T> void test_basic(const std::string& fn) try {
   const auto n = static_cast<T>(3.14);
@@ -373,6 +376,121 @@ void test_unordered_map(const std::string& fn) {
   if (map != map_read_bin) { throw std::runtime_error("Read from XML does not match original."); }
 }
 
+//! All the values of x, in C order
+template <typename T> std::vector<Numeric> values(const T& x) {
+  std::vector<Numeric> out;
+  if constexpr (matpack::any_cdata<T>) {
+    out.assign(x.data.begin(), x.data.end());
+  } else {
+    for (auto& e : x | by_elem) {
+      if constexpr (matpack::any_cdata<decltype(e)>)
+        out.insert(out.end(), e.data.begin(), e.data.end());
+      else
+        out.push_back(e);
+    }
+  }
+  return out;
+}
+
+template <typename Out, typename In> Out write_and_read(const In& x, const std::string& fn, FileType ftype) {
+  xml_write_to_file_base(fn, x, ftype);
+  Out y{};
+  xml_read_from_file_base(fn, y);
+  return y;
+}
+
+template <typename Out> Out read_text(const std::string& fn, const std::string& body) {
+  std::ofstream(fn) << "<?xml version=\"1.0\"?>\n<arts version=\"1\" format=\"ascii\">\n" << body << "\n</arts>\n";
+  Out y{};
+  xml_read_from_file_base(fn, y);
+  return y;
+}
+
+void expect_values(const auto& x, const std::vector<Numeric>& expected, std::string_view what) {
+  if (values(x) != expected) throw std::runtime_error(arts::format("{}: wrong values", what));
+}
+
+template <typename Out>
+void expect_rejected(const auto& x, const std::string& fn, FileType ftype, std::string_view what) {
+  bool rejected = false;
+  try {
+    std::ignore = write_and_read<Out>(x, fn, ftype);
+  } catch (const std::exception&) { rejected = true; }
+  if (not rejected) throw std::runtime_error(arts::format("{}: not rejected", what));
+}
+
+//! A fixed-size type has the format of the resizable type of the same value type and rank, and matpack data of
+//! fixed-size elements that of the resizable type of all their values.  Formats from before are still read.
+void test_fixed_size_common_format(const std::string& fn) try {
+  using Vector4Vector = matpack::data_t<Vector4, 1>;
+
+  const std::vector<Numeric> four{1, 2, 3, 4};
+  const std::vector<Numeric> eight{1, 2, 3, 4, 5, 6, 7, 8};
+  std::vector<Numeric>       sixteen(16);
+  std::iota(sixteen.begin(), sixteen.end(), 1.0);
+
+  const Vector4 v4{1, 2, 3, 4};
+  const Vector  v{1, 2, 3, 4};
+  Matrix44      m44;
+  stdr::copy(sixteen, m44.data.begin());
+  Matrix m(4, 4);
+  stdr::copy(sixteen, m.elem_begin());
+  Vector4Vector vv(2);
+  vv[0] = Vector4{1, 2, 3, 4};
+  vv[1] = Vector4{5, 6, 7, 8};
+  Matrix m24(2, 4);
+  stdr::copy(eight, m24.elem_begin());
+
+  for (const FileType ftype : {FileType::ascii, FileType::binary}) {
+    const std::string f = fn + (ftype == FileType::ascii ? "test.xml" : "testbin.xml");
+
+    expect_values(write_and_read<Vector>(v4, f, ftype), four, "Vector4 as Vector");
+    expect_values(write_and_read<Vector4>(v, f, ftype), four, "Vector as Vector4");
+    expect_values(write_and_read<Matrix>(m44, f, ftype), sixteen, "Matrix44 as Matrix");
+    expect_values(write_and_read<Matrix44>(m, f, ftype), sixteen, "Matrix as Matrix44");
+
+    const auto vv_as_matrix = write_and_read<Matrix>(vv, f, ftype);
+    if (vv_as_matrix.shape() != std::array<Index, 2>{2, 4}) throw std::runtime_error("Vector4Vector as Matrix: shape");
+    expect_values(vv_as_matrix, eight, "Vector4Vector as Matrix");
+    expect_values(write_and_read<Vector4Vector>(m24, f, ftype), eight, "Matrix as Vector4Vector");
+    expect_values(write_and_read<Vector4Vector>(vv, f, ftype), eight, "Vector4Vector");
+
+    expect_rejected<Vector4>(Vector{1, 2, 3}, f, ftype, "Vector of 3 as Vector4");
+    expect_rejected<Matrix44>(Matrix(4, 3, 0.0), f, ftype, "Matrix of 4x3 as Matrix44");
+    expect_rejected<Vector4Vector>(Matrix(2, 3, 0.0), f, ftype, "Matrix of 2x3 as Vector4Vector");
+  }
+
+  const std::string f = fn + "old.xml";
+
+  // The fixed-size format before the version attribute
+  const std::string fixed = R"(<Vector shape="4" rank="1" type="Numeric">
+1 2 3 4
+</Vector>)";
+  expect_values(read_text<Vector4>(f, fixed), four, "Version-less Vector4 as Vector4");
+  expect_values(read_text<Vector>(f, fixed), four, "Version-less Vector4 as Vector");
+
+  // The element-wise format of matpack data of fixed-size elements
+  expect_values(read_text<Vector4Vector>(f, R"(<Matpack version="2" shape="2" rank="1" type="Vector">
+1 2 3 4 5 6 7 8
+</Matpack>)"),
+                eight,
+                "Element-wise Vector4Vector");
+
+  // ARTS2's
+  expect_values(read_text<Vector4>(f, R"(<Vector nelem="4">
+1 2 3 4
+</Vector>)"),
+                four,
+                "ARTS2 Vector as Vector4");
+  expect_values(read_text<Vector4Vector>(f, R"(<Matrix nrows="2" ncols="4">
+1 2 3 4
+5 6 7 8
+</Matrix>)"),
+                eight,
+                "ARTS2 Matrix as Vector4Vector");
+}
+ARTS_METHOD_ERROR_CATCH
+
 static_assert(std::is_trivially_copyable_v<Numeric>);
 static_assert(std::is_trivially_copyable_v<Vector2>);
 static_assert(std::is_trivially_copyable_v<Index>);
@@ -413,6 +531,7 @@ int main() try {
   test_variant<ArrayOfString, Vector, Matrix>(grid<ArrayOfString>(), "varastr");
   test_variant<ArrayOfString, Vector, Matrix>(Vector{1, 2, 3, 4}.reshape(2, 2), "varmat");
   test_unordered_map("unmap");
+  test_fixed_size_common_format("fixedcommon");
 } catch (const std::runtime_error& e) {
   arts::println("Error:\n{}", e.what());
   return EXIT_FAILURE;

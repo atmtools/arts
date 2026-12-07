@@ -35,6 +35,7 @@ void py_rtepack_specmat(py::module_ &m) {
           [](py::object &x) { return x.attr("__array__")(); },
           [](Specmat &x, Specmat &y) { x = y; },
           "A :class:`~numpy.ndarray` of the object.\n\n.. :class:`~numpy.ndarray`");
+  cdata_from_resizable<Specmat, Complex, 4, 4>(cmm);
   common_ndarray(cmm);
   generic_interface(cmm);
 
