@@ -245,11 +245,11 @@ void test_generic_arithmetic() {
                 not matpack::any_cdata<StokvecVector>);
 
   // A range of a rank-2 type iterates over rows, so its range size is its row count, not its element count
-  if (stdr::size(rtepack::muelmat{}) != 4 or stdr::size(rtepack::jones{}) != 2 or stdr::size(rtepack::stokvec{}) != 4)
-    arts::user_error("Range sizes {}, {} and {}, expected 4, 2 and 4",
-                     stdr::size(rtepack::muelmat{}),
-                     stdr::size(rtepack::jones{}),
-                     stdr::size(rtepack::stokvec{}));
+  const rtepack::muelmat m{};
+  const rtepack::jones   j{};
+  const rtepack::stokvec v{};
+  if (stdr::size(m) != 4 or stdr::size(j) != 2 or stdr::size(v) != 4)
+    arts::user_error("Range sizes {}, {} and {}, expected 4, 2 and 4", stdr::size(m), stdr::size(j), stdr::size(v));
 
   // Values exact in binary, so every step is exact
   const rtepack::compact_planar_muelmat f{1.0, -0.25, 0.75, 0.5, 0.125, 0.375};
