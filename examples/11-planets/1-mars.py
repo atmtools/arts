@@ -2,7 +2,8 @@
 A nadir spectrum of the carbon monoxide line at 345.8 GHz on Mars.
 
 The Mars atmosphere, surface temperature and isotopologue ratios come from
-the ARTS xml data.  Notice that the line is seen in absorption: the surface is
+the ARTS xml data.  The line broadening is that of Earth air scaled by a
+guessed factor.  Notice that the line is seen in absorption: the surface is
 warmer than the atmosphere above it.
 """
 
@@ -21,6 +22,15 @@ ws.freq_grid = f0 + np.linspace(-100e6, 100e6, 201)
 ws.abs_speciesSet(species=["CO-26"])
 ws.ReadCatalogData()
 ws.abs_bandsSelectFrequencyByLine(fmin=f0 - 1e9, fmax=f0 + 1e9)
+
+# %% Broadening by the Mars atmosphere
+# The catalogue broadens by Earth air, which on Mars stands in for an atmosphere
+# of CO2.  CO2 broadens more than air does.  The factor 1.3 is a guess, not a
+# measured value: replace it with CO2-broadening data for real work.
+for band in ws.abs_bands.values():
+    for line in band.lines:
+        line.ls.single_models[pa.arts.SpeciesEnum("AIR")]["G0"]["X0"] *= 1.3
+
 ws.spectral_propmat_agendaAuto()
 
 # %% Mars: ellipsoid, daytime surface temperature, atmosphere and isotopologue ratios
