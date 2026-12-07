@@ -1231,6 +1231,25 @@ void test_mult() {
     mult(x, A, y);
     if (eig_x not_eq x) arts::user_error("{} vs {}", eig_x, x);
   }
+  {
+    // An empty inner dimension makes B * C the zero matrix, so A = alpha * B * C + beta * A = beta * A
+    const Matrix B(3, 0), C(0, 2);
+    Matrix       A(3, 2, 5.0);
+    mult(A, B, C);
+    if (A != Matrix(3, 2, 0.0)) arts::user_error("Empty product with beta = 0 gave {:B,}", A);
+    A = 5.0;
+    mult(A, B, C, 1.0, 2.0);
+    if (A != Matrix(3, 2, 10.0)) arts::user_error("Empty product with beta = 2 gave {:B,}", A);
+
+    const ComplexMatrix Bc(3, 0), Cc(0, 2);
+    ComplexMatrix       Ac(3, 2, Complex{5.0, 1.0});
+    mult(Ac, Bc, Cc);
+    if (Ac != ComplexMatrix(3, 2, Complex{0.0})) arts::user_error("Empty complex product with beta = 0 gave {:B,}", Ac);
+    Ac = Complex{5.0, 1.0};
+    mult(Ac, Bc, Cc, Complex{1.0}, Complex{0.0, 1.0});
+    if (Ac != ComplexMatrix(3, 2, Complex{-1.0, 5.0}))
+      arts::user_error("Empty complex product with beta = i gave {:B,}", Ac);
+  }
 }
 
 void test_const_data() {
@@ -1439,6 +1458,28 @@ void test_range_size() {
   const auto it = stdr::lower_bound(ConstMatrixView{m}, 2.0, {}, [](const auto& v) { return v[0]; });
   if (it.pos != 1) arts::user_error("lower_bound over rows found row {}, expected 1", it.pos);
 }
+
+void test_diagonal() {
+  // The off-diagonal blocks of a 6x6 matrix, written through diagonal, set exactly the elements [i, j] with
+  // i - j = 3 and j - i = 3
+  Matrix m(6, 6, 0.0);
+  diagonal(m[Range(3, 3), Range(0, 3)]) = 1.0;
+  diagonal(m[Range(0, 3), Range(3, 3)]) = 2.0;
+  for (Index i = 0; i < 6; i++) {
+    for (Index j = 0; j < 6; j++) {
+      const Numeric expected = i - j == 3 ? 1.0 : (j - i == 3 ? 2.0 : 0.0);
+      if (m[i, j] != expected)
+        arts::user_error("Diagonals of blocks set [{}, {}] to {}, expected {}", i, j, m[i, j], expected);
+    }
+  }
+
+  // The full matrix
+  Matrix full(3, 3, 0.0);
+  diagonal(full) = 4.0;
+  for (Index i = 0; i < 3; i++)
+    for (Index j = 0; j < 3; j++)
+      if (full[i, j] != (i == j ? 4.0 : 0.0)) arts::user_error("Diagonal set [{}, {}] to {}", i, j, full[i, j]);
+}
 }  // namespace
 
 #define EXECUTE_TEST(X)                                                       \
@@ -1464,6 +1505,7 @@ int main() try {
   EXECUTE_TEST(test_print)
   EXECUTE_TEST(test_sort)
   EXECUTE_TEST(test_range_size)
+  EXECUTE_TEST(test_diagonal)
 
   return EXIT_SUCCESS;
 } catch (std::exception& e) {

@@ -41,18 +41,26 @@ void vdisort_spectral_rad_fieldCalc(VDisortRadiance&       vdisort_spectral_rad_
   Vector phi(nphi);
   for (Index p = 0; p < nphi; p++) phi[p] = vdisort_azimuth(phis[p]);
 
-  Tensor4 u(np, nphi, nquad, 4);
+  //! The bottom of every layer, which are all levels but the first, and the first level, at zero optical depth
+  Tensor4             u(np, nphi, nquad, 4);
+  Tensor4             u_top(1, nphi, nquad, 4);
+  const AscendingGrid tau_top{0.0};
 
   String error;
-#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nv))) firstprivate(dis, u)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nv))) firstprivate(dis, u, u_top)
   for (Index iv = 0; iv < nv; iv++) {
     try {
       vdisort_settings.set(dis, iv);
       dis.gridded_u(u, phi);
+      dis.ungridded_u(u_top, tau_top, phi);
+      for (Index p = 0; p < nphi; p++)
+        for (Index i = 0; i < nquad; i++)
+          vdisort_spectral_rad_field.data[iv, 0, p, i] =
+              Stokvec{u_top[0, p, i, 0], u_top[0, p, i, 1], u_top[0, p, i, 2], u_top[0, p, i, 3]};
       for (Index l = 0; l < np; l++)
         for (Index p = 0; p < nphi; p++)
           for (Index i = 0; i < nquad; i++)
-            vdisort_spectral_rad_field.data[iv, l, p, i] =
+            vdisort_spectral_rad_field.data[iv, l + 1, p, i] =
                 Stokvec{u[l, p, i, 0], u[l, p, i, 1], u[l, p, i, 2], u[l, p, i, 3]};
     } catch (const std::exception& e) {
 #pragma omp critical
@@ -76,6 +84,11 @@ void spectral_flux_components_profileVDisortCalc(FluxComponentsProfile& spectral
 
   vdisort::main_data dis = vdisort_settings.init();
 
+  //! gridded_flux gives the bottom of every layer, so the top level is evaluated by itself
+  const Index         nl = spectral_flux_components_profile.alt_grid.size();
+  const AscendingGrid tau_top{0.0};
+  const Range         top{0, 1}, rest{1, nl - 1};
+
   String error;
 
 #pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nv))) firstprivate(dis)
@@ -83,10 +96,13 @@ void spectral_flux_components_profileVDisortCalc(FluxComponentsProfile& spectral
     try {
       vdisort_settings.set(dis, iv);
 
-      dis.gridded_flux(spectral_flux_components_profile.up[iv],
-                       spectral_flux_components_profile.down_diffuse[iv],
-                       spectral_flux_components_profile.down_direct[iv],
-                       spectral_flux_components_profile.dfdt[iv]);
+      VectorView up           = spectral_flux_components_profile.up[iv];
+      VectorView down_diffuse = spectral_flux_components_profile.down_diffuse[iv];
+      VectorView down_direct  = spectral_flux_components_profile.down_direct[iv];
+      VectorView dfdt         = spectral_flux_components_profile.dfdt[iv];
+
+      dis.ungridded_flux(up[top], down_diffuse[top], down_direct[top], dfdt[top], tau_top);
+      dis.gridded_flux(up[rest], down_diffuse[rest], down_direct[rest], dfdt[rest]);
     } catch (const std::exception& e) {
 #pragma omp critical
       if (error.empty()) error = e.what();
@@ -118,8 +134,22 @@ void spectral_radFromVDisort(StokvecVector&              spectral_rad,
 
   if (alt_grid.size() < 2) arts::user_error("VDISORT altitude grid must have at least two points");
 
+  if (data.shape() != std::array{static_cast<Index>(nf),
+                                 static_cast<Index>(alt_grid.size()),
+                                 static_cast<Index>(azi_grid.size()),
+                                 static_cast<Index>(zen_grid.size())})
+    arts::user_error(
+        "The VDISORT radiance data must have one value per frequency, level, azimuth and zenith, [{}, {}, {}, {}], "
+        "but have the shape {:B,}",
+        nf,
+        alt_grid.size(),
+        azi_grid.size(),
+        zen_grid.size(),
+        data.shape());
+
+  //! The data are at the levels of alt_grid; outside them, the nearest level is used
   const Numeric z     = ray_point.altitude();
-  const bool    above = alt_grid.size() < 2 or z >= alt_grid[1];
+  const bool    above = z >= alt_grid.front();
   const bool    below = z <= alt_grid.back();
 
   // One Stokes component at a time, as spectral_radFromDisort interpolates I
@@ -129,7 +159,7 @@ void spectral_radFromVDisort(StokvecVector&              spectral_rad,
 
     if (above or below) {
       std::visit(
-          [&, idx = above ? 0 : alt_grid.size() - 2](auto&& aa, auto&& za) {
+          [&, idx = above ? 0 : alt_grid.size() - 1](auto&& aa, auto&& za) {
             for (Size v = 0; v < nf; v++) spectral_rad[v][s] = interp(component[v, idx], aa, za);
           },
           variant_lag<aa_cyc_t>(azi_grid, ray_point.los[1]),
@@ -139,7 +169,7 @@ void spectral_radFromVDisort(StokvecVector&              spectral_rad,
           [&](auto&& alt, auto&& aa, auto&& za) {
             for (Size v = 0; v < nf; v++) spectral_rad[v][s] = interp(component[v], alt, aa, za);
           },
-          variant_lag(std::span{alt_grid}.subspan(1), z),
+          variant_lag(std::span{alt_grid}, z),
           variant_lag<aa_cyc_t>(azi_grid, ray_point.los[1]),
           variant_lag(zen_grid, ray_point.los[0]));
     }

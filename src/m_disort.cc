@@ -7,6 +7,61 @@
 #include <algorithm>
 #include <format>
 
+namespace {
+//! Scratch for the radiances at the top level, one per thread
+struct top_level_scratch {
+  disort::u_data   u{};
+  Vector           ims{};
+  disort::tms_data tms{};
+};
+
+/** The corrected radiances of a solved dis at every level, from the top down
+ *
+ * gridded_u_corr gives the bottom of every layer, which are all levels but the
+ * first, so the first level, at zero optical depth, is evaluated by itself.
+ *
+ * @param[out] out [nlevel, nazimuth, nquad] Radiances, nlevel the number of layers plus one
+ * @param tms [nlayer, nazimuth, nquad] Scratch of gridded_u_corr
+ * @param ims [nlayer, nazimuth, nquad / 2] Scratch of gridded_u_corr
+ * @param top Scratch for the first level
+ * @param dis A solved Disort
+ * @param phis The azimuth angles
+ */
+void level_radiances(Tensor3View              out,
+                     Tensor3View              tms,
+                     Tensor3View              ims,
+                     top_level_scratch&       top,
+                     const disort::main_data& dis,
+                     const AziGrid&           phis) {
+  dis.gridded_u_corr(out[Range(1, out.npages() - 1)], tms, ims, phis);
+  for (Size j = 0; j < phis.size(); j++) {
+    dis.u_corr(top.u, top.ims, top.tms, 0.0, phis[j]);
+    out[0, j] = top.u.intensities;
+  }
+}
+
+/** The fluxes of a solved dis at every level, from the top down
+ *
+ * gridded_flux gives the bottom of every layer, which are all levels but the
+ * first, so the first level, at zero optical depth, is evaluated by itself.
+ *
+ * @param[out] out Fluxes with one value per level, nlevel the number of layers plus one
+ * @param iv The frequency index in out
+ * @param dis A solved Disort
+ */
+void level_fluxes(FluxComponentsProfile& out, const Index iv, const disort::main_data& dis) {
+  const Index         nl = out.alt_grid.size();
+  const AscendingGrid tau_top{0.0};
+  const Range         top{0, 1}, rest{1, nl - 1};
+
+  VectorView up = out.up[iv], down_diffuse = out.down_diffuse[iv], down_direct = out.down_direct[iv],
+             dfdt = out.dfdt[iv];
+
+  dis.ungridded_flux(up[top], down_diffuse[top], down_direct[top], dfdt[top], tau_top);
+  dis.gridded_flux(up[rest], down_diffuse[rest], down_direct[rest], dfdt[rest]);
+}
+}  // namespace
+
 ////////////////////////////////////////////////////////////////////////
 // Core Disort
 ////////////////////////////////////////////////////////////////////////
@@ -32,12 +87,14 @@ void disort_spectral_rad_fieldCalc(DisortRadiance&       disort_spectral_rad_fie
   disort_spectral_rad_field.resize(
       disort_settings.freq_grid, disort_settings.alt_grid, phis, ZenGrid{quadrature.grid<0>()});
 
+  top_level_scratch top;
+
   String error;
-#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nv))) firstprivate(dis, tms, ims)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nv))) firstprivate(dis, tms, ims, top)
   for (Index iv = 0; iv < nv; iv++) {
     try {
       disort_settings.set(dis, iv);
-      dis.gridded_u_corr(disort_spectral_rad_field.data[iv], tms, ims, phis);
+      level_radiances(disort_spectral_rad_field.data[iv], tms, ims, top, dis, phis);
     } catch (const std::exception& e) {
 #pragma omp critical
       if (error.empty()) error = e.what();
@@ -68,10 +125,7 @@ void spectral_flux_components_profileDisortCalc(FluxComponentsProfile& spectral_
     try {
       disort_settings.set(dis, iv);
 
-      dis.gridded_flux(spectral_flux_components_profile.up[iv],
-                       spectral_flux_components_profile.down_diffuse[iv],
-                       spectral_flux_components_profile.down_direct[iv],
-                       spectral_flux_components_profile.dfdt[iv]);
+      level_fluxes(spectral_flux_components_profile, iv, dis);
     } catch (const std::exception& e) {
 #pragma omp critical
       if (error.empty()) error = e.what();
@@ -105,6 +159,12 @@ void disort_spectral_rad_fieldCoupledCalc(DisortRadiance&       disort_spectral_
   Tensor3           ims(np, phis.size(), nquad / 2);
   Tensor3           tms(np, phis.size(), nquad);
 
+  //! The scratch of the subsurface has its own number of layers
+  const Index ns            = subsurf_disort_settings.layer_count();
+  const Index nquad_subsurf = subsurf_disort_settings.quadrature_dimension;
+  Tensor3     subsurf_ims(ns, phis.size(), nquad_subsurf / 2);
+  Tensor3     subsurf_tms(ns, phis.size(), nquad_subsurf);
+
   //! Supplementary outputs
   quadrature = dis_atm.gridded_weights();
 
@@ -115,8 +175,11 @@ void disort_spectral_rad_fieldCoupledCalc(DisortRadiance&       disort_spectral_
   disort_subsurf_spectral_rad_field.resize(
       subsurf_disort_settings.freq_grid, subsurf_disort_settings.alt_grid, phis, quadrature.grid<0>());
 
+  top_level_scratch top;
+
   String error;
-#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nv))) firstprivate(dis_atm, dis_subsurf, tms, ims)
+#pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(nv))) \
+    firstprivate(dis_atm, dis_subsurf, tms, ims, subsurf_tms, subsurf_ims, top)
   for (Index iv = 0; iv < nv; iv++) {
     try {
       atm_disort_settings.set(dis_atm, iv);
@@ -124,8 +187,8 @@ void disort_spectral_rad_fieldCoupledCalc(DisortRadiance&       disort_spectral_
 
       const auto _ = disort::couple(dis_atm, dis_subsurf, tolerance, max_iterations, relaxation);
 
-      dis_atm.gridded_u_corr(disort_atm_spectral_rad_field.data[iv], tms, ims, phis);
-      dis_subsurf.gridded_u_corr(disort_subsurf_spectral_rad_field.data[iv], tms, ims, phis);
+      level_radiances(disort_atm_spectral_rad_field.data[iv], tms, ims, top, dis_atm, phis);
+      level_radiances(disort_subsurf_spectral_rad_field.data[iv], subsurf_tms, subsurf_ims, top, dis_subsurf, phis);
     } catch (const std::exception& e) {
 #pragma omp critical
       if (error.empty()) error = e.what();
@@ -179,14 +242,8 @@ void spectral_flux_components_profileDisortCoupledCalc(FluxComponentsProfile& sp
 
       const auto _ = disort::couple(dis_atm, dis_subsurf, tolerance, max_iterations, relaxation);
 
-      dis_atm.gridded_flux(disort_atm_spectral_flux_field.up[iv],
-                           disort_atm_spectral_flux_field.down_diffuse[iv],
-                           disort_atm_spectral_flux_field.down_direct[iv],
-                           disort_atm_spectral_flux_field.dfdt[iv]);
-      dis_subsurf.gridded_flux(disort_subsurf_spectral_flux_field.up[iv],
-                               disort_subsurf_spectral_flux_field.down_diffuse[iv],
-                               disort_subsurf_spectral_flux_field.down_direct[iv],
-                               disort_subsurf_spectral_flux_field.dfdt[iv]);
+      level_fluxes(disort_atm_spectral_flux_field, iv, dis_atm);
+      level_fluxes(disort_subsurf_spectral_flux_field, iv, dis_subsurf);
     } catch (const std::exception& e) {
 #pragma omp critical
       if (error.empty()) error = e.what();
@@ -224,13 +281,27 @@ void spectral_radFromDisort(StokvecVector&              spectral_rad,
 
   if (alt_grid.size() < 2) arts::user_error("DISORT altitude grid must have at least two points");
 
+  if (data.shape() != std::array{static_cast<Index>(nf),
+                                 static_cast<Index>(alt_grid.size()),
+                                 static_cast<Index>(azi_grid.size()),
+                                 static_cast<Index>(zen_grid.size())})
+    arts::user_error(
+        "The DISORT radiance data must have one value per frequency, level, azimuth and zenith, [{}, {}, {}, {}], "
+        "but have the shape {:B,}",
+        nf,
+        alt_grid.size(),
+        azi_grid.size(),
+        zen_grid.size(),
+        data.shape());
+
+  //! The data are at the levels of alt_grid; outside them, the nearest level is used
   const Numeric z     = ray_point.altitude();
-  const bool    above = alt_grid.size() < 2 or z >= alt_grid[1];
+  const bool    above = z >= alt_grid.front();
   const bool    below = z <= alt_grid.back();
 
   if (above or below) {
     std::visit(
-        [&, idx = above ? 0 : alt_grid.size() - 2](auto&& aa, auto&& za) {
+        [&, idx = above ? 0 : alt_grid.size() - 1](auto&& aa, auto&& za) {
           std::transform(data.begin(), data.end(), spectral_rad.begin(), [&](auto&& d) {
             return Stokvec{interp(d[idx], aa, za)};
           });
@@ -244,7 +315,7 @@ void spectral_radFromDisort(StokvecVector&              spectral_rad,
             return Stokvec{interp(d, alt, aa, za)};
           });
         },
-        variant_lag(std::span{alt_grid}.subspan(1), z),
+        variant_lag(std::span{alt_grid}, z),
         variant_lag<aa_cyc_t>(azi_grid, ray_point.los[1]),
         variant_lag(zen_grid, ray_point.los[0]));
   }

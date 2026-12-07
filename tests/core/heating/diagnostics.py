@@ -3,8 +3,8 @@
 This file independently checks the supported formulas with a quadratic
 flux on nonuniform pressure levels (both orderings and both boundaries),
 isotropic hemispheres, frequency integration, analytic beam heating and
-thermal cooling in both solvers, workspace DFDT sampling locations, spectral
-extinction weighting, and invalid inputs. This separates preserved historical
+thermal cooling in both solvers, workspace DISORT and VDISORT fluxes and DFDT
+at every level, spectral extinction weighting, and invalid inputs. This separates preserved historical
 behavior from the public scientific interface.
 """
 
@@ -140,13 +140,18 @@ def test_workspace_dfdt():
     s.solar_zenith_angle = [60.0, 60.0]
     ws.spectral_flux_components_profileDisortCalc()
     flux = ws.spectral_flux_components_profile
-    # Gridded output is at optical_thicknesses, not midpoints: solar_source * exp(-tau / mu0), tabulated.
-    expected = np.array(
-        [[1.3406400920712787, 0.6023884238244043], [1.3479868923516647, 0.27215385986823754]]
-    )
+    # Without scattering or emission, DFDT is the attenuated beam, solar_source * exp(-tau / mu0),
+    # at every level: the top, tau = 0, and the cumulative optical_thicknesses, not midpoints.
+    tau = np.array([[0.0, 0.2, 0.6], [0.0, 0.4, 1.2]])
+    expected = np.array([[2.0], [3.0]]) * np.exp(-tau / np.cos(np.radians(60.0)))
     np.testing.assert_allclose(flux.dfdt, expected, rtol=1e-12)
-    extinction = np.array([[0.2, 0.4], [0.4, 0.8]]) / 500.0
-    density = [0.8, 1.2]
+    # The beam is all there is: mu0 times the attenuated beam goes down, no diffuse flux
+    np.testing.assert_allclose(flux.down_direct, np.cos(np.radians(60.0)) * expected, rtol=1e-12)
+    np.testing.assert_allclose(flux.down_diffuse, 0.0, atol=1e-12)
+    np.testing.assert_allclose(flux.up, 0.0, atol=1e-12)
+    # The extinction of the layer above each level, of the top layer at the top
+    extinction = np.array([[0.2, 0.2, 0.4], [0.4, 0.4, 0.8]]) / 500.0
+    density = [0.6, 0.8, 1.2]
     expected_heat = np.sum(
         expected * extinction * np.array([2.0, 5.0])[:, None], axis=0
     ) / (np.array(density) * 1000.0)
@@ -155,6 +160,36 @@ def test_workspace_dfdt():
         expected_heat,
         rtol=1e-12,
     )
+
+
+def test_workspace_vdisort_flux():
+    # The same beam in the same absorbing layers as test_workspace_dfdt, through VDISORT
+    points = []
+    for altitude in (1000.0, 500.0, 0.0):
+        point = arts.PropagationPathPoint()
+        point.pos = [altitude, 0.0, 0.0]
+        points.append(point)
+    ws = Workspace()
+    ws.vdisort_settingsInit(
+        freq_grid=[1e11, 2e11],
+        ray_path=points,
+        quadrature_dimension=6,
+        legendre_polynomial_dimension=1,
+        fourier_mode_dimension=1,
+    )
+    s = ws.vdisort_settings
+    s.optical_thicknesses = [[0.2, 0.6], [0.4, 1.2]]
+    s.solar_source = arts.StokvecVector(np.array([[2.0, 0.0, 0.0, 0.0], [3.0, 0.0, 0.0, 0.0]]))
+    s.solar_zenith_angle = [60.0, 60.0]
+    ws.spectral_flux_components_profileVDisortCalc()
+    flux = ws.spectral_flux_components_profile
+    # Every level: the top, tau = 0, and the cumulative optical_thicknesses
+    tau = np.array([[0.0, 0.2, 0.6], [0.0, 0.4, 1.2]])
+    beam = np.array([[2.0], [3.0]]) * np.exp(-tau / np.cos(np.radians(60.0)))
+    np.testing.assert_allclose(flux.dfdt, beam, rtol=1e-12)
+    np.testing.assert_allclose(flux.down_direct, np.cos(np.radians(60.0)) * beam, rtol=1e-12)
+    np.testing.assert_allclose(flux.down_diffuse, 0.0, atol=1e-12)
+    np.testing.assert_allclose(flux.up, 0.0, atol=1e-12)
 
 
 def test_invalid_inputs():
@@ -181,4 +216,5 @@ test_pressure_derivative()
 test_radiance_integration()
 test_dfdt()
 test_workspace_dfdt()
+test_workspace_vdisort_flux()
 test_invalid_inputs()

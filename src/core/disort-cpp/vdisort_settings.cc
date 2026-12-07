@@ -15,7 +15,7 @@ void VDisortRadiance::resize(AscendingGrid f_grid, DescendingGrid alt_grid_, Azi
   alt_grid  = std::move(alt_grid_);
   azi_grid  = std::move(azi_grid_);
   zen_grid  = std::move(zen_grid_);
-  data.resize(freq_grid.size(), alt_grid.size() - 1, azi_grid.size(), zen_grid.size());
+  data.resize(freq_grid.size(), alt_grid.size(), azi_grid.size(), zen_grid.size());
 }
 
 void VDisortRadiance::sort(const Vector& solver_mu) {

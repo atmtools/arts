@@ -1189,14 +1189,14 @@ Size is *quadrature_dimension*, as the zenith grid of the radiance fields.
       .desc = R"(The profiles of the spectral flux components of DISORT or VDISORT.
 )",
       .type = "FluxComponentsProfile",
-      .dims = {"NFREQ", "NLAYER"},
+      .dims = {"NFREQ", "NLEVEL"},
   };
 
   wsv_data["disort_spectral_rad_field"] = {
       .desc = R"(The spectral radiance field from Disort.
 )",
       .type = "DisortRadiance",
-      .dims = {"NFREQ", "NLAYER", "NAZIMUTH", "NZENITH"},
+      .dims = {"NFREQ", "NLEVEL", "NAZIMUTH", "NZENITH"},
   };
 
   wsv_data["disort_settings"] = {
@@ -1227,7 +1227,7 @@ Size is *quadrature_dimension*, as the zenith grid of the radiance fields.
       .desc = R"(The spectral radiance field from VDISORT, Stokes vectors.
 )",
       .type = "VDisortRadiance",
-      .dims = {"NFREQ", "NLAYER", "NAZIMUTH", "NZENITH"},
+      .dims = {"NFREQ", "NLEVEL", "NAZIMUTH", "NZENITH"},
   };
 
   wsv_data["vdisort_settings"] = {

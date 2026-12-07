@@ -133,7 +133,7 @@ class SpectralAtmosphericFlux:
             surf_temperature (float, optional): The surface temperature. Defaults to None.
 
         Returns:
-            tuple[pyarts3.recipe.SpectralAtmosphericFlux.Flux, numpy.ndarray]: Flux profile and average layer altitudes
+            tuple[pyarts3.recipe.SpectralAtmosphericFlux.Flux, numpy.ndarray]: Flux profile and the altitudes of the levels it is at
         """
 
         if surf_temperature is not None:
@@ -174,10 +174,5 @@ class SpectralAtmosphericFlux:
         return (
             Flux(self.ws.spectral_flux_components_profile.up, self.ws.spectral_flux_components_profile.down_diffuse,
                  self.ws.spectral_flux_components_profile.down_direct),
-            np.array(
-                [
-                    0.5 * (self.ws.ray_path[i].pos[0] + self.ws.ray_path[i + 1].pos[0])
-                    for i in range(len(self.ws.ray_path) - 1)
-                ]
-            ),
+            np.array(self.ws.spectral_flux_components_profile.alt_grid),
         )
