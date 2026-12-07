@@ -18,7 +18,7 @@ pa.data.download()
 # %% CO line absorption around the J = 3-2 line
 f0 = 345.79599e9
 ws.freq_grid = f0 + np.linspace(-100e6, 100e6, 201)
-ws.abs_speciesSet(species=["CO"])
+ws.abs_speciesSet(species=["CO-26"])
 ws.ReadCatalogData()
 ws.abs_bandsSelectFrequencyByLine(fmin=f0 - 1e9, fmax=f0 + 1e9)
 ws.spectral_propmat_agendaAuto()

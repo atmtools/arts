@@ -2,7 +2,7 @@
 A synthetic optimal estimation retrieval of a temperature profile.
 
 The measurement is simulated in the tropical atmosphere with added noise, and
-retrieved starting from the mid-latitude summer temperature as a priori.
+retrieved starting from an a priori temperature 5 K warmer than the truth.
 Notice that the retrieval follows the truth only where the averaging kernels
 peak; elsewhere it stays at the a priori.
 """
@@ -33,12 +33,14 @@ noise = 0.3
 ws.measurement_vecFromSensor()
 ws.measurement_vec += np.random.default_rng(1).normal(0, noise, len(freqs))
 
-# %% Replace the true temperature by the a priori one
+# %% Replace the true temperature by the a priori one, 5 K warmer
 z = ws.atm_field["t"].data.grids[0] / 1e3
 t_true = ws.atm_field["t"].data.data.flatten()
-prior = pa.arts.AtmField()
-ws.atm_fieldRead(atm_field=prior, toa=100e3, basename="planets/Earth/afgl/midlatitude-summer/")
-ws.atm_field["t"] = prior["t"]
+prior = pa.arts.AtmData(ws.atm_field["t"])
+field = prior.data
+field.data = np.array(field.data) + 5.0
+prior.data = field
+ws.atm_field["t"] = prior
 
 # %% Retrieve temperature, with a 5 K a priori standard deviation at each level
 ws.oemInit()
