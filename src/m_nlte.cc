@@ -5,11 +5,14 @@
 #include <jacobian.h>
 #include <workspace.h>
 
-void abs_bandsSetNonLTE(AbsorptionBands& abs_bands) {
+void abs_bandsSetNonLTE(AbsorptionBands& abs_bands) try {
   ARTS_TIME_REPORT
+
+  lbl::nlte::check_bands(abs_bands);
 
   for (auto& [_, band] : abs_bands) { band.lineshape = LineByLineLineshape::VP_LINE_NLTE; }
 }
+ARTS_METHOD_ERROR_CATCH
 
 void atm_fieldInitializeNonLTE(AtmField&              atm_field,
                                const AbsorptionBands& abs_bands,
@@ -65,6 +68,7 @@ void atm_profileFitNonLTE(const Workspace&                         ws,
   if (convergence_limit <= 0 or iteration_limit <= 0)
     arts::user_error("Convergence limit and iteration limit must be positive");
   if (levels.empty()) arts::user_error("Need energy levels");
+  check_bands(abs_bands);
 
   const auto Aij = createAij(abs_bands);
   const auto Bij = createBij(abs_bands);

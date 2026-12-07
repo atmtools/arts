@@ -58,6 +58,18 @@ Check the fit over the intended pressure and temperature range. Per-partner
 fits cannot generally reproduce the cross terms of a fully mixed second-order
 calculation; see :ref:`lbl-ecs-rosenkranz-fitting` for the equations and limits.
 
+Non-LTE bands
+-------------
+
+A non-LTE band takes its level populations from the levels its key names, see
+:ref:`lbl-nlte`, so it must have one line and a key that names both of its levels.
+Catalogue bands group many lines under a key without the quantum numbers that
+tell their levels apart.  ``abs_bandsSplitByLine`` gives each line a band of its
+own, with the line's quantum numbers added to the key.  Then
+``abs_bandsSetNonLTE`` switches the bands to non-LTE, and
+``atm_fieldInitializeNonLTE`` sets the level populations of ``atm_field`` from
+LTE.  Both reject bands that break the rule above.
+
 NH3 prepared-core interface
 ----------------------------
 

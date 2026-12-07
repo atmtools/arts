@@ -379,6 +379,9 @@ where :math:`r_l` and :math:`r_u` are the ratios of the populations of the lower
 Note that :math:`K_{LTE} = 0`, as it represents "additional" emission due to non-LTE conditions.
 Also note that :math:`K_{NLTE}` may be negative.
 
+The ratios :math:`r_u` and :math:`r_l` are the atmospheric populations of the upper and lower levels
+named by the band key.  A non-LTE band therefore has one line and a key that names two different levels.
+
 To ensure ourselves that this can be turned into the expression for LTE,
 we can rewrite the above for the expression that :math:`r_l` and :math:`r_u`
 would have in LTE according to the Boltzmann distribution:
