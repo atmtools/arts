@@ -1,6 +1,6 @@
 """
-jac_targetsFinalize must reject duplicate error targets and line targets
-that are not in abs_bands.
+jac_targetsFinalize must reject duplicate error targets, line targets
+that are not in abs_bands, and atmospheric targets without data.
 """
 
 import pyarts3 as pyarts
@@ -67,3 +67,11 @@ ws.jac_targetsInit()
 ws.jac_targetsAddLineParameter(band=band, line=0, parameter="f0")
 ws.abs_bands = {}
 assert_finalize_raises("Band not in abs_bands")
+
+ws.jac_targetsInit()
+ws.jac_targetsAddAtmosphere(
+    target=pyarts.arts.ScatteringSpeciesProperty(
+        "drops", pyarts.arts.ParticulateProperty.NumberDensity
+    )
+)
+assert_finalize_raises("Atmospheric target without data in atm_field")

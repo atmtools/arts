@@ -592,6 +592,7 @@ is not retrieved.  Retrieve the wind, which is relative to the rotation.
   for (auto& t : atm) {
     if (not overlaps(atm, t)) continue;
 
+    if (not atm_field.contains(t.type)) arts::user_error("The target {} has no data in atm_field", t.type);
     const auto* f = atm_field[t.type].get_if<AtmFunctionalData>();
     if (f == nullptr or ternary::target<Atm::MagnitudeField>(f->f) == nullptr)
       arts::user_error(R"(Overlapping target {} is not a magnitude field.
@@ -649,14 +650,22 @@ atm_fieldAbsoluteMagneticField or atm_fieldAbsoluteWindField first.
     }
   };
 
-  position(atm, [&](const AtmTarget& t) { return atm_field[t.type].flat_view().size(); });
-  position(atm_spectral, [&](const AtmSpectralTarget& t) { return atm_spectral_field[t.type].flat_view().size(); });
-  position(surf, [&](const SurfaceTarget& t) { return surf_field[t.type].flat_view().size(); });
+  //! The size of the data of a target in its field, which must have it
+  const auto data_size = [](const auto& field, const auto& t, std::string_view field_name) -> Size {
+    if (not field.contains(t.type)) arts::user_error("The target {} has no data in {}", t.type, field_name);
+    return field[t.type].flat_view().size();
+  };
+
+  position(atm, [&](const AtmTarget& t) { return data_size(atm_field, t, "atm_field"); });
+  position(atm_spectral,
+           [&](const AtmSpectralTarget& t) { return data_size(atm_spectral_field, t, "atm_spectral_field"); });
+  position(surf, [&](const SurfaceTarget& t) { return data_size(surf_field, t, "surf_field"); });
   position(surf_spectral,
-           [&](const SurfaceSpectralTarget& t) { return surf_spectral_field[t.type].flat_view().size(); });
-  position(subsurf, [&](const SubsurfaceTarget& t) { return subsurf_field[t.type].flat_view().size(); });
-  position(subsurf_spectral,
-           [&](const SubsurfaceSpectralTarget& t) { return subsurf_spectral_field[t.type].flat_view().size(); });
+           [&](const SurfaceSpectralTarget& t) { return data_size(surf_spectral_field, t, "surf_spectral_field"); });
+  position(subsurf, [&](const SubsurfaceTarget& t) { return data_size(subsurf_field, t, "subsurf_field"); });
+  position(subsurf_spectral, [&](const SubsurfaceSpectralTarget& t) {
+    return data_size(subsurf_spectral_field, t, "subsurf_spectral_field");
+  });
   position(line, [](const LineTarget&) -> Size { return 1; });
 
   //! Sensor and error targets get their sizes from their polynomial models

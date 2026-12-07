@@ -51,12 +51,12 @@ truth = np.where(z < 5e3, 2e3 * np.exp(-(((z - 2e3) / 1.5e3) ** 2)), 0.0)
 set_drops(truth)
 ws.measurement_vecFromRadarSingleScattering(**radar)
 
-# %% Retrieve the number density, starting from no drops (gates share levels, so sweep repeatedly)
+# %% Retrieve the number density, starting from no drops
 set_drops(np.zeros_like(z))
 ws.jac_targetsInit()
 ws.jac_targetsAddAtmosphere(target=nd)
 ws.jac_targetsFinalize()
-ws.model_state_vecFromRadarOnionPeeling(**radar, max_sweeps=30)
+ws.model_state_vecFromRadarOnionPeeling(**radar)
 
 # %% Plot
 plt.plot(truth, z / 1e3, label="Truth")

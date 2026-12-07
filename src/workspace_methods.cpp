@@ -7797,9 +7797,12 @@ and V selectors.
   wsm_data["model_state_vecFromRadarOnionPeeling"] = {
       .desc      = R"--(Retrieve an atmospheric radar profile by analytical onion peeling.
 
-Range gates are processed from the sensor outwards.  At each gate, the
-strongest not-yet-peeled atmospheric state coordinate is updated by a bounded
-Newton iteration.  The forward value and derivative are provided by
+Range gates are processed from the sensor outwards.  Each gate is associated
+with its strongest not-yet-peeled atmospheric state coordinate, which is
+updated by a bounded Newton iteration.  A gate may share state coordinates with
+gates further out, so the gates are swept outwards repeatedly until all of them
+fit together, at most ``max_sweeps`` times; gates that still do not fit are
+reported as an error.  The forward value and derivative are provided by
 *measurement_vecFromRadarSingleScattering*, so gaseous and particulate
 attenuation, ARO polarization, non-commuting outgoing/return propagation
 matrices, sensor polarization, and range-bin integration are identical to the
@@ -7813,10 +7816,15 @@ atmospheric targets.  The returned *model_state_vec*, updated *atm_field*,
 *measurement_vec_fit*, and *measurement_jac* are mutually consistent and can
 be used directly as the initial state and forward/Jacobian inputs of OEM.
 
+The peeling works in linear reflectivity, and ``tolerance`` is relative to it.
+dBZe observations are converted to Ze for it, and those at or below
+``dbze_min``, which only tell that there is no echo, are ignored.  The returned
+*measurement_vec_fit* and *measurement_jac* are in ``unit``.
+
 Observations at or below ``measurement_noise_floor`` are ignored.  ``state_min``,
 ``state_max``, and ``max_step`` apply in model-state coordinates, after any
 target transformation.  Gates with no sensitivity to an unpeeled state
-coordinate are left unused.  A non-convergent gate is reported as an error.
+coordinate are left unused.
 This formulation is not restricted to the old two-species liquid/ice layout;
 phase selection may instead be expressed by the scattering-species properties
 and atmospheric state chosen by the caller.
@@ -7873,7 +7881,7 @@ and atmospheric state chosen by the caller.
                     Numeric{1e99},
                     Numeric{1e-6},
                     Index{12},
-                    Index{8}},
+                    Index{32}},
       .gin_desc  = {"Transmitted Stokes vector; its I component must equal one.",
                     "Range coordinate: Altitude, Distance, RoundTripTime, or Legacy.",
                     "Forward and observation unit: 1, Ze, or dBZe.",
@@ -7885,9 +7893,9 @@ and atmospheric state chosen by the caller.
                     "Lower bound in model-state coordinates.",
                     "Upper bound in model-state coordinates.",
                     "Maximum absolute Newton step in model-state coordinates.",
-                    "Relative gate-fit convergence tolerance.",
+                    "Gate-fit convergence tolerance, relative to the linear reflectivity.",
                     "Maximum Newton iterations per gate.",
-                    "Maximum repeated outward sweeps for interpolating state grids."},
+                    "Maximum number of outward sweeps over the gates."},
       .pass_workspace = true,
   };
 
