@@ -3596,6 +3596,19 @@ If ``line`` is positive, also keep only the line of this index
       .gin_desc  = {"Band to keep", "Line to keep (if positive)"},
   };
 
+  wsm_data["abs_bandsSplitByLine"] = {
+      .desc      = R"--(Gives each line a band of its own.
+
+The key of each new band is that of the old band with the quantum numbers of the line added,
+so that it names the upper and lower levels of the line.  The other band settings are kept.
+
+Non-LTE needs bands of this kind, see *abs_bandsSetNonLTE*.
+)--",
+      .author    = {"Richard Larsson"},
+      .out       = {"abs_bands"},
+      .in        = {"abs_bands"},
+  };
+
   wsm_data["abs_lookup_dataInit"] = {
       .desc =
           R"--(Initialize an empty lookup table.
@@ -7282,6 +7295,11 @@ this step, call *jac_targetsFinalize* first. This only finalizes the mapping;
   wsm_data["abs_bandsSetNonLTE"] = {
       .desc =
           R"--(Set all bands to use non-LTE calculations.
+
+The populations of a non-LTE band are those of the upper and lower levels named by its key,
+so each band must have one line and a key that names two different levels.  Catalogue bands
+group many lines under a key without their rotational quantum numbers;
+*abs_bandsSplitByLine* turns them into bands of this kind.
 )--",
       .author = {"Richard Larsson"},
       .out    = {"abs_bands"},
@@ -7292,9 +7310,8 @@ this step, call *jac_targetsFinalize* first. This only finalizes the mapping;
       .desc =
           R"--(Initialize the non-LTE atmospheric field from the LTE temperature field.
 
-Note that the bands have to be 1-line long to work.
-
-This is because of how non-LTE is implemented in ARTS.
+The populations are those of the upper and lower levels named by the band keys,
+so the bands must be as *abs_bandsSetNonLTE* describes.
 )--",
       .author    = {"Richard Larsson"},
       .out       = {"atm_field"},

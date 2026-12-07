@@ -17,13 +17,12 @@ import pyarts3 as pa
 pa.data.download()
 ws = pa.Workspace()
 
-# %% Keep only the 557 GHz line, in a band of its own whose key holds the line's levels
+# %% Keep only the 557 GHz line, in a band of its own whose key names the line's levels
 ws.abs_speciesSet(species=["H2O-161"])
 ws.ReadCatalogData()
-key = "H2O-161 ElecStateLabel X X v1 0 0 v2 0 0 v3 0 0"
-ws.abs_bandsKeepID(id=key, line=23)
-band = ws.abs_bands[key]
-ws.abs_bands = {f"{key} {band.lines[0].qn}": band}
+ws.abs_bandsKeepID(id="H2O-161 ElecStateLabel X X v1 0 0 v2 0 0 v3 0 0", line=23)
+ws.abs_bandsSplitByLine()
+band = list(ws.abs_bands.values())[0]
 
 # %% Atmosphere, surface, and a downlooking geometry
 ws.surf_fieldPlanet(option="Earth")
