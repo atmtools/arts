@@ -139,19 +139,20 @@ def from_optical_depth_derivative(dfdt, extinction, density, heat_capacity):
 
 
 def from_disort(flux, extinction, density, heat_capacity, *, weights=None):
-    """Return lower-layer-boundary heating [K/s] from an ARTS ``FluxComponentsProfile``.
+    """Return heating [K/s] at every level from an ARTS ``FluxComponentsProfile``.
 
-    ``extinction`` [1/m] broadcasts to ``flux.dfdt`` (frequency, layer),
-    while density and heat capacity normally have shape (layer,).
+    ``extinction`` [1/m] broadcasts to ``flux.dfdt`` (frequency, level),
+    while density and heat capacity normally have shape (level,).
     Use physical, unscaled extinction for delta-M calculations. Evaluate
-    thermodynamic quantities at ``flux.alt_grid[1:]``. Extinction is the
-    value within the layer immediately above each output boundary.
+    thermodynamic quantities at ``flux.alt_grid``. Extinction is the
+    value within the layer immediately above each level, and within the top
+    layer at the top level.
     Frequency-dependent extinction is applied *before* spectral integration.
     Optional quadrature ``weights`` are in Hz.
     """
     dfdt = _finite(flux.dfdt, "flux.dfdt")
-    if dfdt.shape != (len(flux.freq_grid), len(flux.alt_grid) - 1):
-        raise ValueError("flux.dfdt must have shape (frequency, altitude levels - 1)")
+    if dfdt.shape != (len(flux.freq_grid), len(flux.alt_grid)):
+        raise ValueError("flux.dfdt must have shape (frequency, altitude levels)")
     heating = from_optical_depth_derivative(dfdt, extinction, density, heat_capacity)
     if heating.shape != dfdt.shape:
         raise ValueError("thermodynamic inputs must broadcast to flux.dfdt's shape")

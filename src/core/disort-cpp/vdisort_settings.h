@@ -20,7 +20,7 @@
  */
 /** The radiance field of VDISORT on the grids of DisortRadiance.
  *
- * data is [freq_grid, layer (alt_grid[1:]), azi_grid, zen_grid] Stokes
+ * data is [freq_grid, level (alt_grid, from the top), azi_grid, zen_grid] Stokes
  * vectors.  zen_grid and azi_grid are those of the propagation direction, as
  * the line of sight of a PropagationPathPoint.
  */

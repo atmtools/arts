@@ -65,7 +65,7 @@ void radiances::resize(AscendingGrid f_grid, DescendingGrid alt_grid_, AziGrid a
   azi_grid  = std::move(azi_grid_);
   zen_grid  = std::move(zen_grid_);
 
-  data.resize(freq_grid.size(), alt_grid.size() - 1, azi_grid.size(), zen_grid.size());
+  data.resize(freq_grid.size(), alt_grid.size(), azi_grid.size(), zen_grid.size());
 }
 
 namespace {
@@ -243,8 +243,10 @@ radiances radiances::combine(const radiances& other) const {
       out.data[Range(data.nbooks() - 1, other.data.nbooks())] = other.data;
       break;
     case alt_coupled:
-      out.data[joker, Range(0, data.npages())]                   = data;
-      out.data[joker, Range(data.npages(), other.data.npages())] = other.data;
+      //! The shared level keeps the radiance of this, e.g., the atmosphere above a subsurface
+      out.data[joker, Range(0, data.npages())] = data;
+      out.data[joker, Range(data.npages(), other.data.npages() - 1)] =
+          other.data[joker, Range(1, other.data.npages() - 1)];
       break;
   }
 
@@ -265,10 +267,10 @@ void radiances::sort(const Vector& solver_mu) {
 void fluxes::resize(AscendingGrid f, DescendingGrid a) {
   freq_grid = std::move(f);
   alt_grid  = std::move(a);
-  up.resize(freq_grid.size(), alt_grid.size() - 1);
-  down_diffuse.resize(freq_grid.size(), alt_grid.size() - 1);
-  down_direct.resize(freq_grid.size(), alt_grid.size() - 1);
-  dfdt.resize(freq_grid.size(), alt_grid.size() - 1);
+  up.resize(freq_grid.size(), alt_grid.size());
+  down_diffuse.resize(freq_grid.size(), alt_grid.size());
+  down_direct.resize(freq_grid.size(), alt_grid.size());
+  dfdt.resize(freq_grid.size(), alt_grid.size());
 }
 
 [[nodiscard]] fluxes fluxes::combine(const fluxes& other) const {
@@ -301,16 +303,18 @@ void fluxes::resize(AscendingGrid f, DescendingGrid a) {
       out.dfdt[g]         = other.dfdt;
     } break;
     case alt_coupled: {
+      // The shared level keeps the values of this
       const Range f{0, up.ncols()};
-      const Range g{up.ncols(), other.up.ncols()};
+      const Range g{up.ncols(), other.up.ncols() - 1};
+      const Range h{1, other.up.ncols() - 1};
       out.up[joker, f]           = up;
-      out.up[joker, g]           = other.up;
+      out.up[joker, g]           = other.up[joker, h];
       out.down_diffuse[joker, f] = down_diffuse;
-      out.down_diffuse[joker, g] = other.down_diffuse;
+      out.down_diffuse[joker, g] = other.down_diffuse[joker, h];
       out.down_direct[joker, f]  = down_direct;
-      out.down_direct[joker, g]  = other.down_direct;
+      out.down_direct[joker, g]  = other.down_direct[joker, h];
       out.dfdt[joker, f]         = dfdt;
-      out.dfdt[joker, g]         = other.dfdt;
+      out.dfdt[joker, g]         = other.dfdt[joker, h];
     } break;
   }
 
@@ -717,18 +721,21 @@ void main_data::diagonalize() {
     auto Gm = G_collect[m];
     auto Bm = B_collect[m];
 
-    D_temp.resize(N, NLeg - m);
-    X_temp.resize(NLeg - m);
-    asso_leg_term_pos.resize(NLeg - m, N);
-    asso_leg_term_neg.resize(NLeg - m, N);
-    asso_leg_term_mu0.resize(NLeg - m);
-    weighted_asso_Leg_coeffs_l.resize(NLeg - m);
+    // The phase function has the degrees m to NLeg - 1 in mode m; none for m >= NLeg, where P_l^m = 0 for all l
+    const Index nleg_m = std::max<Index>(NLeg - m, 0);
 
-    auto xtemp = X_temp.view_as(1, NLeg - m);
+    D_temp.resize(N, nleg_m);
+    X_temp.resize(nleg_m);
+    asso_leg_term_pos.resize(nleg_m, N);
+    asso_leg_term_neg.resize(nleg_m, N);
+    asso_leg_term_mu0.resize(nleg_m);
+    weighted_asso_Leg_coeffs_l.resize(nleg_m);
+
+    auto xtemp = X_temp.view_as(1, nleg_m);
 
     const bool m_equals_0_bool = (m == 0);
 
-    fac.resize(NLeg - m);
+    fac.resize(nleg_m);
     for (Index i = m; i < NLeg; i++) fac[i - m] = poch(i + m + 1, -2 * m);
 
     for (Index i = m; i < NLeg; i++) {
@@ -746,7 +753,7 @@ void main_data::diagonalize() {
       VectorView K = Km[l];
       MatrixView G = Gm[l];
 
-      for (Index i = 0; i < NLeg - m; i++) {
+      for (Index i = 0; i < nleg_m; i++) {
         weighted_asso_Leg_coeffs_l[i] = weighted_scaled_Leg_coeffs[l, i + m] * fac[i];
       }
 

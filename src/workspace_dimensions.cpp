@@ -28,6 +28,7 @@ std::unordered_map<std::string, WorkspaceDimensionRecord> internal_workspace_dim
   wsd_data["NFOURIER"]         = {.desc = "number of Fourier modes"};
   wsd_data["NALT"]             = {.desc = "number of altitude points"};
   wsd_data["NLAYER"]           = {.desc = "number of layers between altitude levels"};
+  wsd_data["NLEVEL"]           = {.desc = "number of altitude levels that bound layers"};
   wsd_data["NLAT"]             = {.desc = "number of latitude points"};
   wsd_data["NLON"]             = {.desc = "number of longitude points"};
   wsd_data["NZENITH"]          = {.desc = "number of zenith angles"};

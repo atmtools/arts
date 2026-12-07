@@ -15,7 +15,7 @@ output onto the radiance field.  Three references check them:
    by layer, so theirs is 16 eps per layer times the sky's value.
 
 2. Single scattering of the sun by an optically thin Henyey-Greenstein layer:
-   a table of the first-order radiance, per unit solar source, on two layers,
+   a table of the first-order radiance, per unit solar source, at two levels,
    all azimuths and four streams, and Q = U = V = 0 everywhere.  The sun's
    zenith and azimuth are tabulated too.  This pins the field's grids to
    propagation directions and the beam to the sun's position.  Higher orders
@@ -167,6 +167,7 @@ def evolve(I, iv, mu, start, end):
     return np.asarray(t()) @ (I - J[start]) + np.asarray(t.linsrc()) @ (J[start] - J[end]) + J[end]
 
 
+top_exact = []
 for iv, f in enumerate(FREQ):
     B = np.asarray(A.physics.planck(f, temperature))
     J = np.zeros((len(Z), 4))
@@ -176,15 +177,16 @@ for iv, f in enumerate(FREQ):
         mu = abs(mk)
         if mk < 0:  # downward from the sky
             I = cmb[iv] * POLARIZATION
+            exact[0, k] = I
             for l in range(len(dz)):
                 I = evolve(I, iv, mu, l, l + 1)
-                exact[l, k] = I
-        else:  # upward from the blackbody surface; the field omits the top level
+                exact[l + 1, k] = I
+        else:  # upward from the blackbody surface
             I = np.array([A.physics.planck(f, T_SURF), 0.0, 0.0, 0.0])
             exact[-1, k] = I
-            for l in reversed(range(1, len(dz))):
+            for l in reversed(range(len(dz))):
                 I = evolve(I, iv, mu, l + 1, l)
-                exact[l - 1, k] = I
+                exact[l, k] = I
     # VDISORT's source c0 + c1 tau in its global optical depth
     tau = np.concatenate(([0.0], np.asarray(ws.vdisort_settings.optical_thicknesses)[iv]))
     c1 = np.diff(B) / np.diff(tau)
@@ -196,6 +198,16 @@ for iv, f in enumerate(FREQ):
     assert (error <= tolerance).all(), f"clear sky {f / 1e9:g} GHz: {error} > {tolerance}"
     transmitted = exact[-1, m < 0, 1] / (cmb[iv] * POLARIZATION[1])
     assert transmitted.min() < 1e-3 and transmitted.max() > 0.1, f"the streams must see the sky attenuated, {transmitted}"
+    top_exact.append((exact[0], tolerance))
+
+# The radiance leaving the top level along an upward stream, as spectral_radFromVDisort gives it
+k = int(np.flatnonzero(m > 0)[0])
+ws.ray_point.pos = [Z[0], 0.0, 0.0]
+ws.ray_point.los = [np.degrees(np.arccos(m[k])), ws.vdisort_spectral_rad_field.azi_grid[0]]
+ws.spectral_radFromVDisort()
+for iv, (exact, tolerance) in enumerate(top_exact):
+    error = np.abs(np.asarray(ws.spectral_rad[iv]) - exact[k])
+    assert (error <= tolerance).all(), f"top level {FREQ[iv] / 1e9:g} GHz: {error} > {tolerance}"
 
 
 # %% 2. Single scattering of the sun by an optically thin Henyey-Greenstein layer
@@ -226,9 +238,9 @@ s = ws.vdisort_settings
 sza, saa = np.asarray(s.solar_zenith_angle), np.asarray(s.solar_azimuth_angle)
 assert np.allclose(sza, 39.668454, atol=2.5e-3) and np.allclose(saa, 57.602310, atol=2.5e-3), (sza, saa)
 
-# The first-order radiance / solar source on LAYERS, all AZIMUTHS and the STREAMS (zenith 40.3, 84.2, 95.8 and
+# The first-order radiance / solar source at the LEVELS, all AZIMUTHS and the STREAMS (zenith 40.3, 84.2, 95.8 and
 # 139.7 deg), in units of 1e-6, and its largest value anywhere
-LAYERS, STREAMS = [1, 5], [2, 6, 9, 13]
+LEVELS, STREAMS = [2, 6], [2, 6, 9, 13]
 FIRST_ORDER = 1e-6 * np.array([
     [
         [0.010191, 0.107855, 0.041419, 0.013608],
@@ -261,7 +273,7 @@ for iv, f in enumerate(FREQ):
     q = ALBEDO * total * MEAN_ABS_P / np.abs(m).min()
     scale = F0 * LARGEST
     error = max(
-        np.abs(data[iv][np.ix_(LAYERS, range(len(AZIMUTHS)), STREAMS)][..., 0] - F0 * FIRST_ORDER).max(),
+        np.abs(data[iv][np.ix_(LEVELS, range(len(AZIMUTHS)), STREAMS)][..., 0] - F0 * FIRST_ORDER).max(),
         np.abs(data[iv][..., 1:]).max(),
     ) / scale
     print(f"single scattering {f / 1e9:g} GHz: |VDISORT - first order| / max = {error:.2e}, tolerance {q / (1 - q):.2e}")
@@ -330,7 +342,7 @@ def against_rt3(name, ws, aziorder, azimuths, ground, thermal, minimum):
         for i, mi in enumerate(m):
             j = np.argmin(np.abs(mu - abs(mi)))
             assert abs(mu[j] - abs(mi)) < 1e-14, "the solvers' streams differ"
-            reference[:, :, i] = (up if mi > 0 else down)[1:, :, j]
+            reference[:, :, i] = (up if mi > 0 else down)[:, :, j]
 
         scale = np.abs(reference[..., 0]).max()
         difference = np.abs(data[iv] - reference).max(axis=(0, 1, 2)) / scale

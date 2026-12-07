@@ -258,6 +258,36 @@ void spectral_rad_srcvec_pathAddScattering(SourceVector&                 spectra
   }
 }
 
+namespace {
+/** Rejects the targets whose derivatives would need the analytical derivatives of a first-order sun source
+ *
+ * The source has none, so a field target must be manual, computed by
+ * perturbation with no targets at all.  A target that overlaps another takes
+ * its model state, and so its perturbation, from that original.  Sensor and
+ * error targets are never analytical in the radiance, and line targets cannot
+ * be manual.
+ */
+void check_first_order_sun_targets(const JacobianTargets& jac_targets) {
+  const auto analytical = [](const auto& targets) {
+    return stdr::any_of(targets, [](const auto& t) { return not t.manual and not Jacobian::is_overlap(t); });
+  };
+
+  if (analytical(jac_targets.atm) or analytical(jac_targets.atm_spectral) or analytical(jac_targets.surf) or
+      analytical(jac_targets.surf_spectral) or analytical(jac_targets.subsurf) or
+      analytical(jac_targets.subsurf_spectral) or not jac_targets.line.empty())
+    arts::user_error(R"(First-order sun scattering has no analytical derivatives.
+
+All atmospheric, surface and subsurface targets in *jac_targets* must be manual, so that their
+derivatives are computed by perturbation, and there can be no line targets.  Sensor and error
+targets are allowed.
+
+jac_targets:
+{}
+)",
+                     jac_targets);
+}
+}  // namespace
+
 void spectral_rad_scat_pathSunsFirstOrderRayleigh(const Workspace& ws,
                                                   // [np, nf]:
                                                   ArrayOfStokvecVector& spectral_rad_scat_path,
@@ -281,7 +311,7 @@ void spectral_rad_scat_pathSunsFirstOrderRayleigh(const Workspace& ws,
                                                   const Index&               hse_jac) try {
   ARTS_TIME_REPORT
 
-  if (jac_targets.x_size()) arts::user_error("Cannot have any Jacobian targets");
+  check_first_order_sun_targets(jac_targets);
 
   const Size np = ray_path.size();
   if (np != ray_path_suns_path.size()) arts::user_error("Bad ray_path_suns_path: incorrect number of path points");
@@ -296,6 +326,9 @@ void spectral_rad_scat_pathSunsFirstOrderRayleigh(const Workspace& ws,
   StokvecMatrix       spectral_rad_jac{};
   StokvecVector       spectral_rad_bkg{};
   const StokvecMatrix spectral_rad_bkg_jac(nf, 0);
+
+  //! The derivatives along the paths to the suns are not used, see check_first_order_sun_targets
+  const JacobianTargets no_targets{};
 
   spectral_rad_scat_path.resize(np);
   for (auto& p : spectral_rad_scat_path) {
@@ -326,7 +359,7 @@ void spectral_rad_scat_pathSunsFirstOrderRayleigh(const Workspace& ws,
                                                    spectral_rad_jac,
                                                    atm_field,
                                                    freq_grid,
-                                                   jac_targets,
+                                                   no_targets,
                                                    sun_path,
                                                    rte_option,
                                                    spectral_propmat_agenda,
@@ -373,7 +406,7 @@ void spectral_rad_scat_pathSunsFirstOrder(const Workspace&                      
                                           const Index&                                     hse_jac) try {
   ARTS_TIME_REPORT
 
-  if (jac_targets.x_size()) arts::user_error("Cannot have any Jacobian targets");
+  check_first_order_sun_targets(jac_targets);
   if (scattering_species.species.empty()) arts::user_error("No scattering species");
 
   const Size np = ray_path.size();
@@ -389,6 +422,9 @@ void spectral_rad_scat_pathSunsFirstOrder(const Workspace&                      
     p.resize(nf);
     p = 0.0;
   }
+
+  //! The derivatives along the paths to the suns are not used, see check_first_order_sun_targets
+  const JacobianTargets no_targets{};
 
   String error{};
 
@@ -415,7 +451,7 @@ void spectral_rad_scat_pathSunsFirstOrder(const Workspace&                      
                                                    spectral_rad_jac,
                                                    atm_field,
                                                    freq_grid,
-                                                   jac_targets,
+                                                   no_targets,
                                                    sun_path,
                                                    rte_option,
                                                    spectral_propmat_agenda,

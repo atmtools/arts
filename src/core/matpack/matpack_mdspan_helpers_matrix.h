@@ -20,10 +20,11 @@ template <mut_ranked_md<2> MAT> constexpr MAT &inplace_transpose(MAT &x) require
   return x;
 }
 
+//! The diagonal of the square matrix A, strided views (such as off-diagonal blocks) too
 template <ranked_md<2> MAT> constexpr strided_view_t<element_type<MAT>, 1> diagonal(MAT &&A) {
   assert(A.nrows() == A.ncols());
-  return strided_view_t<element_type<MAT>, 1>{
-      mdstrided_t<element_type<MAT>, 1>{A.data_handle(), {std::array{A.extent(0)}, std::array{A.extent(0) + 1}}}};
+  return strided_view_t<element_type<MAT>, 1>{mdstrided_t<element_type<MAT>, 1>{
+      A.data_handle(), {std::array{A.extent(0)}, std::array{A.stride(0) + A.stride(1)}}}};
 }
 
 /** Sets the square matrix A to value times the identity matrix
