@@ -70,6 +70,15 @@ own, with the line's quantum numbers added to the key.  Then
 ``atm_fieldInitializeNonLTE`` sets the level populations of ``atm_field`` from
 LTE.  Both reject bands that break the rule above.
 
+``atm_fieldInitializeNonLTE`` computes the populations at the grid levels of the
+temperature field, and between the levels the populations are interpolated
+linearly.  In LTE, the temperature is interpolated instead, so the two agree
+exactly only at the levels, and differ between them at second order in the
+grid spacing.  For lines with small :math:`h\nu/kT`, such as the 557 GHz water
+vapour line, the line source magnifies this difference: on a grid with levels
+kilometres apart, brightness temperatures can differ by tenths of a kelvin.  Use
+a finer altitude grid where this matters.
+
 NH3 prepared-core interface
 ----------------------------
 
