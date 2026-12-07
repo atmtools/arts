@@ -6,6 +6,8 @@ Created on Sat Jul  1 10:59:55 2023
 @author: richard
 """
 
+import ast
+import functools
 import os
 import re
 import sys
@@ -13,6 +15,128 @@ import zipfile
 
 
 INTROFILE = "README.rst"
+
+
+@functools.cache
+def workspace_names():
+    """The names of the workspace methods, variables and groups"""
+    import pyarts3
+
+    g = pyarts3.arts.globals
+    return (
+        set(g.workspace_methods().keys()),
+        set(g.workspace_variables().keys()),
+        set(g.workspace_groups().keys()),
+    )
+
+
+def pyarts_target(path):
+    """The documented class or function that a dotted pyarts3 path reaches, and if it is a class
+
+    The path is followed from pyarts3 through its modules to the first class or
+    function, whose documented name is the path to it.  What pyarts3 itself
+    re-exports, such as Workspace, is documented in the submodule it comes
+    from.  Anything else, such as a module or a value, gives None.
+    """
+    import importlib
+    import inspect
+
+    parts = path.split(".")
+    obj = importlib.import_module(parts[0])
+    for i, part in enumerate(parts[1:], start=2):
+        obj = getattr(obj, part, None)
+        if obj is None:
+            return None
+        if inspect.ismodule(obj):
+            continue
+        if not (isinstance(obj, type) or callable(obj)):
+            return None
+
+        name = ".".join(parts[:i])
+        if i == 2:
+            # Only modules that are already imported, so that none is imported for this
+            homes = sorted(
+                m for m, mod in list(sys.modules.items())
+                if m.count(".") == 1 and m.startswith("pyarts3.") and getattr(mod, part, None) is obj
+            )
+            if not homes:
+                return None
+            name = f"{homes[0]}.{part}"
+        return name, isinstance(obj, type)
+    return None
+
+
+def used_names(source):
+    """The workspace methods and variables, and the pyarts3 classes and functions, that the source uses
+
+    Workspaces are the names assigned from a call of Workspace, and "ws".  The
+    pyarts3 names are found through how the source imports pyarts3 or its
+    modules, also when such a module is assigned to a name.
+    """
+    tree = ast.parse(source)
+
+    # Local names of pyarts3 paths
+    alias = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if a.name.split(".")[0] == "pyarts3":
+                    if a.asname:
+                        alias[a.asname] = a.name
+                    else:
+                        alias[a.name.split(".")[0]] = "pyarts3"
+        elif isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "pyarts3":
+            for a in node.names:
+                alias[a.asname or a.name] = f"{node.module}.{a.name}"
+
+    def dotted(node):
+        """The pyarts3 path of a name or attribute chain, if it is one"""
+        attrs = []
+        while isinstance(node, ast.Attribute):
+            attrs.append(node.attr)
+            node = node.value
+        if isinstance(node, ast.Name) and node.id in alias:
+            return ".".join([alias[node.id], *reversed(attrs)])
+        return None
+
+    ws_alias = {"ws"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            targets = {t.id for t in node.targets if isinstance(t, ast.Name)}
+            call = node.value.func if isinstance(node.value, ast.Call) else None
+            if call is not None and (getattr(call, "attr", None) == "Workspace" or getattr(call, "id", None) == "Workspace"):
+                ws_alias |= targets
+            elif (path := dotted(node.value)) is not None:
+                alias |= dict.fromkeys(targets, path)
+
+    on_ws = set()
+    targets = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in ws_alias:
+            on_ws.add(node.attr)
+        elif isinstance(node, (ast.Attribute, ast.Name)) and (path := dotted(node)) is not None:
+            if (target := pyarts_target(path)) is not None:
+                targets.add(target)
+
+    methods, variables, groups = workspace_names()
+    group_paths = {f"pyarts3.arts.{x}" for x in groups}
+    return {
+        "Workspace methods": ("meth", {f"pyarts3.workspace.Workspace.{x}" for x in on_ws & methods}),
+        "Workspace variables": ("attr", {f"pyarts3.workspace.Workspace.{x}" for x in on_ws & variables}),
+        "Workspace groups": ("class", {x for x, cls in targets if cls and x in group_paths}),
+        "Other classes": ("class", {x for x, cls in targets if cls and x not in group_paths}),
+        "Functions": ("func", {x for x, cls in targets if not cls}),
+    }
+
+
+def used_names_rst(source):
+    """Links to the workspace and pyarts3 names that the source uses"""
+    out = ""
+    for kind, (role, names) in used_names(source).items():
+        if names:
+            links = ", ".join(f":{role}:`~{x}`" for x in sorted(names, key=str.lower))
+            out += f"- {kind}: {links}\n"
+    return f".. rubric:: Used in this example\n\n{out}\n" if out else ""
 
 
 def number_respecting_sort(s):
@@ -182,15 +306,19 @@ def from_list(lst, path, save_path, with_plots):
                     out += "\n\n"
 
         if py:
+            with open(os.path.join(path, py), "r") as pyfile:
+                source = pyfile.read()
+
             if with_plots:
                 out += f".. plot:: {os.path.relpath(os.path.join(path, py), start=save_path)}\n"
                 out += "    :include-source:\n\n"
             else:
                 out += f".. code-block:: python\n"
                 out += "    :linenos:\n\n"
-                with open(os.path.join(path, py), "r") as pyfile:
-                    for line in pyfile.read().split("\n"):
-                        out += f"    {line}\n"
+                for line in source.split("\n"):
+                    out += f"    {line}\n"
+
+            out += "\n" + used_names_rst(source)
 
     return rst(out)
 
