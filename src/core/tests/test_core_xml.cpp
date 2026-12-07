@@ -420,7 +420,8 @@ void expect_rejected(const auto& x, const std::string& fn, FileType ftype, std::
 }
 
 //! A fixed-size type has the format of the resizable type of the same value type and rank, and matpack data of
-//! fixed-size elements that of the resizable type of all their values.  Formats from before are still read.
+//! fixed-size elements that of the resizable type of all their values.  The version-less fixed-size format and
+//! ARTS2's formats are still read.
 void test_fixed_size_common_format(const std::string& fn) try {
   using Vector4Vector = matpack::data_t<Vector4, 1>;
 
@@ -468,13 +469,6 @@ void test_fixed_size_common_format(const std::string& fn) try {
 </Vector>)";
   expect_values(read_text<Vector4>(f, fixed), four, "Version-less Vector4 as Vector4");
   expect_values(read_text<Vector>(f, fixed), four, "Version-less Vector4 as Vector");
-
-  // The element-wise format of matpack data of fixed-size elements
-  expect_values(read_text<Vector4Vector>(f, R"(<Matpack version="2" shape="2" rank="1" type="Vector">
-1 2 3 4 5 6 7 8
-</Matpack>)"),
-                eight,
-                "Element-wise Vector4Vector");
 
   // ARTS2's
   expect_values(read_text<Vector4>(f, R"(<Vector nelem="4">
