@@ -275,7 +275,6 @@ If ``T`` is a fixed-size type (see below), the data are instead read from and
 written as the ``matpack::data_t`` of all their values.
 A :class:`~pyarts3.arts.StokvecVector` of ``n`` elements is thus a
 :class:`~pyarts3.arts.Matrix` of shape ``n`` by 4 in the file.
-The element-wise format these types had before is still read.
 
 Example types:
 

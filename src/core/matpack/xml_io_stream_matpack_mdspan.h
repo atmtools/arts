@@ -182,13 +182,9 @@ template <xml_io_fixed_matpack E, Size N> struct xml_io_stream<matpack::data_t<E
   static constexpr Size R = N + M;
 
   using values = xml_io_stream<matpack::data_t<T, R>>;
-  using inner  = xml_io_stream<E>;
 
   constexpr static std::string_view type_name   = values::type_name;
   static constexpr Size             codeversion = values::codeversion;
-
-  //! The tag name of the element-wise format these types had before
-  constexpr static std::string_view old_type_name = xml_io_stream_name_v<matpack::data_t<E, N>>;
 
   static void write(std::ostream&                os,
                     const matpack::data_t<E, N>& x,
@@ -225,26 +221,15 @@ template <xml_io_fixed_matpack E, Size N> struct xml_io_stream<matpack::data_t<E
       }
     }
 
-    String type{};
-    tag.get_attribute_value("type", type);
-    const String name = tag.name;
-
-    if (type == inner::type_name) {
-      // The element-wise format of before, which has the same values
-      tag.check_name(old_type_name);
-      tag.check_attribute("rank", N);
-      x.resize(matpack::xml_io::tag_shape<N>(tag));
-    } else {
-      tag.check_name(type_name);
-      tag.check_attribute("type", xml_io_stream<T>::type_name);
-      tag.check_attribute("rank", R);
-      x.resize(element_shape(matpack::xml_io::tag_shape<R>(tag)));
-    }
+    tag.check_name(type_name);
+    tag.check_attribute("type", xml_io_stream<T>::type_name);
+    tag.check_attribute("rank", R);
+    x.resize(element_shape(matpack::xml_io::tag_shape<R>(tag)));
 
     values::read_values(is, value_span(x), pbifs);
 
     tag.read_from_stream(is);
-    tag.check_end_name(name);
+    tag.check_end_name(type_name);
   }
   ARTS_METHOD_ERROR_CATCH
 
