@@ -5,8 +5,9 @@ import pyarts3 as pyarts
 
 
 data = Path(__file__).parent
-horizontal = pyarts.arts.TessemNN.from_ascii(str(data / "tessem_sav_net_H.txt"))
-vertical = pyarts.arts.TessemNN.from_ascii(str(data / "tessem_sav_net_V.txt"))
+tessem = Path(__file__).resolve().parents[3] / "examples" / "10-surfaces"
+horizontal = pyarts.arts.TessemNN.from_ascii(str(tessem / "2-tessem_sav_net_H.txt"))
+vertical = pyarts.arts.TessemNN.from_ascii(str(tessem / "2-tessem_sav_net_V.txt"))
 model_input = [1.0e10, 0.0, 0.0, 273.14999, 0.003]
 
 # Reference values from ARTS 2 TestTessem.

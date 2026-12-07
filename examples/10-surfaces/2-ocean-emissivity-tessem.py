@@ -8,7 +8,6 @@ changes little at this angle.
 """
 
 import os
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -16,10 +15,9 @@ import pyarts3 as pa
 
 ws = pa.Workspace()
 
-# %% Load the two networks (one per polarization), kept with the ARTS tests
-nets = Path(__file__).resolve().parents[2] / "tests" / "core" / "surf"
-ws.tessem_neth = pa.arts.TessemNN.from_ascii(str(nets / "tessem_sav_net_H.txt"))
-ws.tessem_netv = pa.arts.TessemNN.from_ascii(str(nets / "tessem_sav_net_V.txt"))
+# %% Load the two networks (one per polarization)
+ws.tessem_neth = pa.arts.TessemNN.from_ascii("2-tessem_sav_net_H.txt")
+ws.tessem_netv = pa.arts.TessemNN.from_ascii("2-tessem_sav_net_V.txt")
 ws.spectral_surf_refl_agendaSet(option="Tessem")
 
 # %% A sea surface seen at 53 degrees incidence
