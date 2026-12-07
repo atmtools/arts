@@ -192,7 +192,7 @@ void disort_test06() {
     auto dis = make_disort(
         nquad,
         tau,
-        Vector{std::max(test.single_scattering_albedo, 1e-8)},
+        Vector{test.single_scattering_albedo},
         henyey_greenstein(Vector{0.0}, nquad),
         test.beam_mu,
         test.beam,

@@ -774,7 +774,7 @@ disort::brdf::RawFunction problem_15_raw(const disort_test::reference::brdf_type
 void test_problem_14() {
   using namespace disort_test::reference;
   constexpr Numeric transparent_depth      = 1e-12;
-  constexpr Numeric transparent_scattering = 1e-8;
+  constexpr Numeric transparent_scattering = 0.0;
 
   for (const auto& test : problem_14) {
     const auto raw = problem_14_raw(test.type);
