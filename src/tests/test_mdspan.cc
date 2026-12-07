@@ -1480,6 +1480,60 @@ void test_diagonal() {
     for (Index j = 0; j < 3; j++)
       if (full[i, j] != (i == j ? 4.0 : 0.0)) arts::user_error("Diagonal set [{}, {}] to {}", i, j, full[i, j]);
 }
+
+void test_cdata_view() {
+  // A view of fixed-size elements is a view of their values, with the element shape appended.  Each value
+  // is set and checked through the element's own indexing.
+  matpack::data_t<Vector4, 1> a(3);
+  for (Index i = 0; i < 3; i++)
+    for (Index k = 0; k < 4; k++) a[i][k] = static_cast<Numeric>(10 * i + k);
+
+  const matpack::view_t<Vector4, 1> av = a;
+  auto                              m  = view(av);
+  static_assert(std::same_as<decltype(m), MatrixView>);
+  if (m.shape() != std::array<Index, 2>{3, 4}) arts::user_error("Vector4 rank 1 shape {:B,}", m.shape());
+  for (Index i = 0; i < 3; i++)
+    for (Index k = 0; k < 4; k++)
+      if (m[i, k] != a[i][k])
+        arts::user_error("Vector4 rank 1 value [{}, {}] is {}, expected {}", i, k, m[i, k], a[i][k]);
+
+  // The view writes to the elements
+  m[1, 2] = -1.0;
+  if (a[1][2] != -1.0) arts::user_error("Writing through the view set {}, expected -1", a[1][2]);
+
+  // Rank 2 of a rank 2 element: the first index of the view must not be taken as an element
+  matpack::data_t<Matrix44, 2> b(2, 3);
+  for (Index i = 0; i < 2; i++)
+    for (Index j = 0; j < 3; j++)
+      for (Index k = 0; k < 4; k++)
+        for (Index l = 0; l < 4; l++) b[i, j][k, l] = static_cast<Numeric>(1000 * i + 100 * j + 10 * k + l);
+
+  const matpack::view_t<Matrix44, 2> bv = b;
+  auto                               t  = view(bv);
+  static_assert(std::same_as<decltype(t), Tensor4View>);
+  if (t.shape() != std::array<Index, 4>{2, 3, 4, 4}) arts::user_error("Matrix44 rank 2 shape {:B,}", t.shape());
+  for (Index i = 0; i < 2; i++)
+    for (Index j = 0; j < 3; j++)
+      for (Index k = 0; k < 4; k++)
+        for (Index l = 0; l < 4; l++)
+          if (t[i, j, k, l] != b[i, j][k, l])
+            arts::user_error(
+                "Matrix44 rank 2 value [{}, {}, {}, {}] is {}, expected {}", i, j, k, l, t[i, j, k, l], b[i, j][k, l]);
+
+  // Constant elements give a constant view
+  const matpack::data_t<Vector4, 1>&      ca  = a;
+  const matpack::view_t<const Vector4, 1> cav = ca;
+  auto                                    cm  = view(cav);
+  static_assert(std::same_as<decltype(cm), ConstMatrixView>);
+  if (cm.shape() != std::array<Index, 2>{3, 4} or cm[2, 3] != a[2][3])
+    arts::user_error("Constant Vector4 view has shape {:B,} and [2, 3] = {}", cm.shape(), cm[2, 3]);
+
+  // No elements
+  matpack::data_t<Vector4, 1>       e(0);
+  const matpack::view_t<Vector4, 1> ev = e;
+  auto                              em = view(ev);
+  if (em.shape() != std::array<Index, 2>{0, 4}) arts::user_error("Empty Vector4 view shape {:B,}", em.shape());
+}
 }  // namespace
 
 #define EXECUTE_TEST(X)                                                       \
@@ -1506,6 +1560,7 @@ int main() try {
   EXECUTE_TEST(test_sort)
   EXECUTE_TEST(test_range_size)
   EXECUTE_TEST(test_diagonal)
+  EXECUTE_TEST(test_cdata_view)
 
   return EXIT_SUCCESS;
 } catch (std::exception& e) {

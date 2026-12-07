@@ -2,7 +2,7 @@
 
 #include <xml.h>
 
-#include "matpack_mdspan_data_t.h"
+#include "matpack_mdspan_cdata_t.h"
 
 void old_xml_io_read(XMLTag&, std::istream&, ComplexVector&, bifstream*);
 
@@ -62,26 +62,12 @@ template <Size N> std::array<Index, N> tag_shape(XMLTag& tag) {
   if (iss.fail()) throw std::runtime_error(arts::format(R"(Cannot read a shape of rank {} from "{}")", N, str_shape));
   return shape;
 }
-
-//! The fixed-size matpack type that T is or derives from
-template <typename T, Size... M> cdata_t<T, M...> fixed_base(const cdata_t<T, M...>&);
-
-template <typename T> using fixed_base_t = decltype(fixed_base(std::declval<const T&>()));
-
-template <typename T> struct fixed_traits;
-
-template <typename T, Size... M> struct fixed_traits<cdata_t<T, M...>> {
-  using value_type = T;
-  static constexpr std::array<Index, sizeof...(M)> shape{M...};
-};
 }  // namespace matpack::xml_io
 
 //! A fixed-size matpack type, or a type that is stored and written as one, such as the rtepack types
 template <typename T>
-concept xml_io_fixed_matpack =
-    arts_xml_ioable<T> and requires(const T& x) { matpack::xml_io::fixed_base(x); } and
-    (sizeof(T) == sizeof(matpack::xml_io::fixed_base_t<T>)) and
-    (xml_io_stream<T>::type_name == xml_io_stream<matpack::xml_io::fixed_base_t<T>>::type_name);
+concept xml_io_fixed_matpack = arts_xml_ioable<T> and matpack::any_cdata<T> and
+                               (xml_io_stream<T>::type_name == xml_io_stream<matpack::fixed_base_t<T>>::type_name);
 
 template <arts_xml_ioable T, Size N> struct xml_io_stream<matpack::data_t<T, N>> {
   constexpr static std::string_view type_name   = xml_io_stream_name_v<matpack::data_t<T, N>>;
@@ -174,11 +160,10 @@ template <arts_xml_ioable T, Size N> struct xml_io_stream<matpack::data_t<T, N>>
 
 //! Matpack data of fixed-size elements, written as the matpack data of all their values
 template <xml_io_fixed_matpack E, Size N> struct xml_io_stream<matpack::data_t<E, N>> {
-  using fixed  = matpack::xml_io::fixed_base_t<E>;
-  using traits = matpack::xml_io::fixed_traits<fixed>;
-  using T      = traits::value_type;
+  using fixed = matpack::fixed_base_t<E>;
+  using T     = fixed::value_type;
 
-  static constexpr Size M = traits::shape.size();
+  static constexpr Size M = fixed::N;
   static constexpr Size R = N + M;
 
   using values = xml_io_stream<matpack::data_t<T, R>>;
@@ -192,7 +177,7 @@ template <xml_io_fixed_matpack E, Size N> struct xml_io_stream<matpack::data_t<E
                     std::string_view             name  = ""sv) try {
     std::array<Index, R> shape{};
     stdr::copy(x.shape(), shape.begin());
-    stdr::copy(traits::shape, shape.begin() + N);
+    stdr::copy(fixed::shape(), shape.begin() + N);
 
     const matpack::view_t<const T, R> v{
         matpack::mdview_t<const T, R>{reinterpret_cast<const T*>(x.data_handle()), shape}};
@@ -236,9 +221,9 @@ template <xml_io_fixed_matpack E, Size N> struct xml_io_stream<matpack::data_t<E
  private:
   //! The shape of the elements of all the values of the given shape
   static std::array<Index, N> element_shape(const std::array<Index, R>& shape) {
-    if (not stdr::equal(shape | std::views::drop(N), traits::shape))
+    if (not stdr::equal(shape | std::views::drop(N), fixed::shape()))
       throw std::runtime_error(arts::format(
-          "The values have the shape {:B,}, but the last {} dimensions must be {:B,}", shape, M, traits::shape));
+          "The values have the shape {:B,}, but the last {} dimensions must be {:B,}", shape, M, fixed::shape()));
 
     std::array<Index, N> out{};
     stdr::copy_n(shape.begin(), N, out.begin());

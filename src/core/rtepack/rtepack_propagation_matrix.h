@@ -96,12 +96,6 @@ struct propmat final : Vector7 {
   }
 };
 
-constexpr propmat operator+(propmat a, const propmat &b) { return a += b; }
-constexpr propmat operator-(propmat a, const propmat &b) { return a -= b; }
-constexpr propmat operator*(propmat a, const Numeric &b) { return a *= b; }
-constexpr propmat operator*(const Numeric &a, propmat b) { return b *= a; }
-constexpr propmat operator/(propmat a, const Numeric &b) { return a /= b; }
-
 constexpr Numeric det(const propmat &k) {
   const auto &[a, b, c, d, u, v, w] = k.data;
 

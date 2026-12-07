@@ -156,11 +156,6 @@ struct specmat final : ComplexMatrix44 {
   }
 };
 
-constexpr specmat operator+(specmat a, const specmat &b) { return a += b; }
-constexpr specmat operator-(specmat a, const specmat &b) { return a -= b; }
-constexpr specmat operator*(specmat a, const Complex &b) { return a *= b; }
-constexpr specmat operator*(const Complex &a, specmat b) { return b * a; }
-constexpr specmat operator/(specmat a, const Complex &b) { return a /= b; }
 constexpr specmat operator*(specmat a, const specmat &b) { return a *= b; }
 
 //! Take the average of two specmat matrices

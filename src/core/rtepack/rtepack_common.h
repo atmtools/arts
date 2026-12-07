@@ -3,20 +3,6 @@
 #include <matpack.h>
 
 namespace rtepack {
-struct propmat;
-struct muelmat;
-struct specmat;
-struct stokvec;
-}  // namespace rtepack
-
-namespace matpack {
-template <> struct any_cdata_t<rtepack::propmat> : std::true_type {};
-template <> struct any_cdata_t<rtepack::muelmat> : std::true_type {};
-template <> struct any_cdata_t<rtepack::specmat> : std::true_type {};
-template <> struct any_cdata_t<rtepack::stokvec> : std::true_type {};
-}  // namespace matpack
-
-namespace rtepack {
 /** The elements of every fixed-size matrix of x, as a view with one more, trailing, dimension
  *
  * The trailing dimension runs over the elements of each matrix in its storage
@@ -33,8 +19,7 @@ template <typename X> constexpr auto elements(X &&x) {
   using E           = matpack::value_type<T>;
   using U           = std::conditional_t<std::is_const_v<T>, const E, E>;
   constexpr Size  N = std::remove_cvref_t<X>::rank();
-  constexpr Index K = sizeof(T) / sizeof(E);
-  static_assert(K * sizeof(E) == sizeof(T));
+  constexpr Index K = matpack::fixed_base_t<T>::ndata;
 
   const matpack::strided_view_t<T, N> v{x};
   std::array<Index, N + 1>            shape, strides;
