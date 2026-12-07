@@ -271,6 +271,12 @@ The type ``T`` must be ``arts_xml_ioable``.
 Binary-compatibility and parseability is taken into account but not forwarded
 to nested types.
 
+If ``T`` is a fixed-size type (see below), the data are instead read from and
+written as the ``matpack::data_t`` of all their values.
+A :class:`~pyarts3.arts.StokvecVector` of ``n`` elements is thus a
+:class:`~pyarts3.arts.Matrix` of shape ``n`` by 4 in the file.
+The element-wise format these types had before is still read.
+
 Example types:
 
 - :class:`~pyarts3.arts.Vector`
@@ -279,16 +285,26 @@ Example types:
 ``matpack::cdata_t<T, N...>``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-These are overloaded to the same name as the same-ranked and typed
-``matpack::data_t<T, N>`` in ``xml_io_stream_matpack_mdspan.h``.
+These have the format of the same-ranked and typed ``matpack::data_t<T, N>``
+in ``xml_io_stream_matpack_mdspan.h``, so a file of either is read by the
+other if the shapes agree.  The resizable type is the common one: it is what
+:func:`pyarts3.xml.load` returns for these files, and the Python bindings
+construct the fixed-size types from it.
 The type ``T`` must be ``arts_xml_ioable``.
 Binary-compatibility and parseability is taken into account and forwarded
 to nested types.
+
+Types that derive from a ``matpack::cdata_t`` and are written as it, through
+``xml_io_stream_inherit``, share this format.
+The rtepack types are such types: a :class:`~pyarts3.arts.Stokvec` is a
+:class:`~pyarts3.arts.Vector` of 4 elements in the file.
 
 Example types:
 
 - :class:`~pyarts3.arts.Vector2`
 - :class:`~pyarts3.arts.Vector3`
+- :class:`~pyarts3.arts.Stokvec`
+- :class:`~pyarts3.arts.Muelmat`
 
 ``matpack::grid_t<Compare>``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^

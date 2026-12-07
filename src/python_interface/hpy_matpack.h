@@ -92,6 +92,25 @@ template <typename T, Size ndim> void matpack_interface(py::class_<matpack::data
   matpack_common_interface(c);
 }
 
+//! Constructs C, a fixed-size matpack type or a type derived from one, from the resizable matpack type of the same
+//! value type and rank, which must have its shape.  XML reads these types as the resizable type.
+template <typename C, typename T, Size... ndim> void cdata_from_resizable(py::class_<C>& c) {
+  using resizable = matpack::data_t<T, sizeof...(ndim)>;
+
+  c.def(
+      "__init__",
+      [](C* v, const resizable& a) {
+        constexpr std::array<Index, sizeof...(ndim)> shape{static_cast<Index>(ndim)...};
+        if (a.shape() != shape)
+          throw std::invalid_argument(arts::format("The shape is {:B,}, but it must be {:B,}", a.shape(), shape));
+
+        new (v) C();
+        std::copy(a.elem_begin(), a.elem_end(), v->data.begin());
+      },
+      "a"_a);
+  py::implicitly_convertible<resizable, C>();
+}
+
 template <typename T, Size... ndim> void matpack_constant_interface(py::class_<matpack::cdata_t<T, ndim...>>& c) {
   using mtype    = matpack::cdata_t<T, ndim...>;
   using nd       = py::ndarray<py::numpy, T, py::shape<ndim...>, py::c_contig>;
@@ -136,6 +155,8 @@ template <typename T, Size... ndim> void matpack_constant_interface(py::class_<m
 
   py::implicitly_convertible<nd, mtype>();
   py::implicitly_convertible<const_nd, mtype>();
+
+  cdata_from_resizable<mtype, T, ndim...>(c);
 
   matpack_common_interface(c);
 }
