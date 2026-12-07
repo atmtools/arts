@@ -82,7 +82,7 @@ void abs_bandsKeepID(AbsorptionBands& abs_bands, const QuantumIdentifier& id, co
     data                   = std::move(newb);
 
     if (line >= 0) {
-      if (static_cast<Size>(line) >= band.lines.size()) arts::user_error("Line index out of range: {}", line);
+      if (static_cast<Size>(line) >= data.lines.size()) arts::user_error("Line index out of range: {}", line);
       data.lines = {data.lines[line]};
     }
   } else {
