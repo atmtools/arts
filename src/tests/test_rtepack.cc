@@ -179,11 +179,100 @@ void test_rotated_and_mirror() {
   std::cout << "rotated and mirror: the products OK\n";
 }
 
+//! A view of rtepack elements is a view of their values, with the element shape appended.  Each value is set
+//! and checked through the element's own indexing.
+void test_view() {
+  StokvecVector s(3);
+  for (Index i = 0; i < 3; i++)
+    for (Index k = 0; k < 4; k++) s[i][k] = static_cast<Numeric>(10 * i + k);
+
+  const StokvecVectorView sv = s;
+  auto                    m  = view(sv);
+  static_assert(std::same_as<decltype(m), MatrixView>);
+  if (m.shape() != std::array<Index, 2>{3, 4}) arts::user_error("StokvecVector view shape {:B,}", m.shape());
+  for (Index i = 0; i < 3; i++)
+    for (Index k = 0; k < 4; k++)
+      if (m[i, k] != s[i][k])
+        arts::user_error("StokvecVector view value [{}, {}] is {}, expected {}", i, k, m[i, k], s[i][k]);
+
+  // The view writes to the elements
+  m[2, 1] = -1.0;
+  if (s[2].Q() != -1.0) arts::user_error("Writing through the view set Q = {}, expected -1", s[2].Q());
+
+  // Constant elements of rank 2 give a constant view of rank 4
+  MuelmatMatrix M(2, 3);
+  for (Index i = 0; i < 2; i++)
+    for (Index j = 0; j < 3; j++)
+      for (Index k = 0; k < 4; k++)
+        for (Index l = 0; l < 4; l++) M[i, j][k, l] = static_cast<Numeric>(1000 * i + 100 * j + 10 * k + l);
+
+  const MuelmatMatrix&                             cM  = M;
+  const matpack::view_t<const rtepack::muelmat, 2> cMv = cM;
+  auto                                             t   = view(cMv);
+  static_assert(std::same_as<decltype(t), ConstTensor4View>);
+  if (t.shape() != std::array<Index, 4>{2, 3, 4, 4}) arts::user_error("MuelmatMatrix view shape {:B,}", t.shape());
+  for (Index i = 0; i < 2; i++)
+    for (Index j = 0; j < 3; j++)
+      for (Index k = 0; k < 4; k++)
+        for (Index l = 0; l < 4; l++)
+          if (t[i, j, k, l] != M[i, j][k, l])
+            arts::user_error("MuelmatMatrix view value [{}, {}, {}, {}] is {}, expected {}",
+                             i,
+                             j,
+                             k,
+                             l,
+                             t[i, j, k, l],
+                             M[i, j][k, l]);
+
+  // A compact type is viewed as its stored values, in the order of its accessors
+  CompactPlanarMuelmatMatrix F(1, 2, rtepack::compact_planar_muelmat{1.0, -0.3, 0.8, 0.6, 0.2, 0.5});
+  const matpack::view_t<rtepack::compact_planar_muelmat, 2> Fv = F;
+  auto                                                      f  = view(Fv);
+  static_assert(std::same_as<decltype(f), Tensor3View>);
+  if (f.shape() != std::array<Index, 3>{1, 2, 6} or f[0, 1, 0] != F[0, 1].F11() or f[0, 1, 1] != F[0, 1].F12() or
+      f[0, 1, 5] != F[0, 1].F44())
+    arts::user_error("CompactPlanarMuelmatMatrix view has shape {:B,} and [0, 1] = {:B,}", f.shape(), f[0, 1]);
+
+  std::cout << "view: the values of rtepack elements OK\n";
+}
+
+//! The rtepack types are fixed-size matpack types by derivation, so matpack's generic arithmetic applies to all
+//! of them.  The expected values are computed by hand from the stored values.
+void test_generic_arithmetic() {
+  static_assert(matpack::any_cdata<rtepack::stokvec> and matpack::any_cdata<rtepack::muelmat> and
+                matpack::any_cdata<rtepack::compact_planar_muelmat> and matpack::any_cdata<rtepack::jones>);
+  static_assert(not matpack::any_cdata<Numeric> and not matpack::any_cdata<Vector> and
+                not matpack::any_cdata<StokvecVector>);
+
+  // A range of a rank-2 type iterates over rows, so its range size is its row count, not its element count
+  if (stdr::size(rtepack::muelmat{}) != 4 or stdr::size(rtepack::jones{}) != 2 or stdr::size(rtepack::stokvec{}) != 4)
+    arts::user_error("Range sizes {}, {} and {}, expected 4, 2 and 4",
+                     stdr::size(rtepack::muelmat{}),
+                     stdr::size(rtepack::jones{}),
+                     stdr::size(rtepack::stokvec{}));
+
+  // Values exact in binary, so every step is exact
+  const rtepack::compact_planar_muelmat f{1.0, -0.25, 0.75, 0.5, 0.125, 0.375};
+  const rtepack::compact_planar_muelmat g = 2 * f + f - f / 2.0 - f * 0.5;
+  const std::array<Numeric, 6>          expected_g{2.0, -0.5, 1.5, 1.0, 0.25, 0.75};
+  for (Size i = 0; i < 6; i++)
+    if (g.data[i] != expected_g[i]) arts::user_error("compact_planar_muelmat arithmetic [{}] is {}", i, g.data[i]);
+
+  const rtepack::stokvec       s = rtepack::stokvec{1.0, 2.0, 3.0, 4.0} - 0.5 * rtepack::stokvec{2.0, 2.0, 2.0, 2.0};
+  const std::array<Numeric, 4> expected_s{0.0, 1.0, 2.0, 3.0};
+  for (Size i = 0; i < 4; i++)
+    if (s.data[i] != expected_s[i]) arts::user_error("stokvec arithmetic [{}] is {}", i, s.data[i]);
+
+  std::cout << "generic arithmetic of rtepack types OK\n";
+}
+
 int main() {
   test_expm();
   test_dexpm();
   test_inv();
   test_compact_planar_muelmat();
   test_rotated_and_mirror();
+  test_view();
+  test_generic_arithmetic();
   return 0;
 }

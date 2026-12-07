@@ -84,12 +84,6 @@ struct compact_planar_muelmat final : Vector6 {
   }
 };
 
-constexpr compact_planar_muelmat operator*(compact_planar_muelmat a, Numeric x) { return a *= x; }
-constexpr compact_planar_muelmat operator*(Numeric x, compact_planar_muelmat a) { return a *= x; }
-constexpr compact_planar_muelmat operator/(compact_planar_muelmat a, Numeric x) { return a /= x; }
-constexpr compact_planar_muelmat operator+(compact_planar_muelmat a, const compact_planar_muelmat &b) { return a += b; }
-constexpr compact_planar_muelmat operator-(compact_planar_muelmat a, const compact_planar_muelmat &b) { return a -= b; }
-
 //! A * F, a muelmat
 constexpr muelmat operator*(const muelmat &a, const compact_planar_muelmat &f) { return a * f.expand(); }
 
