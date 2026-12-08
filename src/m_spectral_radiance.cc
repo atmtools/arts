@@ -332,14 +332,15 @@ void single_rad_jacAddPathPropagation(StokvecVector&                     single_
 
   const Size np = ray_path.size();
 
-  std::vector<std::pair<Index, Numeric>> weights;
+  // The weights of all points of the path at once
+  const auto [alt, lat, lon] = path::coordinates(ray_path);
+  std::vector<FlatWeights> path_weights;
   for (auto& atm_block : jac_targets.atm) {
-    const auto& data = atm_field[atm_block.type];
+    atm_field[atm_block.type].flat_weight(path_weights, alt, lat, lon);
     for (Size ip = 0; ip < np; ip++) {
-      data.flat_weight(weights, ray_path[ip].pos);
       const auto local = single_rad_jac_path[ip];
 
-      for (auto& w : weights) {
+      for (auto& w : path_weights[ip]) {
         if (w.second != 0.0) {
           const auto i       = w.first + atm_block.x_start;
           single_rad_jac[i] += w.second * local[atm_block.target_pos];

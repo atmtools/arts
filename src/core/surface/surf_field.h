@@ -2,6 +2,7 @@
 
 #include <enumsInterpolationExtrapolation.h>
 #include <enumsSurfaceKey.h>
+#include <field_concepts.h>
 #include <irregular_spherical_grid.h>
 #include <matpack.h>
 #include <mystring.h>
@@ -135,9 +136,18 @@ struct Data {
   [[nodiscard]] VectorView flat_view();
 
   //! Flat weights for the positions on the surface, into weights, which is cleared first to reuse its allocation
-  void flat_weight(std::vector<std::pair<Index, Numeric>> &weights, const Numeric &lat, const Numeric &lon) const;
+  void flat_weight(FlatWeights &weights, const Numeric &lat, const Numeric &lon) const;
+
+  /** The flat weights at the points, point i at (lat[i], lon[i]), into weights[i], see field_concepts.h
+   *
+   * weights is resized to the points, and each list cleared first, so a caller reuses its allocations.
+   */
+  void flat_weight(std::vector<FlatWeights> &weights, ConstVectorView lat, ConstVectorView lon) const;
 
   [[nodiscard]] Numeric at(const Numeric lat, const Numeric lon) const;
+
+  //! The values at the points, point i at (lat[i], lon[i]), into values[i], see field_concepts.h
+  void at(VectorView values, ConstVectorView lat, ConstVectorView lon) const;
 
   [[nodiscard]] bool ok() const;
 };
@@ -181,6 +191,9 @@ struct Field final {
    * @return Point values at the surface
    */
   [[nodiscard]] Point at(Numeric lat, Numeric lon) const;
+
+  //! The points, point i at (lat[i], lon[i]), the values of each key at all points at once
+  [[nodiscard]] Array<Point> at(ConstVectorView lat, ConstVectorView lon) const;
 
   /** Get the normal of the surface at a given position
    *

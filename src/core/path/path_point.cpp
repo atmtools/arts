@@ -1034,6 +1034,14 @@ Vector distance(const ArrayOfPropagationPathPoint& path, const Vector2 ellipsoid
   return dists;
 }
 
+std::array<Vector, 3> coordinates(const ArrayOfPropagationPathPoint& path) {
+  std::array<Vector, 3> out{Vector(path.size()), Vector(path.size()), Vector(path.size())};
+  for (Size i = 0; i < path.size(); i++) {
+    for (Size d = 0; d < 3; d++) out[d][i] = path[i].pos[d];
+  }
+  return out;
+}
+
 ArrayOfPropagationPathPoint& fix_updown_azimuth_to_first(ArrayOfPropagationPathPoint& path) {
   if (path.size() == 0) return path;
 

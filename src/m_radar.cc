@@ -130,7 +130,6 @@ RadarResult radar_forward(const Workspace&                       ws,
   Vector            scalar_weight_sum(ny, 0.0);
   Vector            time_coverage(ny, 0.0);
 
-  std::vector<std::pair<Index, Numeric>> state_weights;
   for (const auto& simulation : simulations) {
     if (simulation.samples.empty()) continue;
 
@@ -242,10 +241,15 @@ RadarResult radar_forward(const Workspace&                       ws,
       }
     }
 
+    // The weights of all points at once
+    const ArrayOfPropagationPathPoint levels(ray_path.begin(), ray_path.begin() + simulation.np);
+    const auto [alt, lat, lon] = path::coordinates(levels);
+    std::vector<FlatWeights> path_weights;
+
     for (const auto& target : jac_targets.atm) {
-      const auto& field = atm_field[target.type];
+      atm_field[target.type].flat_weight(path_weights, alt, lat, lon);
       for (Size jp = 0; jp < simulation.np; ++jp) {
-        field.flat_weight(state_weights, ray_path[jp].pos);
+        const auto& state_weights = path_weights[jp];
         for (Size ig = 0; ig < ngate; ++ig) {
           if (coverage[ig] == 0.0) continue;
 
@@ -261,10 +265,10 @@ RadarResult radar_forward(const Workspace&                       ws,
     // The derivative by a spectral target at a frequency maps to the state by the weights at that frequency
     for (const auto& target : jac_targets.atm_spectral) {
       const auto& field = atm_spectral_field[target.type];
-      for (Size jp = 0; jp < simulation.np; ++jp) {
-        const Vector3& pos = ray_path[jp].pos;
-        for (Size iv = 0; iv < nf; ++iv) {
-          field.flat_weight(state_weights, frequency[iv], pos[0], pos[1], pos[2]);
+      for (Size iv = 0; iv < nf; ++iv) {
+        field.flat_weight(path_weights, Vector(simulation.np, frequency[iv]), alt, lat, lon);
+        for (Size jp = 0; jp < simulation.np; ++jp) {
+          const auto& state_weights = path_weights[jp];
           for (Size ig = 0; ig < ngate; ++ig) {
             if (coverage[ig] == 0.0) continue;
 

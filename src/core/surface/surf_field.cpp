@@ -5,6 +5,7 @@
 #include <debug.h>
 #include <enumsSurfaceKey.h>
 #include <field_concepts.h>
+#include <field_interp.h>
 #include <lagrange_interp.h>
 #include <mystring.h>
 
@@ -148,21 +149,6 @@ Numeric Point::operator[](const SurfaceKeyVal &x) const {
 }
 
 namespace {
-using latlags = std::variant<lagrange_interp::lag_t<0>, lagrange_interp::lag_t<1>>;
-using lonlags = std::variant<lagrange_interp::lag_t<0, lagrange_interp::loncross>,
-                             lagrange_interp::lag_t<1, lagrange_interp::loncross>>;
-
-//! Linear interpolation, or constant on a grid of one point
-latlags latlag(const LatGrid &xs, const Numeric x) {
-  return xs.size() == 1 ? latlags{xs.lag<0, lagrange_interp::grid_identity>(x)}
-                        : latlags{xs.lag<1, lagrange_interp::grid_identity>(x)};
-}
-
-lonlags lonlag(const LonGrid &xs, const Numeric x) {
-  return xs.size() == 1 ? lonlags{xs.lag<0, lagrange_interp::loncross>(x)}
-                        : lonlags{xs.lag<1, lagrange_interp::loncross>(x)};
-}
-
 //! The coordinate to interpolate at after extrapolating outside the grid, or nothing where the data is zero
 std::optional<Numeric> extrapolate(const auto                &grid,
                                    const Numeric              x,
@@ -191,51 +177,68 @@ std::optional<Numeric> extrapolate(const auto                &grid,
   std::unreachable();
 }
 
-struct spatial_lags {
-  latlags lat;
-  lonlags lon;
-};
-
-/** The interpolation weights after extrapolating outside the grid, or nothing where the data is zero
- *
- * Both the value and the flat weights use these weights.  All coordinates are
- * extrapolated first, so that None throws even where another coordinate gives zero.
- */
-std::optional<spatial_lags> spatial(const Data &d, const GeodeticField2 &field, const Numeric lat, const Numeric lon) {
+const GeodeticField2 &checked(const GeodeticField2 &field) {
   if (not field.ok())
     arts::user_error(
         "The surface field data shape {:B,} does not match its grid sizes {:B,}", field.data.shape(), field.shape());
-
-  const auto a = extrapolate(field.grid<0>(), lat, d.lat_low, d.lat_upp, "latitude"sv);
-  const auto b = extrapolate(field.grid<1>(), lon, d.lon_low, d.lon_upp, "longitude"sv);
-  if (not a or not b) return std::nullopt;
-  return spatial_lags{.lat = latlag(field.grid<0>(), *a), .lon = lonlag(field.grid<1>(), *b)};
+  return field;
 }
 
-Numeric numeric_interpolation(const Data &d, const GeodeticField2 &field, const Numeric lat, const Numeric lon) {
-  const auto s = spatial(d, field, lat, lon);
-  if (not s) return 0.0;
-  return std::visit([&data = field.data](const auto &a, const auto &b) { return lagrange_interp::interp(data, a, b); },
-                    s->lat,
-                    s->lon);
+//! The points at which the data has values, with their coordinates extrapolated as the data wants them
+const field_interp::points<2> &valid_points(const Data &d, const GeodeticField2 &field, ConstVectorView lat, ConstVectorView lon) {
+  return field_interp::valid_points<2>(lat.size(), [&](Size i) -> std::optional<Vector2> {
+    // All coordinates are extrapolated first, so that None throws even where another coordinate gives zero
+    const auto a = extrapolate(field.grid<0>(), lat[i], d.lat_low, d.lat_upp, "latitude"sv);
+    const auto b = extrapolate(field.grid<1>(), lon[i], d.lon_low, d.lon_upp, "longitude"sv);
+    if (not a or not b) return std::nullopt;
+    return Vector2{*a, *b};
+  });
 }
 
-//! The irregular grid has no edges, so the latitude and longitude extrapolations do not apply
-Numeric numeric_interpolation(const Data &, const IrregularSphericalData2 &x, const Numeric lat, const Numeric lon) {
+//! The lags of the points on the grids of the data
+auto lags(const GeodeticField2 &field, const field_interp::points<2> &p) {
+  using namespace lagrange_interp;
+  return std::tuple{field_interp::lags<grid_identity, 1>(field.grid<0>(), p.coordinate(0)),
+                    field_interp::lags<loncross, 2>(field.grid<1>(), p.coordinate(1))};
+}
+
+/** The values of the data at the points, value(i) that of point i
+ *
+ * The irregular grid has no edges, so the latitude and longitude extrapolations do not apply to it.
+ */
+void values_(auto &&value, const Data &d, const GeodeticField2 &x, ConstVectorView lat, ConstVectorView lon) {
+  const GeodeticField2 &field = checked(x);
+  const auto           &p     = valid_points(d, field, lat, lon);
+
+  const VectorView v = field_interp::value_buffer(p.index.size());
+  std::apply([&](const auto &...l) { field_interp::values(v, field.data, false, l...); }, lags(field, p));
+
+  for (Size i = 0; i < lat.size(); i++) value(i) = 0.0;
+  for (Size k = 0; k < p.index.size(); k++) value(p.index[k]) = v[k];
+}
+
+void values_(auto &&value, const Data &, const IrregularSphericalData2 &x, ConstVectorView lat, ConstVectorView lon) {
   x.check();
-  return x.interp({lat, lon});
+  for (Size i = 0; i < lat.size(); i++) value(i) = x.interp({lat[i], lon[i]});
 }
 
-Numeric numeric_interpolation(const Data &, const FunctionalData &f, const Numeric lat, const Numeric lon) {
-  return f(lat, lon);
+void values_(auto &&value, const Data &, const FunctionalData &f, ConstVectorView lat, ConstVectorView lon) {
+  for (Size i = 0; i < lat.size(); i++) value(i) = f(lat[i], lon[i]);
 }
 
-constexpr Numeric numeric_interpolation(const Data &, const Numeric x, Numeric, Numeric) { return x; }
+void values_(auto &&value, const Data &, const Numeric x, ConstVectorView lat, ConstVectorView) {
+  for (Size i = 0; i < lat.size(); i++) value(i) = x;
+}
 
-auto interpolation_function(Numeric lat, Numeric lon) {
-  return [lat, lon](const Data &data) {
-    return std::visit([&](const auto &x) { return numeric_interpolation(data, x, lat, lon); }, data.data);
-  };
+//! The value of the data at a point
+Numeric value_at(const Data &data, const Numeric lat, const Numeric lon) {
+  Numeric out{};
+  std::visit(
+      [&](const auto &x) {
+        values_([&](Size) -> Numeric & { return out; }, data, x, ConstVectorView{lat}, ConstVectorView{lon});
+      },
+      data.data);
+  return out;
 }
 }  // namespace
 
@@ -263,10 +266,34 @@ bool Field::contains(const KeyVal &key) const {
   return std::visit([this](auto &k) -> bool { return this->contains(k); }, key);
 }
 
+namespace {
+constexpr Vector2 up{180, 0};
+
+//! The latitude and longitude of the two neighbours of a point that its normal is found from, north (south at the
+//! north pole) and east of it
+std::pair<Vector2, Vector2> normal_neighbours(const Numeric lat, const Numeric lon) {
+  constexpr Numeric offset = 1e-3;
+  return {Vector2{(lat + offset > 90) ? (lat - offset) : (lat + offset), lon}, Vector2{lat, lon + offset}};
+}
+
+//! The normal of the surface at a point at the altitude alt, with its two neighbours at the altitudes alt1 and alt2
+Vector2 normal_from(const Vector2 &ellipsoid, Numeric lat, Numeric lon, Numeric alt, Numeric alt1, Numeric alt2) {
+  const auto [n1, n2] = normal_neighbours(lat, lon);
+
+  const Vector3 xyz  = to_xyz(ellipsoid, {alt, lat, lon});
+  const Vector3 xyz1 = to_xyz(ellipsoid, {alt1, n1[0], n1[1]});
+  const Vector3 xyz2 = to_xyz(ellipsoid, {alt2, n2[0], n2[1]});
+  const Vector3 r1{xyz1[0] - xyz[0], xyz1[1] - xyz[1], xyz1[2] - xyz[2]};
+  const Vector3 r2{xyz2[0] - xyz[0], xyz2[1] - xyz[1], xyz2[2] - xyz[2]};
+
+  const Vector3 dxyz{r1[1] * r2[2] - r1[2] * r2[1], r1[2] * r2[0] - r1[0] * r2[2], r1[0] * r2[1] - r1[1] * r2[0]};
+
+  return from_xyz_dxyz(xyz, dxyz);
+}
+}  // namespace
+
 Vector2 Field::normal(Numeric lat, Numeric lon, Numeric alt) const try {
   if (bad_ellipsoid()) arts::user_error("Ellipsoid must have positive axes: {:B,}", ellipsoid);
-
-  constexpr Vector2 up{180, 0};
 
   if (not contains(SurfaceKey::h)) { return up; }
 
@@ -274,28 +301,26 @@ Vector2 Field::normal(Numeric lat, Numeric lon, Numeric alt) const try {
 
   if (std::holds_alternative<Numeric>(z.data)) { return up; }
 
-  alt = std::isnan(alt) ? interpolation_function(lat, lon)(z) : alt;
+  alt = std::isnan(alt) ? value_at(z, lat, lon) : alt;
 
-  constexpr Numeric offset = 1e-3;
-  const Numeric     lat1 = (lat + offset > 90) ? (lat - offset) : (lat + offset), lon1 = lon,
-                    alt1 = interpolation_function(lat1, lon1)(z);
-  const Numeric     lat2 = lat, lon2 = lon + offset, alt2 = interpolation_function(lat2, lon2)(z);
-
-  const Vector3 xyz  = to_xyz(ellipsoid, {alt, lat, lon});
-  const Vector3 xyz1 = to_xyz(ellipsoid, {alt1, lat1, lon1});
-  const Vector3 xyz2 = to_xyz(ellipsoid, {alt2, lat2, lon2});
-  const Vector3 r1{xyz1[0] - xyz[0], xyz1[1] - xyz[1], xyz1[2] - xyz[2]};
-  const Vector3 r2{xyz2[0] - xyz[0], xyz2[1] - xyz[1], xyz2[2] - xyz[2]};
-
-  const Vector3 dxyz{r1[1] * r2[2] - r1[2] * r2[1], r1[2] * r2[0] - r1[0] * r2[2], r1[0] * r2[1] - r1[1] * r2[0]};
-
-  return from_xyz_dxyz(xyz, dxyz);
+  const auto [n1, n2] = normal_neighbours(lat, lon);
+  return normal_from(ellipsoid, lat, lon, alt, value_at(z, n1[0], n1[1]), value_at(z, n2[0], n2[1]));
 } catch (std::exception &e) {
   throw std::runtime_error(
       arts::format("Cannot find a normal to the surface at position {} {}\n{}", lat, lon, indent(e.what())));
 }
 
-Numeric Data::at(const Numeric lat, const Numeric lon) const { return interpolation_function(lat, lon)(*this); }
+void Data::at(VectorView values, ConstVectorView lat, ConstVectorView lon) const {
+  if (values.size() != lat.size() or lat.size() != lon.size())
+    arts::user_error("Cannot compute {} values of the surface data at {} latitudes and {} longitudes",
+                     values.size(),
+                     lat.size(),
+                     lon.size());
+
+  std::visit([&](const auto &x) { values_([&](Size i) -> Numeric & { return values[i]; }, *this, x, lat, lon); }, data);
+}
+
+Numeric Data::at(const Numeric lat, const Numeric lon) const { return value_at(*this, lat, lon); }
 
 Size Field::nprops() const { return props.size(); }
 Size Field::nother() const { return other.size(); }
@@ -309,28 +334,65 @@ std::vector<Field::KeyVal> Field::keys() const {
   return out;
 }
 
-Point Field::at(Numeric lat, Numeric lon) const {
-  Point out;
-
+Array<Point> Field::at(ConstVectorView lat, ConstVectorView lon) const {
   static_assert(
       sizeof(SurfaceField) == sizeof(std::unordered_map<SurfaceKey, Data>) * 2 + 2 * sizeof(Numeric),
       "The loops below must be over all keys, a size change of SurfaceField indicates that the number of keys have changed");
-  out.prop.reserve(props.size());
 
-  for (auto &[key, data] : other) out[key] = data.at(lat, lon);
-  for (auto &[key, data] : props) out[key] = data.at(lat, lon);
+  Array<Point> out(lat.size());
+  for (auto &point : out) point.prop.reserve(props.size());
 
-  out.normal = normal(lat, lon);
+  Vector values(lat.size());
+  for (auto &[key, data] : other) {
+    data.at(values, lat, lon);
+    for (Size i = 0; i < lat.size(); i++) out[i][key] = values[i];
+  }
+  for (auto &[key, data] : props) {
+    data.at(values, lat, lon);
+    for (Size i = 0; i < lat.size(); i++) out[i][key] = values[i];
+  }
+
+  if (bad_ellipsoid()) arts::user_error("Ellipsoid must have positive axes: {:B,}", ellipsoid);
+
+  // The normals, from the elevation at the points and at their two neighbours, as normal() finds them
+  const auto h = other.find(SurfaceKey::h);
+  if (h == other.end() or std::holds_alternative<Numeric>(h->second.data)) {
+    for (auto &point : out) point.normal = up;
+    return out;
+  }
+
+  const Size n = lat.size();
+  Vector     lat1(n), lon1(n), lat2(n), lon2(n), alt1(n), alt2(n);
+  for (Size i = 0; i < n; i++) {
+    const auto [n1, n2] = normal_neighbours(lat[i], lon[i]);
+    lat1[i]             = n1[0];
+    lon1[i]             = n1[1];
+    lat2[i]             = n2[0];
+    lon2[i]             = n2[1];
+  }
+  h->second.at(alt1, lat1, lon1);
+  h->second.at(alt2, lat2, lon2);
+
+  for (Size i = 0; i < n; i++) {
+    try {
+      out[i].normal = normal_from(ellipsoid, lat[i], lon[i], out[i].elevation, alt1[i], alt2[i]);
+    } catch (std::exception &e) {
+      throw std::runtime_error(
+          arts::format("Cannot find a normal to the surface at position {} {}\n{}", lat[i], lon[i], indent(e.what())));
+    }
+  }
 
   return out;
+}
+
+Point Field::at(Numeric lat, Numeric lon) const {
+  return std::move(at(ConstVectorView{lat}, ConstVectorView{lon}).front());
 }
 
 Numeric Field::single_value(const KeyVal &key, Numeric lat, Numeric lon) const {
   if (not contains(key)) arts::user_error("Surface field does not possess the key: {}", key);
 
-  const auto interp = interpolation_function(lat, lon);
-
-  return interp(this->operator[](key));
+  return value_at(this->operator[](key), lat, lon);
 }
 
 namespace {
@@ -378,49 +440,48 @@ VectorView flat_view_(FunctionalData &) { return VectorView{}; }
 }
 
 namespace {
-void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights, const Data &, const Numeric &, Numeric, Numeric) {
-  weights.emplace_back(0, 1.0);
+//! The flat weights of the data at the points, weights(i) those of point i, see flat_weight
+void weights_(auto &&weights, const Data &, const Numeric &, ConstVectorView lat, ConstVectorView) {
+  for (Size i = 0; i < lat.size(); i++) weights(i).emplace_back(0, 1.0);
 }
 
-void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
-                  const Data &,
-                  const IrregularSphericalData2 &x,
-                  const Numeric                  lat,
-                  const Numeric                  lon) {
+void weights_(auto &&weights, const Data &, const IrregularSphericalData2 &x, ConstVectorView lat, ConstVectorView lon) {
   x.check();
-  const auto w = std::get<0>(x.grids).weights({lat, lon});
-  weights.reserve(w.size());
-  for (Index i = 0; i < w.size(); ++i) weights.emplace_back(w.indx[i], w.data[i]);
+  for (Size i = 0; i < lat.size(); i++) {
+    const auto   w   = std::get<0>(x.grids).weights({lat[i], lon[i]});
+    FlatWeights &out = weights(i);
+    for (Index j = 0; j < w.size(); ++j) {
+      if (w.data[j] != 0.0) out.emplace_back(w.indx[j], w.data[j]);
+    }
+  }
 }
 
 //! Functional data has no stored values
-void flat_weight_(std::vector<std::pair<Index, Numeric>> &, const Data &, const FunctionalData &, Numeric, Numeric) {}
+void weights_(auto &&, const Data &, const FunctionalData &, ConstVectorView, ConstVectorView) {}
 
-//! The weights of the value, see spatial()
-void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
-                  const Data                             &d,
-                  const GeodeticField2                   &field,
-                  const Numeric                           lat,
-                  const Numeric                           lon) {
-  const auto s = spatial(d, field, lat, lon);
-  if (not s) return;
+void weights_(auto &&weights, const Data &d, const GeodeticField2 &x, ConstVectorView lat, ConstVectorView lon) {
+  const GeodeticField2 &field = checked(x);
+  const auto           &p     = valid_points(d, field, lat, lon);
 
-  const Index nlon = field.grid<1>().size();
-  std::visit(
-      [&](const auto &a, const auto &b) {
-        const auto w = lagrange_interp::interpweights(a, b);
-        for (Index i = 0; i < a.size(); i++) {
-          for (Index j = 0; j < b.size(); j++) weights.emplace_back(a.indx[i] * nlon + b.indx[j], w[i, j]);
-        }
-      },
-      s->lat,
-      s->lon);
+  const auto point = [&](Size k) -> FlatWeights & { return weights(p.index[k]); };
+  std::apply([&](const auto &...l) { field_interp::weights<2>(point, field.data.shape(), l...); }, lags(field, p));
 }
 }  // namespace
 
-void Data::flat_weight(std::vector<std::pair<Index, Numeric>> &weights, const Numeric &lat, const Numeric &lon) const {
+void Data::flat_weight(std::vector<FlatWeights> &weights, ConstVectorView lat, ConstVectorView lon) const {
+  weights.resize(lat.size());
+  for (auto &w : weights) w.clear();
+  std::visit([&](const auto &v) { weights_([&](Size i) -> FlatWeights & { return weights[i]; }, *this, v, lat, lon); },
+             data);
+}
+
+void Data::flat_weight(FlatWeights &weights, const Numeric &lat, const Numeric &lon) const {
   weights.clear();
-  std::visit([&](const auto &v) { flat_weight_(weights, *this, v, lat, lon); }, data);
+  std::visit(
+      [&](const auto &v) {
+        weights_([&](Size) -> FlatWeights & { return weights; }, *this, v, ConstVectorView{lat}, ConstVectorView{lon});
+      },
+      data);
 }
 
 namespace {

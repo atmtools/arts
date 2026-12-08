@@ -136,8 +136,12 @@ Optics optics(const ArrayOfPropagationPathPoint& path,
   out.particle_extinction.resize(nf, np);
   if (np == 0) return out;
 
-  const ArrayOfAtmPoint atm_path =
-      forward_atm_path(ArrayOfPropagationPathPoint(path.begin(), path.begin() + np), atm_field);
+  const ArrayOfPropagationPathPoint levels(path.begin(), path.begin() + np);
+  const ArrayOfAtmPoint             atm_path = forward_atm_path(levels, atm_field);
+
+  // The spectral atmosphere at all levels at once
+  const auto [alt, lat, lon] = path::coordinates(levels);
+  const auto spectral_path   = atm_spectral_field.at(same_frequencies(np, freq_grid), alt, lat, lon);
 
   for (Size ip = 0; ip < np; ++ip) {
     // Propagation-path LOS is the propagation direction toward the receiver;
@@ -179,7 +183,7 @@ Optics optics(const ArrayOfPropagationPathPoint& path,
     const auto receive_za_grid =
         std::make_shared<scattering::ZenithAngleGrid>(scattering::IrregularZenithAngleGrid(receive_za));
 
-    const auto spectral_point = atm_spectral_field.at(freq_grid, path[ip].pos[0], path[ip].pos[1], path[ip].pos[2]);
+    const auto& spectral_point = spectral_path[ip];
     const auto bulk_out =
         scattering_species.aro_gridded(atm_path[ip], spectral_point, freq_grid, transmit_za, delta_aa, receive_za_grid);
     const auto bulk_ret = scattering_species.aro_gridded(

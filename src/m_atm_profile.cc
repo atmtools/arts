@@ -10,21 +10,7 @@ void atm_profileExtract(ArrayOfAtmPoint     &atm_profile,
                         const Numeric       &longitude) {
   const Size N = alt_grid.size();
 
-  atm_profile.clear();
-  atm_profile.resize(N);
-
-  String error;
-#pragma omp parallel for if (not arts_omp_in_parallel())
-  for (Size i = 0; i < N; i++) {
-    try {
-      atm_profile[i] = atm_field.at(alt_grid[i], latitude, longitude);
-    } catch (const std::exception &e) {
-#pragma omp critical
-      if (error.empty()) error = e.what();
-    }
-  }
-
-  if (not error.empty()) throw std::runtime_error(error);
+  atm_profile = atm_field.at(alt_grid, Vector(N, latitude), Vector(N, longitude));
 }
 
 void atm_profileFromGrid(ArrayOfAtmPoint &atm_profile,

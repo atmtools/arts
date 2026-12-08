@@ -652,6 +652,39 @@ constexpr order_t check_limit(const Orig&                   xi,
  * Create vectors of interpolation coordinates and weights
  ******************************************************************/
 
+/** Fixed version of make_lags, into lags, which is cleared first, so that a caller reuses its allocation
+ *
+ * The lags are pushed back, so lags keeps its capacity from one call to the next.
+ */
+template <Size N, grid_transformer transform, class FlagT = lag_t<N, transform>>
+constexpr void make_lags(std::vector<FlagT>&      lags,
+                         std::span<const Numeric> xi,
+                         std::span<const Numeric> xn,
+                         Numeric                  extrapolation_limit = 0.5,
+                         const char*              info                = "UNNAMED") {
+  const order_t order = check_limit<transform, std::dynamic_extent>(xi, xn, extrapolation_limit, N, info);
+
+  lags.clear();
+  lags.reserve(xn.size());
+
+  std::visit(
+      [&]<typename grid>(const grid& ord) {
+        if (xn.empty()) return;
+
+        // The running position stays local: carried through the lags themselves, every point would wait on the
+        // store and reload of the previous point's position.  Its address must not escape either (as into
+        // emplace_back's reference parameters), or it is kept in memory all the same.
+        lags.push_back(FlagT{xi, xn.front(), ord});
+        auto indx = lags[0].indx;
+        for (Size i = 1; i < xn.size(); ++i) {
+          const Numeric x = xn[i];
+          update_pos<transform, N + 1, grid>(indx, xi, x);
+          lags.push_back(FlagT{indx, xi, x, ord});
+        }
+      },
+      order);
+}
+
 //! Fixed version of make_lags
 template <Size N, grid_transformer transform, Size Extent, class FlagT = lag_t<N, transform>>
 constexpr auto make_lags(std::span<const Numeric>         xi,
@@ -660,30 +693,13 @@ constexpr auto make_lags(std::span<const Numeric>         xi,
                          const char*                      info                = "UNNAMED") {
   constexpr bool has_dynamic_extent = Extent == std::dynamic_extent;
 
-  const order_t order = check_limit<transform, Extent>(xi, xn, extrapolation_limit, N, info);
-
   if constexpr (has_dynamic_extent) {
-    std::vector<FlagT> lags(xn.size());
-
-    std::visit(
-        [&]<typename grid>(const grid& ord) {
-          if (xn.empty()) return;
-
-          // The running position stays local: carried through the lags themselves, every point would wait on the
-          // store and reload of the previous point's position.  Its address must not escape either (as into
-          // emplace_back's reference parameters), or it is kept in memory all the same.
-          lags[0]   = FlagT{xi, xn.front(), ord};
-          auto indx = lags[0].indx;
-          for (Size i = 1; i < xn.size(); ++i) {
-            const Numeric x = xn[i];
-            update_pos<transform, N + 1, grid>(indx, xi, x);
-            lags[i] = FlagT{indx, xi, x, ord};
-          }
-        },
-        order);
-
+    std::vector<FlagT> lags;
+    make_lags<N, transform>(lags, xi, xn, extrapolation_limit, info);
     return lags;
   } else {
+    const order_t order = check_limit<transform, Extent>(xi, xn, extrapolation_limit, N, info);
+
     std::array<FlagT, Extent> lags{};
 
     if constexpr (Extent > 0) {

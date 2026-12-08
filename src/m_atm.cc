@@ -658,6 +658,20 @@ static void atm_fieldHydrostaticPressureImpl(AtmField                     &atm_f
     arts::user_error("atm_field lacks species and no default specific gas constant given");
 
   const Tensor3 scale_factor = [&]() {
+    // The atmosphere at all points of the grids at once, point (i, j, k) at (i * nlat + j) * nlon + k
+    Vector all_alt(nalt * nlat * nlon), all_lat(nalt * nlat * nlon), all_lon(nalt * nlat * nlon);
+    for (Index i = 0; i < nalt; i++) {
+      for (Index j = 0; j < nlat; j++) {
+        for (Index k = 0; k < nlon; k++) {
+          const Index ijk = (i * nlat + j) * nlon + k;
+          all_alt[ijk]    = alts[i];
+          all_lat[ijk]    = lats[j];
+          all_lon[ijk]    = lons[k];
+        }
+      }
+    }
+    const ArrayOfAtmPoint atm_points = atm_field.at(all_alt, all_lat, all_lon);
+
     Tensor3 scl(nalt, nlat, nlon);
     for (Index i = 0; i < nalt; i++) {
       for (Index j = 0; j < nlat; j++) {
@@ -666,8 +680,8 @@ static void atm_fieldHydrostaticPressureImpl(AtmField                     &atm_f
           const Numeric la = lats[j];
           const Numeric lo = lons[k];
 
-          const Numeric  g = gravity_operator(al, la, lo);
-          const AtmPoint atm_point{atm_field.at(al, la, lo)};
+          const Numeric   g         = gravity_operator(al, la, lo);
+          const AtmPoint &atm_point = atm_points[(i * nlat + j) * nlon + k];
 
           const Numeric inv_specific_gas_constant =
               has_def_r ? 1.0 / fixed_specific_gas_constant : (1e-3 * atm_point.mean_mass() / Constant::R);

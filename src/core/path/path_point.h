@@ -347,6 +347,9 @@ Numeric distance(const Vector3 pos1, const Vector3 pos2, const Vector2 ellipsoid
  */
 Vector distance(const ArrayOfPropagationPathPoint& path, const Vector2 ellipsoid);
 
+//! The altitudes, latitudes and longitudes of the points of the path, one vector each, as the fields take many points
+std::array<Vector, 3> coordinates(const ArrayOfPropagationPathPoint& path);
+
 /** Finds the zenith angle of the tangent limb at a given altitude as viewed by
  * a sensor at a given position
  *

@@ -6,6 +6,7 @@
 #include <debug.h>
 #include <enumsFieldComponent.h>
 #include <field_concepts.h>
+#include <field_interp.h>
 #include <functional_atm_field_interp.h>
 #include <hitran_species.h>
 #include <isotopologues.h>
@@ -670,75 +671,169 @@ VectorView Data::flat_view() {
 
 namespace {
 //! The derivative of the log-interpolated value v = exp(sum w ln x) by a stored x is w v / x
-void log_scale(std::vector<std::pair<Index, Numeric>> &weights, const ConstVectorView x) {
+void log_scale(FlatWeights &weights, const ConstVectorView x) {
   Numeric ln_v = 0.0;
   for (const auto &[j, w] : weights) ln_v += w * std::log(x[j]);
   const Numeric v = std::exp(ln_v);
   for (auto &[j, w] : weights) w *= v / x[j];
 }
 
-void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
-                  const GeodeticField3                   &data,
-                  Numeric                                 alt,
-                  Numeric                                 lat,
-                  Numeric                                 lon,
-                  bool                                    log) {
-  interp::flat_weight(weights, data, alt, lat, lon);
-  if (log) log_scale(weights, data.data.view_as(data.data.size()));
+const GeodeticField3 &checked(const GeodeticField3 &f) {
+  if (not f.ok())
+    arts::user_error(
+        "The atmospheric field data shape {:B,} does not match its grid sizes {:B,}", f.data.shape(), f.shape());
+  return f;
 }
 
-void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
-                  const IrregularSphericalData3          &data,
-                  Numeric                                 alt,
-                  Numeric                                 lat,
-                  Numeric                                 lon,
-                  bool                                    log) {
-  data.check();
-  const auto  w = std::get<1>(data.grids).weights({lat, lon});
-  const Index n = static_cast<Index>(std::get<1>(data.grids).size());
+const IrregularSphericalData3 &checked(const IrregularSphericalData3 &f) {
+  f.check();
+  return f;
+}
 
-  std::visit(
-      [&](const auto &al) {
-        for (Index i = 0; i < al.size(); i++) {
-          for (Index j = 0; j < w.size(); j++) weights.emplace_back(al.indx[i] * n + w.indx[j], al.data[i] * w.data[j]);
-        }
+//! The points at which the data has values, with their coordinates extrapolated as the data wants them
+const field_interp::points<3> &valid_points(const Data &d, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) {
+  if (alt.size() != lat.size() or alt.size() != lon.size())
+    arts::user_error("The coordinates of the points have different sizes: {} altitudes, {} latitudes, {} longitudes",
+                     alt.size(),
+                     lat.size(),
+                     lon.size());
+  return field_interp::valid_points<3>(alt.size(), [&](Size i) { return extrapolated(d, alt[i], lat[i], lon[i]); });
+}
+
+//! The lags of the points on the grids of the data
+auto lags(const GeodeticField3 &gf3, const field_interp::points<3> &p) {
+  using namespace lagrange_interp;
+  return std::tuple{field_interp::lags<grid_identity, 0>(gf3.grid<0>(), p.coordinate(0)),
+                    field_interp::lags<grid_identity, 1>(gf3.grid<1>(), p.coordinate(1)),
+                    field_interp::lags<loncross, 2>(gf3.grid<2>(), p.coordinate(2))};
+}
+
+//! The value of the irregular data at a point, log interpolated if the data is
+Numeric irregular_value(const Data &d, const IrregularSphericalData3 &f, Numeric alt, Numeric lat, Numeric lon) {
+  const auto w = std::get<1>(f.grids).weights({lat, lon});
+  return std::visit(
+      [&](const auto &a) {
+        return d.log_interpolation ? lagrange_interp::interp<lagrange_interp::log_transform>(f.data, a, w)
+                                   : lagrange_interp::interp(f.data, a, w);
       },
-      interp::altlag(std::get<0>(data.grids), alt));
-
-  if (log) log_scale(weights, data.data.view_as(data.data.size()));
+      interp::altlag(std::get<0>(f.grids), alt));
 }
 
-//! The value is the same with and without log interpolation
-void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights, Numeric, Numeric, Numeric, Numeric, bool) {
-  weights.emplace_back(0, 1.0);
+/** The values, value(i) = the value at point i, or the flat weights, weights(i) = those of point i, of the data at
+ * the points
+ */
+void values_(auto &&value, const Data &d, const GeodeticField3 &x, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) {
+  const GeodeticField3 &gf3 = checked(x);
+  const auto           &p   = valid_points(d, alt, lat, lon);
+
+  const VectorView v = field_interp::value_buffer(p.index.size());
+  std::apply([&](const auto &...l) { field_interp::values(v, gf3.data, d.log_interpolation, l...); }, lags(gf3, p));
+
+  for (Size i = 0; i < alt.size(); i++) value(i) = 0.0;
+  for (Size k = 0; k < p.index.size(); k++) value(p.index[k]) = v[k];
 }
 
-//! Functional data is not log interpolated
-void flat_weight_(std::vector<std::pair<Index, Numeric>> &weights,
-                  const FunctionalData                   &f,
-                  Numeric                                 alt,
-                  Numeric                                 lat,
-                  Numeric                                 lon,
-                  bool) {
-  weights.append_range(ternary::get_w(f.f, alt, lat, lon));
+void values_(auto &&value, const Data &d, const IrregularSphericalData3 &x, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) {
+  const IrregularSphericalData3 &f = checked(x);
+  const auto                    &p = valid_points(d, alt, lat, lon);
+
+  for (Size i = 0; i < alt.size(); i++) value(i) = 0.0;
+  for (Size k = 0; k < p.index.size(); k++)
+    value(p.index[k]) = irregular_value(d, f, p.x[0][k], p.x[1][k], p.x[2][k]);
+}
+
+//! A constant has no limits, so it is the same everywhere
+void values_(auto &&value, const Data &, const Numeric num, ConstVectorView alt, ConstVectorView, ConstVectorView) {
+  for (Size i = 0; i < alt.size(); i++) value(i) = num;
+}
+
+//! Functional data has no limits, so its coordinates are never extrapolated
+void values_(auto &&value, const Data &, const FunctionalData &fd, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) {
+  for (Size i = 0; i < alt.size(); i++) value(i) = fd(alt[i], lat[i], lon[i]);
+}
+
+void weights_(auto &&weights, const Data &d, const GeodeticField3 &x, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) {
+  const GeodeticField3 &gf3 = checked(x);
+  const auto           &p   = valid_points(d, alt, lat, lon);
+
+  const auto point = [&](Size k) -> FlatWeights & { return weights(p.index[k]); };
+  std::apply([&](const auto &...l) { field_interp::weights<3>(point, gf3.data.shape(), l...); }, lags(gf3, p));
+
+  if (d.log_interpolation) {
+    for (Size k = 0; k < p.index.size(); k++) log_scale(point(k), gf3.data.view_as(gf3.data.size()));
+  }
+}
+
+void weights_(auto &&weights, const Data &d, const IrregularSphericalData3 &x, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) {
+  const IrregularSphericalData3 &f = checked(x);
+  const auto                    &p = valid_points(d, alt, lat, lon);
+  const Index                    n = static_cast<Index>(std::get<1>(f.grids).size());
+
+  for (Size k = 0; k < p.index.size(); k++) {
+    FlatWeights &w = weights(p.index[k]);
+    const auto   h = std::get<1>(f.grids).weights({p.x[1][k], p.x[2][k]});
+    std::visit(
+        [&](const auto &a) {
+          for (Index i = 0; i < a.size(); i++) {
+            for (Index j = 0; j < h.size(); j++) {
+              if (a.data[i] * h.data[j] != 0.0) w.emplace_back(a.indx[i] * n + h.indx[j], a.data[i] * h.data[j]);
+            }
+          }
+        },
+        interp::altlag(std::get<0>(f.grids), p.x[0][k]));
+    if (d.log_interpolation) log_scale(w, f.data.view_as(f.data.size()));
+  }
+}
+
+//! A constant has no limits, so it is the same everywhere; it is the same with and without log interpolation
+void weights_(auto &&weights, const Data &, const Numeric, ConstVectorView alt, ConstVectorView, ConstVectorView) {
+  for (Size i = 0; i < alt.size(); i++) weights(i).emplace_back(0, 1.0);
+}
+
+//! Functional data is not log interpolated and has no limits; its weights are those of its own state, if it has one
+void weights_(auto &&weights, const Data &, const FunctionalData &f, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) {
+  for (Size i = 0; i < alt.size(); i++) weights(i).append_range(ternary::get_w(f.f, alt[i], lat[i], lon[i]));
 }
 }  // namespace
 
-void Data::flat_weight(std::vector<std::pair<Index, Numeric>> &weights,
-                       const Numeric                           alt,
-                       const Numeric                           lat,
-                       const Numeric                           lon) const {
+void Data::at(VectorView values, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const {
+  if (values.size() != alt.size())
+    arts::user_error("Cannot compute {} values of the atmospheric data at {} points", values.size(), alt.size());
+
+  std::visit([&](const auto &d) { values_([&](Size i) -> Numeric & { return values[i]; }, *this, d, alt, lat, lon); },
+             data);
+}
+
+Numeric Data::at(const Numeric alt, const Numeric lat, const Numeric lon) const {
+  Numeric value{};
+  std::visit(
+      [&](const auto &d) {
+        values_([&](Size) -> Numeric & { return value; }, *this, d, ConstVectorView{alt}, ConstVectorView{lat}, ConstVectorView{lon});
+      },
+      data);
+  return value;
+}
+
+Numeric Data::at(const Vector3 pos) const { return at(pos[0], pos[1], pos[2]); }
+
+void Data::flat_weight(std::vector<FlatWeights> &weights, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const {
+  weights.resize(alt.size());
+  for (auto &w : weights) w.clear();
+  std::visit(
+      [&](const auto &d) { weights_([&](Size i) -> FlatWeights & { return weights[i]; }, *this, d, alt, lat, lon); },
+      data);
+}
+
+void Data::flat_weight(FlatWeights &weights, const Numeric alt, const Numeric lat, const Numeric lon) const {
   weights.clear();
-
-  const auto pos = extrapolated(*this, alt, lat, lon);
-  if (not pos) return;
-
-  std::visit([&](auto &v) { flat_weight_(weights, v, (*pos)[0], (*pos)[1], (*pos)[2], log_interpolation); }, data);
+  std::visit(
+      [&](const auto &d) {
+        weights_([&](Size) -> FlatWeights & { return weights; }, *this, d, ConstVectorView{alt}, ConstVectorView{lat}, ConstVectorView{lon});
+      },
+      data);
 }
 
-void Data::flat_weight(std::vector<std::pair<Index, Numeric>> &weights, const Vector3 pos) const {
-  flat_weight(weights, pos[0], pos[1], pos[2]);
-}
+void Data::flat_weight(FlatWeights &weights, const Vector3 pos) const { flat_weight(weights, pos[0], pos[1], pos[2]); }
 
 namespace {
 bool ok_(const GeodeticField3 &v) {
@@ -845,81 +940,59 @@ bool operator==(const QuantumLevelIdentifier &key, const AtmKeyVal &keyval) { re
 bool operator==(const ScatteringSpeciesProperty &key, const AtmKeyVal &keyval) { return cmp(keyval, key); }
 
 namespace Atm {
-namespace interp {
-template <lagrange_interp::value_transformer transform>
-Numeric get(const IrregularSphericalData3 &f, const Numeric alt, const Numeric lat, const Numeric lon) {
-  f.check();
-  const auto w = std::get<1>(f.grids).weights({lat, lon});
-  return std::visit([&data = f.data, &w](const auto &al) { return lagrange_interp::interp<transform>(data, al, w); },
-                    altlag(std::get<0>(f.grids), alt));
-}
 
 namespace {
-struct PositionalNumeric {
-  const FieldData &data;
-  const Numeric    alt;
-  const Numeric    lat;
-  const Numeric    lon;
-  const bool       log;
-
-  operator Numeric() const {
-    if (log) {
-      return std::visit([&](auto &d) { return get<lagrange_interp::log_transform>(d, alt, lat, lon); }, data);
-    }
-
-    return std::visit([&](auto &d) { return get<lagrange_interp::value_identity>(d, alt, lat, lon); }, data);
-  }
-};
-}  // namespace
-}  // namespace interp
-
-Numeric Data::at(const Numeric alt, const Numeric lat, const Numeric lon) const {
-  const auto pos = extrapolated(*this, alt, lat, lon);
-  if (not pos) return 0.0;
-
-  return interp::PositionalNumeric{
-      .data = data, .alt = (*pos)[0], .lat = (*pos)[1], .lon = (*pos)[2], .log = log_interpolation};
-}
-
-Numeric Data::at(const Vector3 pos) const { return at(pos[0], pos[1], pos[2]); }
-
-namespace {
-Numeric point_at_error(const Data &data, const Numeric alt, const Numeric lat, const Numeric lon, const auto &key) try {
-  return data.at(alt, lat, lon);
+//! The values of the data of the key at the positions, into values, with the key in the error
+void values_at(VectorView values, const Data &data, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon, const auto &key) try {
+  data.at(values, alt, lat, lon);
 } catch (std::exception &e) {
   throw std::runtime_error(arts::format("Error while getting value for key {}: {}", key, e.what()));
 }
 }  // namespace
 
-Point Field::at(const Numeric alt, const Numeric lat, const Numeric lon) const try {
-  if (alt > top_of_atmosphere)
-    arts::user_error(
-        "Cannot get values above the top of the atmosphere, which is at: {}"
-        " m.\nYour max input altitude is: {} m.",
-        top_of_atmosphere,
-        alt);
-
-  Point out;
+Array<Point> Field::at(ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const try {
+  for (const Numeric a : alt) {
+    if (a > top_of_atmosphere)
+      arts::user_error(
+          "Cannot get values above the top of the atmosphere, which is at: {}"
+          " m.\nYour max input altitude is: {} m.",
+          top_of_atmosphere,
+          a);
+  }
 
   static_assert(
       sizeof(AtmField) == sizeof(std::unordered_map<AtmKey, Data>) * 5 + sizeof(Numeric),
       "The loops below must be over all keys, a size change of AtmField indicates that the number of keys have changed");
-  out.specs.reserve(specs.size());
-  out.isots.reserve(isots.size());
-  out.nlte.reserve(nlte.size());
-  out.ssprops.reserve(ssprops.size());
 
-  for (auto &[key, data] : other) { out[key] = point_at_error(data, alt, lat, lon, key); }
+  // The isotopologue ratios of the points are those of the field only, see atm_fieldInit
+  Array<Point> out(alt.size(), Point{IsoRatioOption::None});
+  for (auto &point : out) {
+    point.specs.reserve(specs.size());
+    point.isots.reserve(isots.size());
+    point.nlte.reserve(nlte.size());
+    point.ssprops.reserve(ssprops.size());
+  }
 
-  for (auto &[key, data] : specs) { out[key] = point_at_error(data, alt, lat, lon, key); }
+  Vector     values(alt.size());
+  const auto fill = [&](const auto &map) {
+    for (auto &[key, data] : map) {
+      values_at(values, data, alt, lat, lon, key);
+      for (Size i = 0; i < alt.size(); i++) out[i][key] = values[i];
+    }
+  };
 
-  for (auto &[key, data] : isots) { out[key] = point_at_error(data, alt, lat, lon, key); }
-
-  for (auto &[key, data] : nlte) { out[key] = point_at_error(data, alt, lat, lon, key); }
-
-  for (auto &[key, data] : ssprops) { out[key] = point_at_error(data, alt, lat, lon, key); }
+  fill(other);
+  fill(specs);
+  fill(isots);
+  fill(nlte);
+  fill(ssprops);
 
   return out;
+}
+ARTS_METHOD_ERROR_CATCH
+
+Point Field::at(const Numeric alt, const Numeric lat, const Numeric lon) const try {
+  return std::move(at(ConstVectorView{alt}, ConstVectorView{lat}, ConstVectorView{lon}).front());
 }
 ARTS_METHOD_ERROR_CATCH
 

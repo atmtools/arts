@@ -12,6 +12,20 @@ SubsurfaceSpectralPoint subsurface_spectral_point(const SubsurfaceSpectralField&
   return subsurf_spectral_field.at(freq_grid, point.altitude() - h, lat, lon);
 }
 
+Array<SubsurfaceSpectralPoint> subsurface_spectral_profile(const SubsurfaceSpectralField&     subsurf_spectral_field,
+                                                           const SurfaceField&                surf_field,
+                                                           const AscendingGrid&               freq_grid,
+                                                           const ArrayOfPropagationPathPoint& path) {
+  if (not surf_field.contains(SurfaceKey::h)) arts::user_error("The surface field has no elevation");
+
+  auto [alt, lat, lon] = path::coordinates(path);
+  Vector h(path.size());
+  surf_field[SurfaceKey::h].at(h, lat, lon);
+  alt -= h;
+
+  return subsurf_spectral_field.at(same_frequencies(path.size(), freq_grid), alt, lat, lon);
+}
+
 ComplexVector subsurface_refractive_index(const SubsurfaceSpectralPoint& point, const Size nf) {
   const Vector& refractive_index = point[SubsurfaceSpectralPropertyTag{"refractive index"}];
   const Vector& loss_tangent     = point[SubsurfaceSpectralPropertyTag{"loss tangent"}];

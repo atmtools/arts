@@ -16,37 +16,17 @@ ArrayOfAtmPoint &atm_path_resize(ArrayOfAtmPoint &atm_path, const ArrayOfPropaga
 }
 
 void forward_atm_path(ArrayOfAtmPoint &atm_path, const ArrayOfPropagationPathPoint &rad_path, const AtmField &atm) {
-  std::string error{};
-
-  atm_path.resize(atm_path.size());
-
-#pragma omp parallel for
+  // A point that is not in the atmosphere takes the atmosphere at its top
+  auto [alt, lat, lon] = path::coordinates(rad_path);
   for (Size i = 0; i < rad_path.size(); i++) {
-    auto &pp = rad_path[i];
-    auto &ap = atm_path[i];
-    try {
-      if (pp.has(PathPositionType::atm)) {
-        ap = atm.at(pp.pos);
-      } else {
-        ap = atm.at(atm.top_of_atmosphere, pp.pos[1], pp.pos[2]);
-      }
-    } catch (const std::exception &e) {
-#pragma omp critical
-      if (error.empty()) {
-        error = arts::format(
-            R"(Error extracting atmospheric point from path at index {}:
-pos: {:B,}
-los: {:B,}
-Error message: {})",
-            i,
-            pp.pos,
-            pp.los,
-            e.what());
-      }
-    }
+    if (not rad_path[i].has(PathPositionType::atm)) alt[i] = atm.top_of_atmosphere;
   }
 
-  if (not error.empty()) arts::user_error(error);
+  try {
+    atm_path = atm.at(alt, lat, lon);
+  } catch (const std::exception &e) {
+    arts::user_error("Error extracting the atmospheric points of a path of {} points:\n{}", rad_path.size(), e.what());
+  }
 }
 
 ArrayOfAtmPoint forward_atm_path(const ArrayOfPropagationPathPoint &rad_path, const AtmField &atm) {
@@ -120,9 +100,10 @@ void extract1D(ArrayOfAtmPoint &atm_path,
   if (lon_grid.size() != 1 and lon_grid.size() != n)
     arts::user_error("The longitude grid must have 1 or {} (the path size) points, got {}", n, lon_grid.size());
 
-  const auto at = [](const Vector &x, const Size i) { return x.size() > 1 ? x[i] : x.front(); };
+  // A grid of one point is the same at all points
+  const auto all = [n](const Vector &x) { return x.size() > 1 ? x : Vector(n, x.front()); };
 
-  for (Size i = 0; i < n; i++) { atm_path[i] = atm_field.at(at(z_grid, i), at(lat_grid, i), at(lon_grid, i)); }
+  atm_path = atm_field.at(all(z_grid), all(lat_grid), all(lon_grid));
 }
 }  // namespace
 
