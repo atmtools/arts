@@ -30,6 +30,18 @@ struct PixelGrid {
   [[nodiscard]] Size size() const;
 };
 
+//! Sampled lines of sight and decomposed beam/polarization weights for a single-beam antenna
+struct BeamSamples {
+  PosLosVector         geometry;
+  Vector               pure_weights;        //!< Pattern gain at each sample
+  Vector               area_weights;        //!< Solid angle [sr] of each sample's cell
+  Vector               beam_weights;        //!< Normalized pure_weights * area_weights
+  std::vector<Muelmat> polarization_basis;  //!< Carried Stokes rotation from boresight to each sample
+
+  //! Polarization response at each sample for a given boresight response and instrument roll [deg]
+  [[nodiscard]] std::vector<Stokvec> polarized_weights(const Stokvec& response, Numeric roll = 0.0) const;
+};
+
 //! A 2D gridded antenna pattern on local zenith and azimuth offsets.
 struct GriddedAntennaPattern;
 
@@ -44,6 +56,9 @@ struct GaussianAiryAntenna;
 
 //! A 2D Gaussian antenna pattern on a rectangular grid of angular offsets.
 struct GaussianRectangularAntenna;
+
+//! A Gaussian sampler projected onto the planet disk, limb, and a single space ray.
+struct GaussianProjectionSampler;
 
 //! A camera: a grid of pixels, each with the same beam.
 struct CameraAntenna;
@@ -78,6 +93,12 @@ struct GriddedAntennaPattern {
   //! One pixel at the boresight
   [[nodiscard]] PixelGrid pixels() const;
 
+  //! Sampled lines of sight and decomposed weights (pure gain, cell solid angle, normalized beam, polarization basis)
+  [[nodiscard]] BeamSamples sample(const Vector3& pos,
+                                   const Vector2& bore_los,
+                                   const Vector2& ell,
+                                   Numeric        roll = 0.0) const;
+
   [[nodiscard]] Sensor operator()(std::span<const Channel> channels,
                                   std::span<const Stokvec> responses,
                                   const Vector3&           pos,
@@ -102,6 +123,12 @@ struct GaussianAntenna {
 
   //! One pixel at the boresight
   [[nodiscard]] PixelGrid pixels() const;
+
+  //! Sampled lines of sight and decomposed weights (pure gain, cell solid angle, normalized beam, polarization basis)
+  [[nodiscard]] BeamSamples sample(const Vector3& pos,
+                                   const Vector2& bore_los,
+                                   const Vector2& ell,
+                                   Numeric        roll = 0.0) const;
 
   [[nodiscard]] Sensor operator()(std::span<const Channel> channels,
                                   std::span<const Stokvec> responses,
@@ -131,6 +158,12 @@ struct GaussianRectangularAntenna {
 
   //! One pixel at the boresight
   [[nodiscard]] PixelGrid pixels() const;
+
+  //! Sampled lines of sight and decomposed weights (pure gain, cell solid angle, normalized beam, polarization basis)
+  [[nodiscard]] BeamSamples sample(const Vector3& pos,
+                                   const Vector2& bore_los,
+                                   const Vector2& ell,
+                                   Numeric        roll = 0.0) const;
 
   [[nodiscard]] Sensor operator()(std::span<const Channel> channels,
                                   std::span<const Stokvec> responses,
@@ -172,9 +205,44 @@ struct GaussianAiryAntenna {
   [[nodiscard]] Numeric std(Numeric frequency) const;
 };
 
+/** A Gaussian sampler projected onto the planet disk, limb, and a single deep-space ray
+ *
+ *  Projects the planet ellipsoid from the sensor position, sampling the planet disk
+ *  with geometrically denser points towards the surface limb, sampling each altitude
+ *  level in the limb between surface and TOA, and representing all deep-space
+ *  directions within max_std with a single space ray carrying the integrated
+ *  Gaussian weight of deep space.
+ */
+struct GaussianProjectionSampler {
+  AscendingGrid altitudes;
+  Size          n_disk{16};
+  Size          n_azi{36};
+  Numeric       std{};      // [deg]
+  Numeric       max_std{};  // [deg]
+
+  [[nodiscard]] PixelGrid pixels() const;
+
+  //! Sampled lines of sight and decomposed weights (pure gain, cell solid angle, normalized beam, polarization basis)
+  [[nodiscard]] BeamSamples sample(const Vector3& pos,
+                                   const Vector2& bore_los,
+                                   const Vector2& ell,
+                                   Numeric        roll = 0.0) const;
+
+  [[nodiscard]] Sensor operator()(std::span<const Channel> channels,
+                                  std::span<const Stokvec> responses,
+                                  const Vector3&           pos,
+                                  const Vector2&           bore_los,
+                                  const Vector2&           ell,
+                                  Numeric                  roll) const;
+};
+
 //! The kinds of antenna pattern that are a single beam
-using BeamPattern = std::
-    variant<PencilBeamAntenna, GaussianAntenna, GaussianAiryAntenna, GriddedAntennaPattern, GaussianRectangularAntenna>;
+using BeamPattern = std::variant<PencilBeamAntenna,
+                                 GaussianAntenna,
+                                 GaussianAiryAntenna,
+                                 GriddedAntennaPattern,
+                                 GaussianRectangularAntenna,
+                                 GaussianProjectionSampler>;
 
 /** A camera: a grid of pixels in CCD coordinates, each with the same beam
  *
@@ -243,7 +311,8 @@ using AntennaPattern = std::variant<PencilBeamAntenna,
                                     GaussianAiryAntenna,
                                     GriddedAntennaPattern,
                                     CameraAntenna,
-                                    GaussianRectangularAntenna>;
+                                    GaussianRectangularAntenna,
+                                    GaussianProjectionSampler>;
 
 /** The direction of the instrument's zero azimuth offset at the boresight after a roll [deg], an ECEF unit vector
  *
@@ -438,6 +507,40 @@ template <> struct xml_io_stream<sensor::GaussianRectangularAntenna> {
                     std::string_view                          name  = ""sv);
 
   static void read(std::istream& is, sensor::GaussianRectangularAntenna& n, bifstream* pbifs = nullptr);
+};
+
+// GaussianProjectionSampler format tags and XML I/O
+
+template <> struct std::formatter<sensor::GaussianProjectionSampler> {
+  format_tags tags;
+
+  [[nodiscard]] constexpr auto& inner_fmt() { return *this; }
+  [[nodiscard]] constexpr auto& inner_fmt() const { return *this; }
+
+  constexpr std::format_parse_context::iterator parse(std::format_parse_context& ctx) {
+    return parse_format_tags(tags, ctx);
+  }
+
+  template <class FmtContext>
+  FmtContext::iterator format(const sensor::GaussianProjectionSampler& v, FmtContext& ctx) const {
+    auto sep = tags.sep();
+    return tags.format(ctx, v.altitudes, sep, v.n_disk, sep, v.n_azi, sep, v.std, sep, v.max_std);
+  }
+};
+
+template <> struct xml_io_stream_name<sensor::GaussianProjectionSampler> {
+  static constexpr std::string_view name = "SensorGaussianProjectionSampler";
+};
+
+template <> struct xml_io_stream<sensor::GaussianProjectionSampler> {
+  static constexpr std::string_view type_name = xml_io_stream_name_v<sensor::GaussianProjectionSampler>;
+
+  static void write(std::ostream&                            os,
+                    const sensor::GaussianProjectionSampler& n,
+                    bofstream*                               pbofs = nullptr,
+                    std::string_view                         name  = ""sv);
+
+  static void read(std::istream& is, sensor::GaussianProjectionSampler& n, bifstream* pbifs = nullptr);
 };
 
 // GaussianAiryAntenna format tags and XML I/O
