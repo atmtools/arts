@@ -1,12 +1,12 @@
-import io
 import logging
 import os
 import shutil
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
-import zipfile
 from html.parser import HTMLParser
 
 if os.environ.get("DEBUG_DOWNLOADING") is not None:
@@ -20,6 +20,9 @@ if os.environ.get("DEBUG_DOWNLOADING") is not None:
 else:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
+# Seconds. Applies per socket operation for urllib and to the whole git call.
+NETWORK_TIMEOUT = 600
+
 
 def download_file(url, destination, nretry=1):
     """Download a file from a URL to a destination file."""
@@ -29,7 +32,7 @@ def download_file(url, destination, nretry=1):
     for attempt in range(nretry + 1):
         try:
             req = urllib.request.Request(url)
-            with urllib.request.urlopen(req) as response:
+            with urllib.request.urlopen(req, timeout=NETWORK_TIMEOUT) as response:
                 with open(destination, "wb") as file:
                     while True:
                         chunk = response.read(8192)
@@ -55,40 +58,6 @@ def download_file(url, destination, nretry=1):
     return False
 
 
-def download_to_memory(url, nretry=1):
-    """Download data from a URL into a BytesIO buffer."""
-    backoff_factor = 1
-    status_forcelist = [500, 502, 503, 504]
-
-    for attempt in range(nretry + 1):
-        try:
-            req = urllib.request.Request(url)
-            with urllib.request.urlopen(req) as response:
-                buf = io.BytesIO()
-                while True:
-                    chunk = response.read(8192)
-                    if not chunk:
-                        break
-                    buf.write(chunk)
-                buf.seek(0)
-                return buf
-        except urllib.error.HTTPError as err:
-            if err.code in status_forcelist and attempt < nretry:
-                time.sleep(backoff_factor * (2**attempt))
-                continue
-            logging.error(f"Download failed: {err}")
-            return None
-        except urllib.error.URLError as err:
-            if attempt < nretry:
-                time.sleep(backoff_factor * (2**attempt))
-                continue
-            logging.error(f"Download failed: {err}")
-            return None
-        except Exception as err:
-            logging.error(f"Download failed: {err}")
-            return None
-
-
 class SVNIndexParser(HTMLParser):
     """Parse Apache SVN directory listing HTML for file links."""
 
@@ -108,16 +77,13 @@ class SVNIndexParser(HTMLParser):
             ):
                 self.entries.append(href)
 
-    def error(self, message):
-        pass
-
 
 def list_svn_dir(url):
     """Return list of entry names from an SVN directory listing URL."""
     index_url = url if url.endswith("/") else (url + "/")
     try:
         req = urllib.request.Request(index_url)
-        with urllib.request.urlopen(req) as response:
+        with urllib.request.urlopen(req, timeout=NETWORK_TIMEOUT) as response:
             html = response.read().decode("utf-8", errors="replace")
     except Exception as e:
         logging.warning(f"Failed to list SVN directory {index_url}: {e}")
@@ -147,102 +113,136 @@ def list_directory_svn(svn_base_url, path):
     return files
 
 
-def download_folder_zip(rel_path, basedir, baseurl):
-    """Download a folder as a ZIP archive and extract in-place."""
-    dest_dir = os.path.join(basedir, rel_path.rstrip("/"))
-    if os.path.isdir(dest_dir):
-        logging.debug(
-            f"Skipping {rel_path}, directory exists at {os.path.abspath(dest_dir)}"
-        )
-        return True
+def item_exists(rel_path, basedir):
+    """Check whether a file list entry is already present below basedir."""
+    path = os.path.join(basedir, rel_path.rstrip("/"))
+    if rel_path.endswith("/"):
+        return os.path.isdir(path)
+    return os.path.exists(path)
 
-    raw_marker = "/-/raw/"
-    idx = baseurl.find(raw_marker)
-    if idx == -1:
-        logging.error(f"Cannot derive archive URL from baseurl {baseurl}")
-        return False
 
-    project_base = baseurl[:idx]
-    repo_name = project_base[project_base.rfind("/") + 1 :]
-    archive_url = (
-        f"{project_base}/-/archive/main/{repo_name}-main.zip"
-        f"?ref_type=heads&path={rel_path.rstrip('/')}"
+def run_git(args, cwd=None, stdin=None, timeout=None):
+    """Run git non-interactively and return the completed process."""
+    env = os.environ.copy()
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        env=env,
+        input=stdin,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
     )
 
-    zip_buffer = download_to_memory(archive_url)
-    if zip_buffer is None:
+
+def copy_from_checkout(rel_path, checkout_root, dest_root):
+    """Copy one file list entry out of a sparse Git checkout."""
+    rel = rel_path.rstrip("/")
+    src = os.path.join(checkout_root, rel)
+    dst = os.path.join(dest_root, rel)
+    if rel_path.endswith("/"):
+        shutil.copytree(src, dst, dirs_exist_ok=True)
+    else:
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(src, dst)
+
+
+def download_via_git(items, basedir, repo_url):
+    """Download files and folders with one shallow, sparse Git clone.
+
+    Only the requested paths are checked out and copied, so no .git
+    directory ends up in the testdata tree. A single attempt is made on
+    purpose: retrying against a rejecting server can get clients blocked.
+    """
+    if shutil.which("git") is None:
+        logging.warning("git is not available, cannot use sparse checkout")
         return False
 
-    try:
-        with zipfile.ZipFile(zip_buffer) as z:
-            # Detect the actual archive root prefix dynamically
-            top_levels = {
-                name.split("/")[0] + "/" for name in z.namelist() if "/" in name
-            }
-            if len(top_levels) != 1:
-                raise RuntimeError(
-                    f"Unexpected ZIP structure, top levels: {top_levels}"
-                )
-            archive_root = next(iter(top_levels))
-            target_prefix = archive_root + rel_path.rstrip("/") + "/"
-
-            extracted_files = []
-            for member in z.namelist():
-                if not member.startswith(target_prefix):
-                    continue
-                if member.endswith("/"):
-                    continue
-                inner = member[len(target_prefix) :]
-                if not inner:
-                    continue
-                final_path = os.path.join(dest_dir, inner)
-                os.makedirs(os.path.dirname(final_path), exist_ok=True)
-                with z.open(member) as src, open(final_path, "wb") as dst:
-                    shutil.copyfileobj(src, dst)
-                extracted_files.append(os.path.join(rel_path, inner))
-        logging.info(
-            "Downloaded and extracted:\n%s",
-            "\n".join(extracted_files),
+    missing = [item for item in items if not item_exists(item, basedir)]
+    if not missing:
+        logging.debug(
+            "All requested items already exist in %s",
+            os.path.abspath(basedir),
         )
         return True
-    except Exception as e:
-        logging.error(f"Failed to extract ZIP for {rel_path}: {e}")
+
+    os.makedirs(basedir, exist_ok=True)
+    tmpdir = tempfile.mkdtemp(
+        prefix="arts-testdata-",
+        dir=os.path.dirname(os.path.abspath(basedir)),
+    )
+    try:
+        logging.info("Cloning %s (depth 1, sparse)...", repo_url)
+        clone = run_git(
+            [
+                "clone",
+                "--depth",
+                "1",
+                "--single-branch",
+                "--filter=blob:none",
+                "--sparse",
+                repo_url,
+                tmpdir,
+            ],
+            timeout=NETWORK_TIMEOUT,
+        )
+
+        # The client records remote.origin.partialclonefilter whether or not the
+        # server honoured the filter, so the clone's own warning is the only
+        # reliable sign that the filter was ignored.
+        if "filtering not recognized" in clone.stderr:
+            logging.warning(
+                "Server ignored the blob filter, so this clone may be larger "
+                "than expected"
+            )
+
+        # A leading slash anchors each pattern to the repository root.
+        # Entries ending in "/" are directories, the others are files.
+        patterns = "".join(f"/{item}\n" for item in missing)
+        run_git(
+            ["sparse-checkout", "set", "--no-cone", "--stdin"],
+            cwd=tmpdir,
+            stdin=patterns,
+            timeout=NETWORK_TIMEOUT,
+        )
+
+        for item in missing:
+            copy_from_checkout(item, tmpdir, basedir)
+            logging.info(f"Downloaded {item}")
+        return True
+    except subprocess.TimeoutExpired:
+        logging.error("git clone timed out after %s seconds", NETWORK_TIMEOUT)
         return False
+    except (subprocess.CalledProcessError, OSError) as err:
+        stderr = getattr(err, "stderr", None)
+        if stderr:
+            logging.error(f"git failed: {stderr.strip()}")
+        else:
+            logging.error(f"git failed: {err}")
+        return False
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
 
 
-def download_item(rel_path, basedir, primary_url, fallback_url):
-    """Download a single file if it doesn't already exist."""
-    global use_fallback
-    f = f"{basedir}/{rel_path}"
+def download_via_svn(rel_path, basedir, baseurl):
+    """Download a single file from SVN if it doesn't already exist."""
+    f = os.path.join(basedir, rel_path)
     if os.path.exists(f):
         logging.debug(f"Skipping {rel_path}, exists at {os.path.abspath(f)}")
         return True
 
-    os.makedirs(os.path.split(f)[0], exist_ok=True)
-
-    if not use_fallback:
-        if download_file(f"{primary_url}{rel_path}", f):
-            logging.info(f"Downloaded {rel_path}")
-            return True
-
-        logging.warning(
-            f"Failed to download file {rel_path} from {primary_url}, "
-            f"trying fallback URL {fallback_url}"
-        )
-        use_fallback = True
-
-    if download_file(f"{fallback_url}{rel_path}", f):
-        logging.info(f"Downloaded {rel_path} (fallback)")
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    if download_file(f"{baseurl}{rel_path}", f):
+        logging.info(f"Downloaded {rel_path} (SVN fallback)")
         return True
 
     return False
 
 
-# If any download fails, use the fallback URL for all remaining downloads
-use_fallback = False
-
-xml = "https://gitlab.rrz.uni-hamburg.de/atmtools/arts-xml-data/-/raw/main/"
-cat = "https://gitlab.rrz.uni-hamburg.de/atmtools/arts-cat-data/-/raw/main/"
+xml = "https://gitlab.rrz.uni-hamburg.de/atmtools/arts-xml-data"
+cat = "https://gitlab.rrz.uni-hamburg.de/atmtools/arts-cat-data"
 xml_fallback = "https://arts.mi.uni-hamburg.de/svn/rt/arts-xml-data/trunk/"
 cat_fallback = "https://arts.mi.uni-hamburg.de/svn/rt/arts-cat-data/trunk/"
 
@@ -268,25 +268,24 @@ with open(file_list_path, "r") as f:
         line.strip() for line in f if line.strip() and not line.strip().startswith("#")
     ]
 
-for item in items:
-    logging.debug(f"Processing {item}...")
+repo_url = baseurl + ".git"
+if download_via_git(items, basedir, repo_url):
+    logging.info("Test data is ready")
+else:
+    logging.warning(
+        "Could not download via git sparse checkout, "
+        "falling back to individual SVN downloads"
+    )
+    for item in items:
+        logging.debug(f"Processing {item}...")
 
-    if item.endswith("/"):
-        if not use_fallback:
-            if download_folder_zip(item, basedir, baseurl):
-                continue
-            logging.warning(
-                f"Failed to download folder {item} from GitLab as ZIP, "
-                f"trying fallback URL {baseurl_fallback}"
-            )
-            use_fallback = True
-
-        files_to_download = list_directory_svn(baseurl_fallback, item)
-        if files_to_download is None:
-            raise RuntimeError(f"Failed to list directory {item}")
-        for rel_path in files_to_download:
-            if not download_item(rel_path, basedir, baseurl, baseurl_fallback):
-                raise RuntimeError(f"Failed to download file {rel_path}")
-    else:
-        if not download_item(item, basedir, baseurl, baseurl_fallback):
-            raise RuntimeError(f"Failed to download file {item}")
+        if item.endswith("/"):
+            files_to_download = list_directory_svn(baseurl_fallback, item)
+            if files_to_download is None:
+                raise RuntimeError(f"Failed to list directory {item}")
+            for rel_path in files_to_download:
+                if not download_via_svn(rel_path, basedir, baseurl_fallback):
+                    raise RuntimeError(f"Failed to download file {rel_path}")
+        else:
+            if not download_via_svn(item, basedir, baseurl_fallback):
+                raise RuntimeError(f"Failed to download file {item}")
