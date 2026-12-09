@@ -16,8 +16,8 @@ import pyarts3 as pa
 ws = pa.Workspace()
 
 # %% Load the two networks (one per polarization)
-ws.tessem_neth = pa.arts.TessemNN.from_ascii("2-tessem_sav_net_H.txt")
-ws.tessem_netv = pa.arts.TessemNN.from_ascii("2-tessem_sav_net_V.txt")
+ws.tessem_neth = pa.arts.TessemNN.from_ascii(os.path.join(os.path.dirname(__file__), "2-tessem_sav_net_H.txt"))
+ws.tessem_netv = pa.arts.TessemNN.from_ascii(os.path.join(os.path.dirname(__file__), "2-tessem_sav_net_V.txt"))
 ws.spectral_surf_refl_agendaSet(option="Tessem")
 
 # %% A sea surface seen at 53 degrees incidence
