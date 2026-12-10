@@ -1,6 +1,7 @@
 #pragma once
 
 #include <lagrange_interp.h>
+#include <thread_buffer.h>
 
 #include <array>
 #include <optional>
@@ -21,18 +22,23 @@
  * weights().  The grids do not limit the coordinates; a grid of one point is
  * constant.
  *
- * The points, the lags and the values are kept in buffers of the thread, which
- * keep their allocations from one call to the next, so that repeated calls, and
- * single points, do not allocate.  A buffer is in use from the call that fills
- * it to the end of the evaluation of the data it was filled for, which calls no
- * other evaluation of a field in between.  Functional data, which may evaluate
- * other fields, does not use them.
+ * The points, the lags and the values are kept in buffers of the thread, see
+ * arts::thread_buffer, so that repeated calls, and single points, do not
+ * allocate.  A buffer is in use from the call that fills it to the end of the
+ * evaluation of the data it was filled for, which calls no other evaluation of a
+ * field in between.  Functional data, which may evaluate other fields, does not
+ * use them.
  */
 namespace field_interp {
-//! A buffer of the thread, one for each T and slot, that keeps its allocation
+//! The vectors of T of field interpolation that are in use at the same time, one for each slot
+template <typename T> struct slots {
+  std::array<std::vector<T>, 4> x;
+};
+
+//! The vector of T of the slot, a buffer of the thread, see arts::thread_buffer
 template <typename T, Size slot> std::vector<T> &buffer() {
-  thread_local std::vector<T> out;
-  return out;
+  static_assert(slot < 4, "Add more slots");
+  return arts::thread_buffer<slots<T>>().x[slot];
 }
 
 //! The points that have values, their indices among all points and their N coordinates, one vector each
@@ -49,7 +55,7 @@ template <Size N> struct points {
  * buffer of the thread, see field_interp.h.
  */
 template <Size N> const points<N> &valid_points(const Size n, auto &&coordinates) {
-  thread_local points<N> out;
+  auto &out = arts::thread_buffer<points<N>>();
   out.index.clear();
   for (auto &v : out.x) v.clear();
 
@@ -83,11 +89,7 @@ lag_list<transform> lags(const std::span<const Numeric> grid, const std::span<co
 }
 
 //! A vector of n values, a buffer of the thread, see field_interp.h
-inline VectorView value_buffer(const Size n) {
-  auto &out = buffer<Numeric, 0>();
-  out.resize(n);
-  return VectorView{out};
-}
+VectorView value_buffer(const Size n);
 
 //! values[i], the data interpolated at the lags i of each list, log interpolated if log
 void values(VectorView values, const auto &data, const bool log, const auto &...lists) {

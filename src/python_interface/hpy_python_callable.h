@@ -22,26 +22,12 @@ namespace py = nanobind;
 class python_callable {
   std::shared_ptr<py::object> f;
 
-  static py::object* checked(py::object fn) {
-    if (not PyCallable_Check(fn.ptr())) throw py::type_error("A Python function is required");
-    return new py::object(std::move(fn));
-  }
-
  public:
   //! Holds fn, which must be callable; created with the GIL held, as from a binding
-  explicit python_callable(py::object fn)
-      : f(checked(std::move(fn)), [](py::object* ptr) {
-          if (py::is_alive()) {
-            py::gil_scoped_acquire gil{};
-            delete ptr;
-          } else {
-            ptr->release();
-            delete ptr;
-          }
-        }) {}
+  explicit python_callable(py::object fn);
 
   //! The Python function itself, only to be used with the GIL held
-  [[nodiscard]] const py::object& function() const { return *f; }
+  [[nodiscard]] const py::object& function() const;
 
   //! Calls the function with args and returns its result as an R, all with the GIL held
   template <typename R, typename... Ts> R call(Ts&&... args) const {

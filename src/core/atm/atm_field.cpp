@@ -770,7 +770,7 @@ void values_(VectorView value,
              ConstVectorView       lon) {
   const Index N = alt.size();
   if (N == 0) return;
-  value = list_values(fd(alt, lat, lon), N);  //! FIXME: Really bad style
+  value = list_values(fd(alt, lat, lon), N);
 }
 
 void weights_(auto                &&weights,

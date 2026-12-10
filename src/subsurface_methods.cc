@@ -23,7 +23,7 @@ Array<SubsurfaceSpectralPoint> subsurface_spectral_profile(const SubsurfaceSpect
   surf_field[SurfaceKey::h].at(h, lat, lon);
   alt -= h;
 
-  return subsurf_spectral_field.at(same_frequencies(path.size(), freq_grid), alt, lat, lon);
+  return subsurf_spectral_field.at(repeat(path.size(), freq_grid), alt, lat, lon);
 }
 
 ComplexVector subsurface_refractive_index(const SubsurfaceSpectralPoint& point, const Size nf) {

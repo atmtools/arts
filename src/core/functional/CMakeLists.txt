@@ -11,6 +11,7 @@ target_link_libraries(functional_numeric_ternary PUBLIC matpack geodesy arts_enu
 target_include_directories(functional_numeric_ternary PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_library(functional_numeric_unary STATIC
+  functional_list.cpp
   functional_numeric_unary.cpp
 )
 

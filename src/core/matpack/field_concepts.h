@@ -54,13 +54,6 @@ using FlatWeights = std::vector<std::pair<Index, Numeric>>;
 //! The values of one coordinate of many points, see field_concepts.h
 template <typename Coord> using CoordinateList = ConstVectorView;
 
-//! The frequencies of n points that all see the frequencies of freq_grid, freqs[i] = freq_grid, see field_concepts.h
-inline Matrix same_frequencies(const Size n, ConstVectorView freq_grid) {
-  Matrix out(n, freq_grid.size());
-  for (Size i = 0; i < n; i++) out[i] = freq_grid;
-  return out;
-}
-
 //! The data of a field of the coordinates Coords..., see field_concepts.h
 template <typename T, typename... Coords>
 concept field_data = requires(const std::remove_cvref_t<T>& c,

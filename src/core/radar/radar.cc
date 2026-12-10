@@ -141,7 +141,7 @@ Optics optics(const ArrayOfPropagationPathPoint& path,
 
   // The spectral atmosphere at all levels at once
   const auto [alt, lat, lon] = path::coordinates(levels);
-  const auto spectral_path   = atm_spectral_field.at(same_frequencies(np, freq_grid), alt, lat, lon);
+  const auto spectral_path   = atm_spectral_field.at(repeat(np, freq_grid), alt, lat, lon);
 
   for (Size ip = 0; ip < np; ++ip) {
     // Propagation-path LOS is the propagation direction toward the receiver;
