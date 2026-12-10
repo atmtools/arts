@@ -720,29 +720,31 @@ The grids are fully sorted.
 
   wsg_data["NumericUnaryOperator"] = {
       .file = "operators.h",
-      .desc = R"--(A simple functional type.
+      .desc = R"--(A function of a list of numbers, called with the whole list at once.
 
-This type will work as a function pointer that takes a single *Numeric*
-to produce another *Numeric*.
+It gives one value per element of the list:
 
 .. math::
 
-    m = f(x)
+    m_i = f(x_i)
 
+A function of a single number is one of these by calling it at each element.
 )--",
   };
 
-  wsg_data["NumericTernaryOperator"] = {
+  wsg_data["Geodetic3Operator"] = {
       .file = "operators.h",
-      .desc = R"--(A simple functional type.
+      .desc = R"--(A function of three coordinates of many points, called with all the points at once.
 
-This type will work as a function pointer that takes three *Numeric*
-to produce a single *Numeric*.
+It gives one value per point, from the lists of the coordinates of the points,
+usually altitude, latitude and longitude:
 
 .. math::
 
-    m = f(x, y, z)
+    m_i = f(h_i, \phi_i, \lambda_i)
 
+A function of the coordinates of a single point is one of these by calling it
+at each point.
 )--",
   };
 
@@ -1119,31 +1121,6 @@ The python mapping allows treating this as a :class:`~numpy.ndarray`.  But becau
 modifying the values are not allowed.
 )--",
       .dim_size = {"{}.size()"},
-  };
-
-  wsg_data["SpectralRadianceTransformOperator"] = {
-      .file = "spectral_radiance_transform_operator.h",
-      .desc =
-          R"--(Transformation of *spectral_rad* and *spectral_rad_jac*
-
-This type of transformation should be used limitedly.  It is useful
-as the last step before creating a *measurement_vec*, as it is
-used for in *measurement_vecFromSensor* or just before displaying
-data in a plotting routine.  It will destroy the *spectral_rad*
-and *spectral_rad_jac* and replace them with the transformed
-values.  They can likely not be reused for further calculations.
-
-Parameters
-----------
-spectral_rad : StokvecVector
-    As WSV *spectral_rad* **[INOUT]**
-spectral_rad_jac : StokvecMatrix
-    As WSV *spectral_rad_jac* **[INOUT]**
-freq_grid : AscendingGrid
-    As WSV *freq_grid* **[IN]**
-ray_point : PropagationPathPoint
-    As WSV *ray_point* **[IN]**
-)--",
   };
 
   wsg_data["Propmat"] = {

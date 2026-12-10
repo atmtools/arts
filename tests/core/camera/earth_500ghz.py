@@ -90,7 +90,7 @@ ws.measurement_sensorsAddCamera(
 print(f"Sensor elements: {len(ws.measurement_sensors[0].elements)}")
 
 # 4. Run forward model
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 ws.max_stepsize = 1000.0
 ws.ray_path_observer_agendaSetGeometric()
 

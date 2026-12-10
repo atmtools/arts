@@ -292,18 +292,22 @@ This data type fully respects the rules of extrapolation outside its grid.
   in practice not be a problem for normal use-cases.  Please still ensure that the grid is defined properly
   or the interpolation routines will fail.
 
-NumericBinaryOperator
-^^^^^^^^^^^^^^^^^^^^^
+Geodetic2Operator
+^^^^^^^^^^^^^^^^^
 
-This operator (:class:`~pyarts3.arts.NumericBinaryOperator`) represents that the surface property is purely
-a function of geodetic latitude and longitude.  The operator takes two arguments and returns a float.
+This operator (:class:`~pyarts3.arts.Geodetic2Operator`) represents that the surface property is purely
+a function of geodetic latitude and longitude.  It is called with all the points at once:
+it takes one vector of each coordinate, one element per point, and returns a vector of the values, one per point.
 Extrapolation rules are not relevant for this data type as it is a function.
 
 .. tip::
 
   Any kind of python function-like object can be used as
-  a :class:`~pyarts3.arts.NumericBinaryOperator`.  It must simply take two floats and return another float.
+  a :class:`~pyarts3.arts.Geodetic2Operator`.  It must take two vectors, of the latitudes and longitudes of
+  the points, and return a vector of the values, one per point, as numpy functions do.
   If you want to pass in a custom class all you need is to define ``__call__(self, lat, lon)`` for it.
+  A function of the coordinates of a single point, which takes two floats and returns another float,
+  is called at each point by :func:`~pyarts3.arts.Geodetic2Operator.from_binary`.
 
 The spectral surface field
 **************************
@@ -320,7 +324,8 @@ A property is one of these data types:
   It is interpolated linearly in all dimensions, or, with ``log_interpolation``, its logarithm is.
   Outside a grid, the extrapolation of that side of that dimension applies
   (``frq_upp``, ``frq_low``, ``lat_upp``, ``lat_low``, ``lon_upp`` and ``lon_low``); by default it is an error, except for grids of a single value, which are used as they are.
-- :class:`~pyarts3.arts.NumericTernaryOperator`: a function of frequency, geodetic latitude, and longitude.
+- :class:`~pyarts3.arts.Geodetic3Operator`: a function of frequency, geodetic latitude, and longitude,
+  called with one vector of each for all points at once.
 
 Called with a frequency grid and a position, ``surf_spectral_field(freq_grid, lat, lon)`` gives a :class:`~pyarts3.arts.SurfaceSpectralPoint`:
 every property as a vector on the frequency grid.  Methods evaluate the field like this at each position they use,

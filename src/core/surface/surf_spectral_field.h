@@ -26,7 +26,9 @@ template <> struct hash<SurfaceSpectralPropertyTag> {
 
 namespace Surf {
 //! A function of frequency [Hz], latitude [deg], and longitude [deg]
-using SpectralFunctionalData = NumericTernaryOperator;
+//! A function of the frequency, latitude and longitude, f(frq, lat, lon), of lists of them
+using SpectralFunctionalDataNumeric = ternary::Geodetic3FunctionalNumeric;
+using SpectralFunctionalData        = Geodetic3Operator;
 using SpectralFieldData =
     std::variant<SpectralGeodeticField3, IrregularSpectralSphericalData2, Numeric, SpectralFunctionalData>;
 

@@ -36,7 +36,7 @@ ws.disort_spectral_rad_fieldDepthProfile(
     depth_profile=z
 )
 
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 ws.disort_spectral_rad_fieldApplyUnit()
 
 zas = np.linspace(0, 180, 361)

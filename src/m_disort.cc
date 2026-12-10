@@ -1,6 +1,7 @@
 #include <arts_conversions.h>
 #include <arts_omp.h>
 #include <disort.h>
+#include <spectral_radiance_unit.h>
 #include <workspace.h>
 
 #include <algorithm>
@@ -249,9 +250,9 @@ void spectral_radFromDisort(StokvecVector&              spectral_rad,
   }
 }
 
-void disort_spectral_rad_fieldApplyUnit(DisortRadiance&                          disort_spectral_rad_field,
-                                        const PropagationPathPoint&              ray_point,
-                                        const SpectralRadianceTransformOperator& spectral_rad_transform_operator) try {
+void disort_spectral_rad_fieldApplyUnit(DisortRadiance&                 disort_spectral_rad_field,
+                                        const PropagationPathPoint&     ray_point,
+                                        const SpectralRadianceUnitType& spectral_rad_transform_operator) try {
   ARTS_TIME_REPORT
 
   StokvecVector spectral_rad(disort_spectral_rad_field.freq_grid.size());
@@ -272,8 +273,11 @@ void disort_spectral_rad_fieldApplyUnit(DisortRadiance&                         
         try {
           for (Index v = 0; v < nv; v++) { spectral_rad[v][0] = disort_spectral_rad_field.data[v, i, j, k]; }
 
-          spectral_rad_transform_operator(
-              spectral_rad, spectral_rad_jac, disort_spectral_rad_field.freq_grid, ray_point);
+          apply_spectral_radiance_unit(spectral_rad,
+                                       spectral_rad_jac,
+                                       disort_spectral_rad_field.freq_grid,
+                                       ray_point,
+                                       spectral_rad_transform_operator);
 
           for (Index v = 0; v < nv; v++) { disort_spectral_rad_field.data[v, i, j, k] = spectral_rad[v][0]; }
         } catch (std::exception& e) {

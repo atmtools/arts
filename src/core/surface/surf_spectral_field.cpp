@@ -3,6 +3,7 @@
 #include <debug.h>
 #include <field_concepts.h>
 #include <field_interp.h>
+#include <functional_list.h>
 #include <lagrange_interp.h>
 
 #include <cmath>
@@ -292,8 +293,19 @@ void values_(auto &&value, const SpectralData &d, const Size nf, const auto &fre
             for (Size j = 0; j < nf; j++) value(i, j) = x;
         } else {
           static_assert(std::same_as<T, SpectralFunctionalData>, "Implement the new SpectralFieldData type");
+
+          // Called once with all pairs of point and frequency, pair i * nf + j
+          Vector f(n * nf), b(n * nf), c(n * nf);
+          for (Size i = 0; i < n; i++) {
+            for (Size j = 0; j < nf; j++) {
+              f[i * nf + j] = freq(i, j);
+              b[i * nf + j] = lat[i];
+              c[i * nf + j] = lon[i];
+            }
+          }
+          const Vector v = list_values(x(f, b, c), n * nf);
           for (Size i = 0; i < n; i++)
-            for (Size j = 0; j < nf; j++) value(i, j) = x(freq(i, j), lat[i], lon[i]);
+            for (Size j = 0; j < nf; j++) value(i, j) = v[i * nf + j];
         }
       },
       d.data);

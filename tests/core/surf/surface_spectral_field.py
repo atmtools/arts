@@ -100,7 +100,7 @@ assert all(one.ws(f, *pos) == one.ws(fs[0], *pos) for f in fs)
 assert all(one(f, *pos) == one(200e9, *pos) for f in fs)
 
 # A function of frequency and position has no stored values
-fun = pyarts.arts.SurfaceSpectralData(pyarts.arts.NumericTernaryOperator(lambda f, b, c: linear(f, b, c)))
+fun = pyarts.arts.SurfaceSpectralData(pyarts.arts.Geodetic3Operator(lambda f, b, c: linear(f, b, c)))
 assert fun(280e9, *pos) == linear(280e9, *pos)
 assert fun.ws(280e9, *pos) == []
 

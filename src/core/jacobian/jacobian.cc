@@ -180,11 +180,11 @@ std::string TargetType::type() const {
 
 namespace {
 //! The transformation of a target that has none, which is empty
-template <typename Field> using no_transformation = std::function<Vector(ConstVectorView, const Field&)>;
+template <typename Field> using no_transformation = CustomOperator<Vector, ConstVectorView, const Field&>;
 
 template <typename Func, typename Key, typename Field>
 void update_x(VectorView x, ConstVectorView y, Func&& transform_state, const Key& type, const Field& field) {
-  if (transform_state) {
+  if (transform_state.f) {
     const Vector x_from_y = transform_state(y, field);
 
     if (x_from_y.size() not_eq x.size())
@@ -240,7 +240,7 @@ The size of the transformed target is : {:B,}.
 
 template <typename Func, typename Key, typename Field>
 void update_field(VectorView y, ConstVectorView x, Func&& inverse_state, const Key& type, const Field& field) {
-  if (inverse_state) {
+  if (inverse_state.f) {
     const Vector y_of_x = inverse_state(x, field);
 
     if (y_of_x.size() != y.size())
@@ -346,7 +346,7 @@ void SensorTarget::update_model(ArrayOfSensor& sens, ConstVectorView x) const {
   Sensor&    v = sens.at(type.sensor_elem);
   const Size N = v.flat_size(type.type);
 
-  if (inverse_state) {
+  if (inverse_state.f) {
     const Vector x_inverse = inverse_state(Vector{x_state}, sens);
 
     if (x_inverse.size() not_eq N)
@@ -502,7 +502,7 @@ Got shape:              {:B,}
                      x_start + x_size,
                      dy.shape());
 
-  if (inverse_jacobian) {
+  if (inverse_jacobian.f) {
     update_dy(dy[Range(type.y_start, type.y_size), Range(x_start, x_size)],
               x[Range(x_start, x_size)],
               inverse_jacobian,
@@ -517,7 +517,7 @@ void AtmTarget::update_jac(MatrixView dy, ConstVectorView x, const AtmField& atm
   if (static_cast<Size>(dy.ncols()) < (x_start + x_size))
     arts::user_error("Model state vector dimension of the Jacobian is too small.");
 
-  if (inverse_jacobian) {
+  if (inverse_jacobian.f) {
     update_dy(dy[joker, Range(x_start, x_size)], x[Range(x_start, x_size)], inverse_jacobian, type, atm);
   }
 }
@@ -528,7 +528,7 @@ void SurfaceTarget::update_jac(MatrixView dy, ConstVectorView x, const SurfaceFi
   if (static_cast<Size>(dy.ncols()) < (x_start + x_size))
     arts::user_error("Model state vector dimension of the Jacobian is too small.");
 
-  if (inverse_jacobian) {
+  if (inverse_jacobian.f) {
     update_dy(dy[joker, Range(x_start, x_size)], x[Range(x_start, x_size)], inverse_jacobian, type, surf);
   }
 }
@@ -539,7 +539,7 @@ void SubsurfaceTarget::update_jac(MatrixView dy, ConstVectorView x, const Subsur
   if (static_cast<Size>(dy.ncols()) < (x_start + x_size))
     arts::user_error("Model state vector dimension of the Jacobian is too small.");
 
-  if (inverse_jacobian) {
+  if (inverse_jacobian.f) {
     update_dy(dy[joker, Range(x_start, x_size)], x[Range(x_start, x_size)], inverse_jacobian, type, subsurf);
   }
 }
@@ -550,7 +550,7 @@ void LineTarget::update_jac(MatrixView dy, ConstVectorView x, const AbsorptionBa
   if (static_cast<Size>(dy.ncols()) < (x_start + x_size))
     arts::user_error("Model state vector dimension of the Jacobian is too small.");
 
-  if (inverse_jacobian) {
+  if (inverse_jacobian.f) {
     update_dy(dy[joker, Range(x_start, x_size)], x[Range(x_start, x_size)], inverse_jacobian, type, bands);
   }
 }
@@ -561,7 +561,7 @@ void SensorTarget::update_jac(MatrixView dy, ConstVectorView x, const ArrayOfSen
   if (static_cast<Size>(dy.ncols()) < (x_start + x_size))
     arts::user_error("Model state vector dimension of the Jacobian is too small.");
 
-  if (inverse_jacobian) {
+  if (inverse_jacobian.f) {
     update_dy(dy[joker, Range(x_start, x_size)], x[Range(x_start, x_size)], inverse_jacobian, type, sens);
   }
 }
@@ -593,7 +593,7 @@ is not retrieved.  Retrieve the wind, which is relative to the rotation.
     if (not overlaps(atm, t)) continue;
 
     const auto* f = atm_field[t.type].get_if<AtmFunctionalData>();
-    if (f == nullptr or f->f.target<Atm::MagnitudeField>() == nullptr)
+    if (f == nullptr or ternary::target<Atm::MagnitudeField>(f->f) == nullptr)
       arts::user_error(R"(Overlapping target {} is not a magnitude field.
 
 Overlapping targets retrieve the magnitude of a vector field.  Call

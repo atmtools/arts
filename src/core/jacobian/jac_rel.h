@@ -31,9 +31,9 @@ struct relinv {
 //! Makes the target relative to the current values of its field
 template <typename Target> void make_relfit(Target& x, const Jacobian::transformable_field auto& field) {
   const auto sorig   = std::make_shared<const Vector>(field[x.type].flat_view());
-  x.inverse_state    = relinv{.sorig = sorig};
-  x.inverse_jacobian = relinv{.sorig = sorig};
-  x.transform_state  = relfwd{.sorig = sorig};
+  x.inverse_state    = {relinv{.sorig = sorig}};
+  x.inverse_jacobian = {relinv{.sorig = sorig}};
+  x.transform_state  = {relfwd{.sorig = sorig}};
 }
 
 template <> struct xml_io_stream_name<relfwd> {

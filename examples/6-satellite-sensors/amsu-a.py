@@ -42,7 +42,7 @@ sensor = pa.arts.SensorBuilder.fromxml("amsu-a.xml")
 ws.measurement_sensors = [sensor.cross_track([POS], [HEADING], [SCAN_ANGLE], ELL)]
 
 # %% Compute the sensor response in Planck units
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 ws.measurement_vecFromSensor(kernel="High Performance")
 
 # %% Compute the internal frequency grid response for plotting

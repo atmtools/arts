@@ -312,13 +312,14 @@ An example of using :class:`~pyarts3.arts.GeodeticField3` as subsurface field da
   in practice not be a problem for normal use-cases.  Please still ensure that the grid is defined properly
   or the interpolation routines will fail.
 
-NumericTernaryOperator
-^^^^^^^^^^^^^^^^^^^^^^
+Geodetic3Operator
+^^^^^^^^^^^^^^^^^
 
-This operator (:class:`~pyarts3.arts.NumericTernaryOperator`) represents that the subsurface property is purely
-a function of altitude, geodetic latitude, and longitude.  The operator takes three arguments and returns a float.
+This operator (:class:`~pyarts3.arts.Geodetic3Operator`) represents that the subsurface property is purely
+a function of altitude, geodetic latitude, and longitude.  It is called with all the points at once:
+it takes one vector of each coordinate, one element per point, and returns a vector of the values, one per point.
 Extrapolation rules are not relevant for this data type as it is a function.
-An example of using :class:`~pyarts3.arts.NumericTernaryOperator` as subsurface field data is given in the following code block.
+An example of using :class:`~pyarts3.arts.Geodetic3Operator` as subsurface field data is given in the following code block.
 
 .. plot::
   :include-source:
@@ -342,8 +343,11 @@ An example of using :class:`~pyarts3.arts.NumericTernaryOperator` as subsurface 
 .. tip::
 
   Any kind of python function-like object can be used as
-  a :class:`~pyarts3.arts.NumericTernaryOperator`.  It must simply take three floats and return another float.
+  a :class:`~pyarts3.arts.Geodetic3Operator`.  It must take three vectors, of the altitudes, latitudes and
+  longitudes of the points, and return a vector of the values, one per point, as numpy functions do.
   If you want to pass in a custom class all you need is to define ``__call__(self, alt, lat, lon)`` for it.
+  A function of the coordinates of a single point, which takes three floats and returns another float,
+  is called at each point by :func:`~pyarts3.arts.Geodetic3Operator.from_ternary`.
 
 The spectral subsurface field
 *****************************
@@ -361,7 +365,8 @@ A property is one of these data types:
   It is interpolated linearly in all dimensions, or, with ``log_interpolation``, its logarithm is.
   Outside a grid, the extrapolation of that side of that dimension applies
   (``frq_upp``, ``frq_low``, ``alt_upp``, ``alt_low``, ``lat_upp``, ``lat_low``, ``lon_upp`` and ``lon_low``); by default it is an error, except for grids of a single value, which are used as they are.
-- :class:`~pyarts3.arts.NumericQuaternaryOperator`: a function of frequency, altitude, geodetic latitude, and longitude.
+- :class:`~pyarts3.arts.SpectralGeodetic3Operator`: a function of frequency, altitude, geodetic latitude, and longitude,
+  called with one vector of each for all points at once.
 
 Called with a frequency grid and a position, ``subsurf_spectral_field(freq_grid, alt, lat, lon)`` gives a :class:`~pyarts3.arts.SubsurfaceSpectralPoint`:
 every property as a vector on the frequency grid.  Methods evaluate the field like this at each position they use,

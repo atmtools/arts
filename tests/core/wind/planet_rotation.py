@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory() as tmp:
 assert np.array_equal(read["rot_u"].data(ALT, LAT, LON), rot)
 
 python = pyarts.arts.AtmField(toa=TOA)
-python["rot_u"] = pyarts.arts.NumericTernaryOperator(pyarts.arts.AtmRigidPlanetRotation(period=PERIOD, ell=[a, b]))
+python["rot_u"] = pyarts.arts.Geodetic3Operator(pyarts.arts.AtmRigidPlanetRotation(period=PERIOD, ell=[a, b]))
 assert np.array_equal(python["rot_u"].data(ALT, LAT, LON), rot)
 assert np.allclose(rot[:, 2, :], OMEGA * (a + ALT[:, 2, :]), rtol=1e-15, atol=0), "The equator rotates at Omega (a + h)"
 ws.max_stepsize = 100e3

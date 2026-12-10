@@ -45,7 +45,7 @@ def run():
     ws.atm_field["wind_u"] = PRIOR_WIND
     ws.atm_field["wind_v"] = 0.0
     ws.atm_field["wind_w"] = 0.0
-    ws.spectral_rad_transform_operatorSet(option="Tb")
+    ws.spectral_rad_transform_operator = "Tb"
     ws.max_stepsize = 10e3
     ws.ray_path_observer_agendaSetGeometric(add_limb=1)
     pos = [600e3, 0.0, 0.0]

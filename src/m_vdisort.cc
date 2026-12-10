@@ -5,6 +5,7 @@
 #include <lagrange_interp.h>
 #include <physics_funcs.h>
 #include <rtepack.h>
+#include <spectral_radiance_unit.h>
 #include <subsurface_methods.h>
 #include <vdisort_arts.h>
 #include <vdisort_settings.h>
@@ -145,9 +146,9 @@ void spectral_radFromVDisort(StokvecVector&              spectral_rad,
   }
 }
 
-void vdisort_spectral_rad_fieldApplyUnit(VDisortRadiance&                         vdisort_spectral_rad_field,
-                                         const PropagationPathPoint&              ray_point,
-                                         const SpectralRadianceTransformOperator& spectral_rad_transform_operator) try {
+void vdisort_spectral_rad_fieldApplyUnit(VDisortRadiance&                vdisort_spectral_rad_field,
+                                         const PropagationPathPoint&     ray_point,
+                                         const SpectralRadianceUnitType& spectral_rad_transform_operator) try {
   ARTS_TIME_REPORT
 
   StokvecVector spectral_rad(vdisort_spectral_rad_field.freq_grid.size());
@@ -168,8 +169,11 @@ void vdisort_spectral_rad_fieldApplyUnit(VDisortRadiance&                       
         try {
           for (Index v = 0; v < nv; v++) spectral_rad[v] = vdisort_spectral_rad_field.data[v, i, j, k];
 
-          spectral_rad_transform_operator(
-              spectral_rad, spectral_rad_jac, vdisort_spectral_rad_field.freq_grid, ray_point);
+          apply_spectral_radiance_unit(spectral_rad,
+                                       spectral_rad_jac,
+                                       vdisort_spectral_rad_field.freq_grid,
+                                       ray_point,
+                                       spectral_rad_transform_operator);
 
           for (Index v = 0; v < nv; v++) vdisort_spectral_rad_field.data[v, i, j, k] = spectral_rad[v];
         } catch (std::exception& e) {

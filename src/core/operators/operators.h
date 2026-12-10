@@ -1,6 +1,9 @@
 #pragma once
 
+#include <array.h>
 #include <functional.h>
+
+#include <unordered_map>
 
 #ifndef _MSC_VER
 #if defined(__clang__)
@@ -27,10 +30,84 @@ template <typename R, typename... Args> struct CustomOperator {
 #endif
 #endif
 
-using NumericUnaryOperator      = CustomOperator<Numeric, Numeric>;
-using NumericBinaryOperator     = CustomOperator<Numeric, Numeric, Numeric>;
-using NumericTernaryOperator    = CustomOperator<Numeric, Numeric, Numeric, Numeric>;
-using NumericQuaternaryOperator = CustomOperator<Numeric, Numeric, Numeric, Numeric, Numeric>;
+/* Operators called with lists, which return the values v with v[i] = f(x[i]...) of every point i
+ *
+ * A function of single numbers is one of these by the number-to-list structs of functional.h, which call it at each
+ * point of the lists.
+ */
+
+//! v[i] = f(x[i])
+using NumericUnaryOperator = CustomOperator<Vector, ConstVectorView>;
+
+//! v[i] = f(lat[i], lon[i])
+using Geodetic2Operator = CustomOperator<Vector, ConstVectorView, ConstVectorView>;
+
+//! v[i] = f(alt[i], lat[i], lon[i]), or of any three coordinates, such as f(frq[i], lat[i], lon[i])
+using Geodetic3Operator = CustomOperator<Vector, ConstVectorView, ConstVectorView, ConstVectorView>;
+
+//! v[i] = f(frq[i], alt[i], lat[i], lon[i])
+using SpectralGeodetic3Operator =
+    CustomOperator<Vector, ConstVectorView, ConstVectorView, ConstVectorView, ConstVectorView>;
+
+/* Operators that transform a vector, or the matrix of its Jacobian, given what it is the vector of
+ *
+ * Such as the transformations of the retrieval targets between their field values and their state, x = f(y, field),
+ * y = f(x, field), and the inverse Jacobian J = f(J, x, field).
+ */
+
+namespace Atm {
+struct Field;
+}  // namespace Atm
+
+namespace Surf {
+struct Field;
+}  // namespace Surf
+
+namespace Subsurface {
+struct Field;
+}  // namespace Subsurface
+
+namespace Quantum {
+struct Identifier;
+}  // namespace Quantum
+
+namespace lbl {
+struct band_data;
+}  // namespace lbl
+
+namespace sensor {
+struct Sensor;
+}  // namespace sensor
+
+//! Of the atmospheric field
+using AtmVectorTransformOperator = CustomOperator<Vector, ConstVectorView, const Atm::Field &>;
+using AtmMatrixTransformOperator = CustomOperator<Matrix, ConstMatrixView, ConstVectorView, const Atm::Field &>;
+
+//! Of the surface field
+using SurfaceVectorTransformOperator = CustomOperator<Vector, ConstVectorView, const Surf::Field &>;
+using SurfaceMatrixTransformOperator = CustomOperator<Matrix, ConstMatrixView, ConstVectorView, const Surf::Field &>;
+
+//! Of the subsurface field
+using SubsurfaceVectorTransformOperator = CustomOperator<Vector, ConstVectorView, const Subsurface::Field &>;
+using SubsurfaceMatrixTransformOperator =
+    CustomOperator<Matrix, ConstMatrixView, ConstVectorView, const Subsurface::Field &>;
+
+//! Of the absorption bands
+using LineVectorTransformOperator =
+    CustomOperator<Vector, ConstVectorView, const std::unordered_map<Quantum::Identifier, lbl::band_data> &>;
+using LineMatrixTransformOperator = CustomOperator<Matrix,
+                                                   ConstMatrixView,
+                                                   ConstVectorView,
+                                                   const std::unordered_map<Quantum::Identifier, lbl::band_data> &>;
+
+//! Of the sensors
+using SensorVectorTransformOperator = CustomOperator<Vector, ConstVectorView, const Array<sensor::Sensor> &>;
+using SensorMatrixTransformOperator =
+    CustomOperator<Matrix, ConstMatrixView, ConstVectorView, const Array<sensor::Sensor> &>;
+
+//! Of another vector, the same type as Geodetic2Operator
+using VectorTransformOperator = CustomOperator<Vector, ConstVectorView, ConstVectorView>;
+using MatrixTransformOperator = CustomOperator<Matrix, ConstMatrixView, ConstVectorView, ConstVectorView>;
 
 template <typename... WTs> struct std::formatter<CustomOperator<WTs...>> {
   format_tags tags;

@@ -258,10 +258,10 @@ void test_path() {
   // Level l is at the altitude 2000 - 1000 l [m]
   const auto       level = [](Numeric alt) { return (2000.0 - alt) / 1000.0; };
   AtmSpectralField spectral;
-  spectral[AtmSpectralPropertyTag{"extinction"}] = NumericQuaternaryOperator{
-      [level](Numeric, Numeric alt, Numeric, Numeric) { return 1e-5 * level(alt) * level(alt); }};
-  spectral[AtmSpectralPropertyTag{"ssa"}] =
-      NumericQuaternaryOperator{[level](Numeric, Numeric alt, Numeric, Numeric) { return 0.9 - 0.2 * level(alt); }};
+  spectral[AtmSpectralPropertyTag{"extinction"}] = SpectralGeodetic3Operator{Atm::SpectralFunctionalDataNumeric{
+      [level](Numeric, Numeric alt, Numeric, Numeric) { return 1e-5 * level(alt) * level(alt); }}};
+  spectral[AtmSpectralPropertyTag{"ssa"}]        = SpectralGeodetic3Operator{Atm::SpectralFunctionalDataNumeric{
+      [level](Numeric, Numeric alt, Numeric, Numeric) { return 0.9 - 0.2 * level(alt); }}};
   spectral[AtmSpectralPropertyTag{"g"}] = 0.5;
   const auto spectral_point             = [&](Index l) {
     const Vector3& pos = d.ray_path[l].pos;

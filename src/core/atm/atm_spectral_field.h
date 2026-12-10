@@ -26,7 +26,8 @@ template <> struct hash<AtmSpectralPropertyTag> {
 
 namespace Atm {
 //! A function of frequency [Hz], altitude [m], latitude [deg], and longitude [deg]
-using SpectralFunctionalData = NumericQuaternaryOperator;
+using SpectralFunctionalDataNumeric = quaternary::SpectralGeodetic3FunctionalNumeric;
+using SpectralFunctionalData        = SpectralGeodetic3Operator;
 using SpectralFieldData =
     std::variant<SpectralGeodeticField4, IrregularSpectralSphericalData3, Numeric, SpectralFunctionalData>;
 

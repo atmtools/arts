@@ -614,13 +614,13 @@ The dimensions of the internal arrays are:
   };
 
   wsv_data["spectral_rad_transform_operator"] = {
-      .desc          = R"(The spectral radiance transform operator
+      .desc          = R"(The unit that the spectral radiance is transformed to
 
 This is responsible for things like converting the spectral radiance
 into a different unit, e.g., from [W / m :math:`^2` sr Hz] to Kelvin.
 )",
-      .type          = "SpectralRadianceTransformOperator",
-      .default_value = "SpectralRadianceTransformOperator(SpectralRadianceUnitType::unit)",
+      .type          = "SpectralRadianceUnitType",
+      .default_value = "SpectralRadianceUnitType::unit",
   };
 
   wsv_data["spectral_surf_refl"] = {
@@ -784,23 +784,21 @@ For more information, see :doc:`user.subsurf_field`.
   wsv_data["gravity_operator"] = {
       .desc = R"--(The gravity operator.
 
-Usage: gravity = *gravity_operator* ( *alt*, *lat*, *lon* ).
+Usage: *gravity_operator* ( gravity, *alt*, *lat*, *lon* ), all lists of the
+same length, one element per point.
 
 Parameters
 ----------
-alt : Numeric
+gravity : Vector
+    The gravity in :math:`\textrm{m/s}^2`, the output.
+alt : Vector
     Altitude in meters.
-lat : Numeric
+lat : Vector
     Latitude in degrees.
-lon : Numeric
+lon : Vector
     Longitude in degrees.
-
-Returns
--------
-gravity : Numeric
-    The gravity in :math:`\textrm{m/s}^2`.
 )--",
-      .type = "NumericTernaryOperator",
+      .type = "Geodetic3Operator",
   };
 
   wsv_data["spectral_rad_operator"] = {.desc = R"--(The spectral radiance operator.
@@ -817,17 +815,15 @@ radiance.
   wsv_data["water_equivalent_pressure_operator"] = {
       .desc = R"--(The water equivalent pressure operator.
 
-Usage: psat = water_equivalent_pressure_operator(temperature).
+Usage: water_equivalent_pressure_operator(psat, temperature), both lists of the
+same length, one element per point.
 
 Parameters
 ----------
-temperature : Numeric
+psat : Vector
+    The water equivalent pressure in Pascal, the output.
+temperature : Vector
     Temperature in Kelvin.
-
-Returns
--------
-psat : Numeric
-    The water equivalent pressure in Pascal.
 )--",
       .type = "NumericUnaryOperator",
   };

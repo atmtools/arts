@@ -3,6 +3,7 @@
 #include <enumsHydrostaticPressureOption.h>
 #include <enumsIsoRatioOption.h>
 #include <enumsMissingFieldComponentError.h>
+#include <functional_list.h>
 #include <geodetic.h>
 #include <igrf.h>
 #include <workspace.h>
@@ -513,9 +514,9 @@ void atm_fieldIGRF(AtmField &atm_field, const Time &time) {
 
   std::ignore = IGRF::coefficients(time);  // Throws if the time is outside of the model
 
-  const NumericTernaryOperator magu{.f = NumericTernary{Atm::IGRF(time, FieldComponent::u)}};
-  const NumericTernaryOperator magv{.f = NumericTernary{Atm::IGRF(time, FieldComponent::v)}};
-  const NumericTernaryOperator magw{.f = NumericTernary{Atm::IGRF(time, FieldComponent::w)}};
+  const AtmFunctionalData magu{Atm::IGRF(time, FieldComponent::u)};
+  const AtmFunctionalData magv{Atm::IGRF(time, FieldComponent::v)};
+  const AtmFunctionalData magw{Atm::IGRF(time, FieldComponent::w)};
 
   atm_field[AtmKey::mag_u] = magu;
   atm_field[AtmKey::mag_v] = magv;
@@ -529,9 +530,9 @@ void atm_fieldSchmidthFieldFromIGRF(AtmField &atm_field, const Time &time) {
   const auto magv{Atm::IGRF(time, FieldComponent::v)};
   const auto magw{Atm::IGRF(time, FieldComponent::w)};
 
-  atm_field[AtmKey::mag_u] = NumericTernaryOperator{.f = from(magu)};
-  atm_field[AtmKey::mag_v] = NumericTernaryOperator{.f = from(magv)};
-  atm_field[AtmKey::mag_w] = NumericTernaryOperator{.f = from(magw)};
+  atm_field[AtmKey::mag_u] = Geodetic3Operator{from(magu)};
+  atm_field[AtmKey::mag_v] = Geodetic3Operator{from(magv)};
+  atm_field[AtmKey::mag_w] = Geodetic3Operator{from(magw)};
 }
 
 namespace {
@@ -590,13 +591,13 @@ void atm_fieldAbsoluteMagneticField(AtmField &atm_field) try {
       atm_field[u].get<GeodeticField3>(), atm_field[v].get<GeodeticField3>(), atm_field[w].get<GeodeticField3>());
 
   field.component = FieldComponent::u;
-  atm_field[u]    = AtmFunctionalData{.f = field};
+  atm_field[u]    = Geodetic3Operator{field};
 
   field.component = FieldComponent::v;
-  atm_field[v]    = AtmFunctionalData{.f = field};
+  atm_field[v]    = Geodetic3Operator{field};
 
   field.component = FieldComponent::w;
-  atm_field[w]    = AtmFunctionalData{.f = std::move(field)};
+  atm_field[w]    = Geodetic3Operator{std::move(field)};
 }
 ARTS_METHOD_ERROR_CATCH
 
@@ -611,23 +612,23 @@ void atm_fieldAbsoluteWindField(AtmField &atm_field) try {
       atm_field[u].get<GeodeticField3>(), atm_field[v].get<GeodeticField3>(), atm_field[w].get<GeodeticField3>());
 
   field.component = FieldComponent::u;
-  atm_field[u]    = AtmFunctionalData{.f = field};
+  atm_field[u]    = Geodetic3Operator{field};
 
   field.component = FieldComponent::v;
-  atm_field[v]    = AtmFunctionalData{.f = field};
+  atm_field[v]    = Geodetic3Operator{field};
 
   field.component = FieldComponent::w;
-  atm_field[w]    = AtmFunctionalData{.f = std::move(field)};
+  atm_field[w]    = Geodetic3Operator{std::move(field)};
 }
 ARTS_METHOD_ERROR_CATCH
 
-static void atm_fieldHydrostaticPressureImpl(AtmField                     &atm_field,
-                                             const NumericTernaryOperator &gravity_operator,
-                                             const AscendingGrid          &alts,
-                                             const GeodeticField2         &p0,
-                                             const Numeric                &fixed_specific_gas_constant,
-                                             const Numeric                &fixed_atm_temperature,
-                                             const String                 &hydrostatic_option) {
+static void atm_fieldHydrostaticPressureImpl(AtmField                &atm_field,
+                                             const Geodetic3Operator &gravity_operator,
+                                             const AscendingGrid     &alts,
+                                             const GeodeticField2    &p0,
+                                             const Numeric           &fixed_specific_gas_constant,
+                                             const Numeric           &fixed_atm_temperature,
+                                             const String            &hydrostatic_option) {
   ARTS_TIME_REPORT
 
   using enum HydrostaticPressureOption;
@@ -671,16 +672,13 @@ static void atm_fieldHydrostaticPressureImpl(AtmField                     &atm_f
       }
     }
     const ArrayOfAtmPoint atm_points = atm_field.at(all_alt, all_lat, all_lon);
+    const Vector          all_g      = list_values(gravity_operator(all_alt, all_lat, all_lon), all_alt.size());
 
     Tensor3 scl(nalt, nlat, nlon);
     for (Index i = 0; i < nalt; i++) {
       for (Index j = 0; j < nlat; j++) {
         for (Index k = 0; k < nlon; k++) {
-          const Numeric al = alts[i];
-          const Numeric la = lats[j];
-          const Numeric lo = lons[k];
-
-          const Numeric   g         = gravity_operator(al, la, lo);
+          const Numeric   g         = all_g[(i * nlat + j) * nlon + k];
           const AtmPoint &atm_point = atm_points[(i * nlat + j) * nlon + k];
 
           const Numeric inv_specific_gas_constant =
@@ -696,17 +694,17 @@ static void atm_fieldHydrostaticPressureImpl(AtmField                     &atm_f
     return scl;
   }();
 
-  atm_field[AtmKey::p] = Atm::FunctionalData{
+  atm_field[AtmKey::p] = Geodetic3Operator{
       Atm::HydrostaticPressure(scale_factor, p0, alts, to<HydrostaticPressureOption>(hydrostatic_option))};
 }
 
-static void atm_fieldHydrostaticPressureImpl(AtmField                     &atm_field,
-                                             const NumericTernaryOperator &gravity_operator,
-                                             const AscendingGrid          &alts,
-                                             const Numeric                &p0,
-                                             const Numeric                &fixed_specific_gas_constant,
-                                             const Numeric                &fixed_atm_temperature,
-                                             const String                 &hydrostatic_option) {
+static void atm_fieldHydrostaticPressureImpl(AtmField                &atm_field,
+                                             const Geodetic3Operator &gravity_operator,
+                                             const AscendingGrid     &alts,
+                                             const Numeric           &p0,
+                                             const Numeric           &fixed_specific_gas_constant,
+                                             const Numeric           &fixed_atm_temperature,
+                                             const String            &hydrostatic_option) {
   ARTS_TIME_REPORT
 
   if (not atm_field.contains(AtmKey::t))
@@ -746,12 +744,12 @@ void atm_fieldFromProfile(AtmField                         &atm_field,
 void atm_fieldRigidPlanetRotation(AtmField           &atm_field,
                                   const SurfaceField &surf_field,
                                   const Numeric      &planet_rotation_period) {
-  atm_field[AtmKey::rot_u] = NumericTernaryOperator{
-      .f = Atm::RigidPlanetRotation{.period = planet_rotation_period, .ell = surf_field.ellipsoid}};
+  atm_field[AtmKey::rot_u] =
+      Geodetic3Operator{Atm::RigidPlanetRotation{.period = planet_rotation_period, .ell = surf_field.ellipsoid}};
 }
 
 void atm_fieldHydrostaticPressure(AtmField                                          &atm_field,
-                                  const NumericTernaryOperator                      &gravity_operator,
+                                  const Geodetic3Operator                           &gravity_operator,
                                   const AscendingGrid                               &alts,
                                   const Generic<const GeodeticField2, const Numeric> p0,
                                   const Numeric                                     &fixed_specific_gas_constant,

@@ -398,13 +398,11 @@ to brightness temperature), you can change the model state unit
 map the Jacobian matrix to another vector space (e.g., from
 Cartesian coordinates to spherical coordinates).
 
-The first type of transformations are performed by an
-:class:`~pyarts3.arts.SpectralRadianceTransformOperator`
-in ARTS.  This is a local operation that is almost trivial to undo.
-Generally, you should just use one of the
-provided enumeration values of
-:class:`~pyarts3.arts.SpectralRadianceUnitType` to
-set up these types of transformations.
+The first type of transformations are performed by setting
+:attr:`~pyarts3.workspace.Workspace.spectral_rad_transform_operator`
+to one of the enumeration values of
+:class:`~pyarts3.arts.SpectralRadianceUnitType`.
+This is a local operation that is almost trivial to undo.
 The enumeration class also describes how the transformations
 are done.  This will not be repeated here.
 

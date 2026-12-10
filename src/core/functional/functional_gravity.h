@@ -9,6 +9,9 @@ struct EllipsoidGravity {
 
   Numeric operator()(Numeric h, Numeric lat, Numeric lon) const;
 
+  //! The gravity at all points of the lists, point i at (h[i], lat[i], lon[i])
+  Vector operator()(ConstVectorView, ConstVectorView, ConstVectorView) const;
+
   static EllipsoidGravity Mercury();
   static EllipsoidGravity Venus();
   static EllipsoidGravity Earth();

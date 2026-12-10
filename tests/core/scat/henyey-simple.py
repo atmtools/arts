@@ -33,7 +33,7 @@ ws.atm_fieldIGRF(time="2000-03-11 14:39:37")
 
 # %% Checks and settings
 
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
 ws.spectral_rad_surface_agendaSet(option="Blackbody")
 
@@ -83,17 +83,23 @@ plt.title("Downlooking")
 
 pressure = pyarts.arts.AtmData(ws.atm_field["p"])
 
+
+def layer(value):
+    """value between the pressures 1e4 and 9e4 Pa, else 0, at the points of lists of coordinates"""
+
+    def f(freq, alt, lat, lon):
+        p = np.asarray(pressure(alt, lat, lon))
+        return np.where((1e4 < p) & (p < 9e4), value, 0.0)
+
+    return f
+
 for manual in [False, True]:
     for EXT in [1e-4]:
         for SSA in [0.01]:
             for g in [0.9]:
                 print(EXT, SSA, g)
-                ws.atm_spectral_field["extinction"] = lambda f, alt, lat, lon: (
-                    EXT if 1e4 < pressure(alt, lat, lon) < 9e4 else 0.0
-                )
-                ws.atm_spectral_field["ssa"] = lambda f, alt, lat, lon: (
-                    SSA if 1e4 < pressure(alt, lat, lon) < 9e4 else 0.0
-                )
+                ws.atm_spectral_field["extinction"] = layer(EXT)
+                ws.atm_spectral_field["ssa"] = layer(SSA)
                 ws.atm_spectral_field["g"] = g
                 hspec = pyarts.arts.HenyeyGreensteinScatterer("extinction", "ssa", "g")
 

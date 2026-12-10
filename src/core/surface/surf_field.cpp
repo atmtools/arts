@@ -6,6 +6,7 @@
 #include <enumsSurfaceKey.h>
 #include <field_concepts.h>
 #include <field_interp.h>
+#include <functional_list.h>
 #include <lagrange_interp.h>
 #include <mystring.h>
 
@@ -222,8 +223,10 @@ void values_(auto &&value, const Data &, const IrregularSphericalData2 &x, Const
   for (Size i = 0; i < lat.size(); i++) value(i) = x.interp({lat[i], lon[i]});
 }
 
+//! Functional data is called once with all points
 void values_(auto &&value, const Data &, const FunctionalData &f, ConstVectorView lat, ConstVectorView lon) {
-  for (Size i = 0; i < lat.size(); i++) value(i) = f(lat[i], lon[i]);
+  const Vector v = list_values(f(lat, lon), lat.size());
+  for (Size i = 0; i < lat.size(); i++) value(i) = v[i];
 }
 
 void values_(auto &&value, const Data &, const Numeric x, ConstVectorView lat, ConstVectorView) {

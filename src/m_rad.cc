@@ -8,6 +8,7 @@
 #include <physics_funcs.h>
 #include <rtepack.h>
 #include <sensor.h>
+#include <spectral_radiance_unit.h>
 #include <surf.h>
 #include <workspace.h>
 
@@ -88,29 +89,21 @@ void spectral_rad_jacAddPathPropagation(StokvecMatrix                     &spect
 }
 ARTS_METHOD_ERROR_CATCH
 
-void spectral_rad_transform_operatorSet(SpectralRadianceTransformOperator &spectral_rad_transform_operator,
-                                        const SpectralRadianceUnitType    &x) try {
+void spectral_radApplyUnit(StokvecVector                  &spectral_rad,
+                           StokvecMatrix                  &spectral_rad_jac,
+                           const AscendingGrid            &freq_grid,
+                           const PropagationPathPoint     &ray_point,
+                           const SpectralRadianceUnitType &spectral_rad_transform_operator) try {
   ARTS_TIME_REPORT
 
-  spectral_rad_transform_operator = SpectralRadianceTransformOperator(x);
+  apply_spectral_radiance_unit(spectral_rad, spectral_rad_jac, freq_grid, ray_point, spectral_rad_transform_operator);
 }
 ARTS_METHOD_ERROR_CATCH
 
-void spectral_radApplyUnit(StokvecVector                           &spectral_rad,
-                           StokvecMatrix                           &spectral_rad_jac,
-                           const AscendingGrid                     &freq_grid,
-                           const PropagationPathPoint              &ray_point,
-                           const SpectralRadianceTransformOperator &spectral_rad_transform_operator) try {
-  ARTS_TIME_REPORT
-
-  spectral_rad_transform_operator(spectral_rad, spectral_rad_jac, freq_grid, ray_point);
-}
-ARTS_METHOD_ERROR_CATCH
-
-void spectral_radApplyForwardUnit(StokvecVector                           &spectral_rad,
-                                  const AscendingGrid                     &freq_grid,
-                                  const PropagationPathPoint              &ray_point,
-                                  const SpectralRadianceTransformOperator &spectral_rad_transform_operator) try {
+void spectral_radApplyForwardUnit(StokvecVector                  &spectral_rad,
+                                  const AscendingGrid            &freq_grid,
+                                  const PropagationPathPoint     &ray_point,
+                                  const SpectralRadianceUnitType &spectral_rad_transform_operator) try {
   ARTS_TIME_REPORT
 
   StokvecMatrix spectral_rad_jac(0, freq_grid.size());
@@ -143,21 +136,21 @@ using Simulation = std::function<void(Workspace *local, StokvecVector &, Stokvec
  * variables that the agenda computes keep their memory, instead of allocating
  * them anew for every geometry, see keep_local_workspace.
  */
-void simulate(const Workspace                         &ws,
-              Workspace                               *lws,
-              StokvecVector                           &spectral_rad,
-              StokvecMatrix                           &spectral_rad_jac,
-              const Sensor                            &sensor,
-              const Size                               ip,
-              const JacobianTargets                   &jac_targets,
-              const AtmField                          &atm_field,
-              const SurfaceField                      &surf_field,
-              const SubsurfaceField                   &subsurf_field,
-              const AtmSpectralField                  &atm_spectral_field,
-              const SurfaceSpectralField              &surf_spectral_field,
-              const SubsurfaceSpectralField           &subsurf_spectral_field,
-              const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
-              const Agenda                            &spectral_rad_observer_agenda) {
+void simulate(const Workspace                &ws,
+              Workspace                      *lws,
+              StokvecVector                  &spectral_rad,
+              StokvecMatrix                  &spectral_rad_jac,
+              const Sensor                   &sensor,
+              const Size                      ip,
+              const JacobianTargets          &jac_targets,
+              const AtmField                 &atm_field,
+              const SurfaceField             &surf_field,
+              const SubsurfaceField          &subsurf_field,
+              const AtmSpectralField         &atm_spectral_field,
+              const SurfaceSpectralField     &surf_spectral_field,
+              const SubsurfaceSpectralField  &subsurf_spectral_field,
+              const SpectralRadianceUnitType &spectral_rad_transform_operator,
+              const Agenda                   &spectral_rad_observer_agenda) {
   ArrayOfPropagationPathPoint ray_path;
 
   Workspace used = spectral_rad_observer_agendaExecute(ws,
@@ -179,7 +172,8 @@ void simulate(const Workspace                         &ws,
   if (lws) *lws = std::move(used);
 
   if (ray_path.empty()) arts::user_error("No ray path found");
-  spectral_rad_transform_operator(spectral_rad, spectral_rad_jac, sensor.freq_grid, ray_path.front());
+  apply_spectral_radiance_unit(
+      spectral_rad, spectral_rad_jac, sensor.freq_grid, ray_path.front(), spectral_rad_transform_operator);
 }
 
 void low_memory(Vector              &measurement_vec,
@@ -493,21 +487,21 @@ void check_ray_paths(const ArrayOfSensor                                &measure
 }
 
 //! As simulate, but along a copy of a given path by spectral_rad_path_agenda, which may add points to it
-void simulate_path(const Workspace                         &ws,
-                   Workspace                               *lws,
-                   StokvecVector                           &spectral_rad,
-                   StokvecMatrix                           &spectral_rad_jac,
-                   const Sensor                            &sensor,
-                   ArrayOfPropagationPathPoint              ray_path,
-                   const JacobianTargets                   &jac_targets,
-                   const AtmField                          &atm_field,
-                   const SurfaceField                      &surf_field,
-                   const SubsurfaceField                   &subsurf_field,
-                   const AtmSpectralField                  &atm_spectral_field,
-                   const SurfaceSpectralField              &surf_spectral_field,
-                   const SubsurfaceSpectralField           &subsurf_spectral_field,
-                   const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
-                   const Agenda                            &spectral_rad_path_agenda) {
+void simulate_path(const Workspace                &ws,
+                   Workspace                      *lws,
+                   StokvecVector                  &spectral_rad,
+                   StokvecMatrix                  &spectral_rad_jac,
+                   const Sensor                   &sensor,
+                   ArrayOfPropagationPathPoint     ray_path,
+                   const JacobianTargets          &jac_targets,
+                   const AtmField                 &atm_field,
+                   const SurfaceField             &surf_field,
+                   const SubsurfaceField          &subsurf_field,
+                   const AtmSpectralField         &atm_spectral_field,
+                   const SurfaceSpectralField     &surf_spectral_field,
+                   const SubsurfaceSpectralField  &subsurf_spectral_field,
+                   const SpectralRadianceUnitType &spectral_rad_transform_operator,
+                   const Agenda                   &spectral_rad_path_agenda) {
   Workspace used = spectral_rad_path_agendaExecute(ws,
                                                    spectral_rad,
                                                    spectral_rad_jac,
@@ -524,7 +518,8 @@ void simulate_path(const Workspace                         &ws,
                                                    lws);
   if (lws) *lws = std::move(used);
 
-  spectral_rad_transform_operator(spectral_rad, spectral_rad_jac, sensor.freq_grid, ray_path.front());
+  apply_spectral_radiance_unit(
+      spectral_rad, spectral_rad_jac, sensor.freq_grid, ray_path.front(), spectral_rad_transform_operator);
 }
 
 //! The measurement of the sensors along their paths, see measurement_vecFromRayPaths
@@ -540,7 +535,7 @@ void measurement_from_paths(const Workspace                                    &
                             const AtmSpectralField                             &atm_spectral_field,
                             const SurfaceSpectralField                         &surf_spectral_field,
                             const SubsurfaceSpectralField                      &subsurf_spectral_field,
-                            const SpectralRadianceTransformOperator            &spectral_rad_transform_operator,
+                            const SpectralRadianceUnitType                     &spectral_rad_transform_operator,
                             const Agenda                                       &spectral_rad_path_agenda,
                             const String                                       &kernel) {
   check_ray_paths(measurement_sensors, ray_paths, surf_field.ellipsoid);
@@ -572,20 +567,20 @@ void measurement_from_paths(const Workspace                                    &
 }
 }  // namespace
 
-void measurement_vecFromSensor(const Workspace                         &ws,
-                               Vector                                  &measurement_vec,
-                               Matrix                                  &measurement_jac,
-                               const ArrayOfSensor                     &measurement_sensors,
-                               const JacobianTargets                   &jac_targets,
-                               const AtmField                          &atm_field,
-                               const SurfaceField                      &surf_field,
-                               const SubsurfaceField                   &subsurf_field,
-                               const AtmSpectralField                  &atm_spectral_field,
-                               const SurfaceSpectralField              &surf_spectral_field,
-                               const SubsurfaceSpectralField           &subsurf_spectral_field,
-                               const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
-                               const Agenda                            &spectral_rad_observer_agenda,
-                               const String                            &kernel) try {
+void measurement_vecFromSensor(const Workspace                &ws,
+                               Vector                         &measurement_vec,
+                               Matrix                         &measurement_jac,
+                               const ArrayOfSensor            &measurement_sensors,
+                               const JacobianTargets          &jac_targets,
+                               const AtmField                 &atm_field,
+                               const SurfaceField             &surf_field,
+                               const SubsurfaceField          &subsurf_field,
+                               const AtmSpectralField         &atm_spectral_field,
+                               const SurfaceSpectralField     &surf_spectral_field,
+                               const SubsurfaceSpectralField  &subsurf_spectral_field,
+                               const SpectralRadianceUnitType &spectral_rad_transform_operator,
+                               const Agenda                   &spectral_rad_observer_agenda,
+                               const String                   &kernel) try {
   ARTS_TIME_REPORT
 
   measurement(
@@ -673,7 +668,7 @@ void measurement_vecFromRayPaths(const Workspace                                
                                  const AtmSpectralField                          &atm_spectral_field,
                                  const SurfaceSpectralField                      &surf_spectral_field,
                                  const SubsurfaceSpectralField                   &subsurf_spectral_field,
-                                 const SpectralRadianceTransformOperator         &spectral_rad_transform_operator,
+                                 const SpectralRadianceUnitType                  &spectral_rad_transform_operator,
                                  const Agenda                                    &spectral_rad_path_agenda,
                                  const String                                    &kernel) try {
   ARTS_TIME_REPORT
@@ -873,7 +868,7 @@ template <typename Measurement> void perturbation_jacobian(Matrix               
     const Sensor &sensor  = measurement_sensors[isensor];
 
     //! The derivative of the sensor grid with regards to the coefficients of the polynomial offset
-    const auto *poly = target.inverse_state.target<polyinv_sensor_offset_t>();
+    const auto *poly = target.inverse_state.f.target<polyinv_sensor_offset_t>();
     if (poly == nullptr)
       arts::user_error(R"(Sensor "{}": target {} has no polynomial offset model)", sensor.name(), target.type);
 
@@ -933,20 +928,20 @@ template <typename Measurement> void perturbation_jacobian(Matrix               
 }
 }  // namespace
 
-void measurement_jacPerturbationFromSensor(const Workspace                         &ws,
-                                           Matrix                                  &measurement_jac,
-                                           const Vector                            &measurement_vec,
-                                           const ArrayOfSensor                     &measurement_sensors,
-                                           const JacobianTargets                   &jac_targets,
-                                           const AtmField                          &atm_field,
-                                           const SurfaceField                      &surf_field,
-                                           const SubsurfaceField                   &subsurf_field,
-                                           const AtmSpectralField                  &atm_spectral_field,
-                                           const SurfaceSpectralField              &surf_spectral_field,
-                                           const SubsurfaceSpectralField           &subsurf_spectral_field,
-                                           const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
-                                           const Agenda                            &spectral_rad_observer_agenda,
-                                           const String                            &kernel) try {
+void measurement_jacPerturbationFromSensor(const Workspace                &ws,
+                                           Matrix                         &measurement_jac,
+                                           const Vector                   &measurement_vec,
+                                           const ArrayOfSensor            &measurement_sensors,
+                                           const JacobianTargets          &jac_targets,
+                                           const AtmField                 &atm_field,
+                                           const SurfaceField             &surf_field,
+                                           const SubsurfaceField          &subsurf_field,
+                                           const AtmSpectralField         &atm_spectral_field,
+                                           const SurfaceSpectralField     &surf_spectral_field,
+                                           const SubsurfaceSpectralField  &subsurf_spectral_field,
+                                           const SpectralRadianceUnitType &spectral_rad_transform_operator,
+                                           const Agenda                   &spectral_rad_observer_agenda,
+                                           const String                   &kernel) try {
   ARTS_TIME_REPORT
 
   const JacobianTargets no_targets{};
@@ -1001,9 +996,9 @@ void measurement_jacPerturbationFromRayPaths(const Workspace                    
                                              const AtmSpectralField                          &atm_spectral_field,
                                              const SurfaceSpectralField                      &surf_spectral_field,
                                              const SubsurfaceSpectralField                   &subsurf_spectral_field,
-                                             const SpectralRadianceTransformOperator &spectral_rad_transform_operator,
-                                             const Agenda                            &spectral_rad_path_agenda,
-                                             const String                            &kernel) try {
+                                             const SpectralRadianceUnitType &spectral_rad_transform_operator,
+                                             const Agenda                   &spectral_rad_path_agenda,
+                                             const String                   &kernel) try {
   ARTS_TIME_REPORT
 
   if (measurement_ray_paths.size() != measurement_sensors.size())

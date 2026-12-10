@@ -16,8 +16,6 @@
 
 #include <stdexcept>
 
-#include "lagrange_interp.h"
-
 AtmKey to_wind(const String &);
 AtmKey to_mag(const String &);
 
@@ -161,7 +159,8 @@ struct Point {
 
 //! All the field data; if these types grow too much we might want to
 //! reconsider...
-using FunctionalData = NumericTernaryOperator;
+using FunctionalDataNumeric = ternary::Geodetic3FunctionalNumeric;
+using FunctionalData        = Geodetic3Operator;
 using FieldData      = std::variant<GeodeticField3, IrregularSphericalData3, Numeric, FunctionalData>;
 
 template <typename T>

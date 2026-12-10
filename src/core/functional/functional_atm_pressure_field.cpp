@@ -1,5 +1,9 @@
 #include "functional_atm_pressure_field.h"
 
+#include <functional_list.h>
+
+#include <optional>
+
 #include "functional_atm_field_interp.h"
 
 namespace Atm {
@@ -60,6 +64,34 @@ Numeric HydrostaticPressure::operator()(Numeric al, Numeric la, Numeric lo) cons
   const auto [i, h] = find_alt(al);
   const auto [p, d] = level(i, la, lo);
   return step(p, h, d);
+}
+
+Vector HydrostaticPressure::operator()(ConstVectorView al, ConstVectorView la, ConstVectorView lo) const {
+  Vector v(list_size("HydrostaticPressure", al, la, lo));
+
+  //! The horizontal lags and weights, as level() finds them, of the latitude and longitude of the last point
+  struct horizontal {
+    interp::latlags lat;
+    interp::lonlags lon;
+    Matrix          iw;
+  };
+  std::optional<horizontal> hw;
+  Numeric                   lat{}, lon{};
+
+  for (Size i = 0; i < v.size(); i++) {
+    if (not hw or la[i] != lat or lo[i] != lon) {
+      lat = la[i];
+      lon = lo[i];
+      hw.emplace(interp::latlag(pre.grid<1>(), lat), interp::lonlag(pre.grid<2>(), lon), Matrix{});
+      hw->iw = interp::interpweights(hw->lat, hw->lon);
+    }
+
+    const auto [k, h] = find_alt(al[i]);
+    const Numeric p   = interp::get<lagrange_interp::log_transform>(pre, k, hw->iw, hw->lat, hw->lon);
+    const Numeric d   = interp::get<lagrange_interp::value_identity>(grad_p, k, hw->iw, hw->lat, hw->lon);
+    v[i]              = step(p, h, d);
+  }
+  return v;
 }
 }  // namespace Atm
 

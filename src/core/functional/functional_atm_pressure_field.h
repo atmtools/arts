@@ -30,6 +30,9 @@ struct HydrostaticPressure {
   [[nodiscard]] std::pair<Numeric, Numeric> level(Index alt_ind, Numeric la, Numeric lo) const;
 
   Numeric operator()(Numeric al, Numeric la, Numeric lo) const;
+
+  //! The values at all points of the lists, the horizontal weights kept while consecutive points share them
+  Vector operator()(ConstVectorView, ConstVectorView, ConstVectorView) const;
 };
 }  // namespace Atm
 

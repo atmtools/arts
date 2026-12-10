@@ -1,10 +1,10 @@
 #include "subsurf_field.h"
 
-#include <field_interp.h>
-
 #include <debug.h>
 #include <enumsSubsurfaceKey.h>
 #include <field_concepts.h>
+#include <field_interp.h>
+#include <functional_list.h>
 #include <lagrange_interp.h>
 
 #include <utility>
@@ -336,9 +336,10 @@ void values_(auto &&value, const Data &, const Numeric num, ConstVectorView alt,
   for (Size i = 0; i < alt.size(); i++) value(i) = num;
 }
 
-//! Functional data has no limits, so its coordinates are never extrapolated
+//! Functional data has no limits, so its coordinates are never extrapolated; it is called once with all points
 void values_(auto &&value, const Data &, const FunctionalData &fd, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) {
-  for (Size i = 0; i < alt.size(); i++) value(i) = fd(alt[i], lat[i], lon[i]);
+  const Vector v = list_values(fd(alt, lat, lon), alt.size());
+  for (Size i = 0; i < alt.size(); i++) value(i) = v[i];
 }
 
 void weights_(auto &&weights, const Data &d, const GeodeticField3 &x, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) {

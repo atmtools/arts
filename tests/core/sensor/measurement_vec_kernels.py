@@ -131,7 +131,7 @@ ws.surf_field["t"] = 280.0
 ws.atm_fieldInit(toa=0.0)
 ws.abs_bands = arts.AbsorptionBands()
 ws.measurement_sensors = [antenna, pencil]
-ws.spectral_rad_transform_operatorSet(option="1")
+ws.spectral_rad_transform_operator = "1"
 
 ws.spectral_rad_observer_agendaSetOperator(f=forward)
 

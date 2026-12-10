@@ -85,7 +85,8 @@ struct Point {
   [[nodiscard]] std::vector<KeyVal> keys() const;
 };
 
-using FunctionalData = NumericTernaryOperator;
+using FunctionalDataNumeric = ternary::Geodetic3FunctionalNumeric;
+using FunctionalData        = Geodetic3Operator;
 using FieldData      = std::variant<GeodeticField3, IrregularSphericalData3, Numeric, FunctionalData>;
 
 template <typename T>

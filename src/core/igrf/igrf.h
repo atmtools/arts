@@ -45,4 +45,14 @@ std::pair<Coefficients, Coefficients> coefficients(const Time& time);
  * @return The magnetic field [T] in geodetic east, north, and up
  */
 Vector3 igrf(const Vector3 pos, const Vector2 ell, const Time& time = Time{});
+
+/** Computes the magnetic field of the IGRF model from its coefficients at a time, see coefficients
+ *
+ * @param[in] pos The position in [alt, lat, lon] (geodetic)
+ * @param[in] ell The ellipsoid (a, b)
+ * @param[in] g The g coefficients [nT] at the time
+ * @param[in] h The h coefficients [nT] at the time
+ * @return The magnetic field [T] in geodetic east, north, and up
+ */
+Vector3 igrf(const Vector3 pos, const Vector2 ell, const Coefficients& g, const Coefficients& h);
 }  // namespace IGRF
