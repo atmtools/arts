@@ -119,7 +119,7 @@ struct Retrieval {
     CallbackOperator callback;
     callback.inputs     = {"model_state_vec", "model_state_targets", "jac_targets", "surf_field"};
     callback.outputs    = {"measurement_vec_fit", "measurement_jac", "surf_field"};
-    callback.callback.f = [this](Workspace& local) {
+    callback.callback = [this](Workspace& local) {
       const auto& state = local.get<Vector>("model_state_vec");
       require(&local.get<JacobianTargets>("model_state_targets") == &targets,
               "OEM must borrow the full state mapping on every agenda call");

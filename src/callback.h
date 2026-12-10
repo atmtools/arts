@@ -5,7 +5,6 @@ struct Workspace;
 
 #include <format_tags.h>
 #include <functional.h>
-#include <operators.h>
 #include <xml.h>
 
 #include <string>
@@ -13,7 +12,7 @@ struct Workspace;
 #include <vector>
 
 struct CallbackOperator {
-  using func_t = CustomOperator<void, Workspace&>;
+  using func_t = std::function<void(Workspace&)>;
   func_t                   callback{};
   std::vector<std::string> inputs{};
   std::vector<std::string> outputs{};

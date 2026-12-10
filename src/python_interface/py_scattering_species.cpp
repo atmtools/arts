@@ -2,7 +2,6 @@
 #include <core/scattering/single_scattering_data.h>
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/bind_vector.h>
-#include <nanobind/stl/function.h>
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/shared_ptr.h>
@@ -15,6 +14,7 @@
 
 #include "hpy_arts.h"
 #include "hpy_numpy.h"
+#include "hpy_python_callable.h"
 
 namespace Python {
 
@@ -437,10 +437,12 @@ void py_scattering_species(py::module_& m) try {
   py::class_<ScatteringGeneralSpectralTRO> sgstro(m, "ScatteringGeneralSpectralTRO");
   sgstro.def(py::init<>());
   sgstro.def(py::init_implicit<ScatteringGeneralSpectralTROFunc>());
-  sgstro.def("__init__", [](ScatteringGeneralSpectralTRO* self, ScatteringGeneralSpectralTROFunc::func_t f) {
-    new (self) ScatteringGeneralSpectralTRO{.f = ScatteringGeneralSpectralTROFunc{std::move(f)}};
+  using sgstro_func_t = ScatteringGeneralSpectralTROFunc::func_t;
+  sgstro.def("__init__", [](ScatteringGeneralSpectralTRO* self, const python_function<sgstro_func_t>& f) {
+    new (self)
+        ScatteringGeneralSpectralTRO{.f = ScatteringGeneralSpectralTROFunc{python_function_of<sgstro_func_t>(f)}};
   });
-  py::implicitly_convertible<ScatteringGeneralSpectralTROFunc::func_t, ScatteringGeneralSpectralTRO>();
+  py::implicitly_convertible<python_function<sgstro_func_t>, ScatteringGeneralSpectralTRO>();
   sgstro.def(py::init<ScatteringGeneralSpectralTROFunc, Index>(), "f"_a, "degree"_a);
   sgstro.def_rw(
       "f",

@@ -1,7 +1,6 @@
 #include <functional_list.h>
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
-#include <nanobind/stl/function.h>
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/string_view.h>
@@ -15,6 +14,7 @@
 #include "hpy_arts.h"
 #include "hpy_list_operator.h"
 #include "hpy_numpy.h"
+#include "hpy_python_callable.h"
 
 namespace Python {
 namespace {
@@ -38,14 +38,9 @@ py::class_<CustomOperator<R, Args...>>& defaults_to_python(py::class_<CustomOper
 
   cop.def(
       "__init__",
-      [](self_t* op, func_t f) {
-        new (op) self_t([f = std::move(f)](Args... args) {
-          py::gil_scoped_acquire gil{};
-          return f(args...);
-        });
-      },
+      [](self_t* op, const python_function<func_t>& f) { new (op) self_t{python_function_of<func_t>(f)}; },
       "f"_a);
-  py::implicitly_convertible<func_t, self_t>();
+  py::implicitly_convertible<python_function<func_t>, self_t>();
 
   if constexpr ((std::same_as<Args, Numeric> and ...)) {
     // Purely numeric operators also take numpy arrays, element by element
@@ -93,14 +88,14 @@ void list_operator_to_python(py::class_<CustomOperator<Vector, Args...>>& cop,
 
   cop.def(
       "__init__",
-      [](self_t* op, list_python_function<Args...> f) { new (op) self_t{list_operator<Args...>(std::move(f))}; },
+      [](self_t* op, const list_python_function<Args...>& f) { new (op) self_t{list_operator<Args...>(f)}; },
       "f"_a,
       "Initialize with a function of one Vector per coordinate that returns a Vector of the values");
   py::implicitly_convertible<list_python_function<Args...>, self_t>();
 
   cop.def_static(
       from_numeric,
-      [](numeric_t f) { return self_t{Numeric_t{std::move(f)}}; },
+      [](const python_function<numeric_t>& f) { return self_t{Numeric_t{python_function_of<numeric_t>(f)}}; },
       "func"_a,
       "Create the operator from a function of the coordinates of a single point, called at each point.");
 

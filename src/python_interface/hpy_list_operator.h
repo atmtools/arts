@@ -1,13 +1,12 @@
 #pragma once
 
 #include <nanobind/nanobind.h>
-#include <nanobind/stl/function.h>
 #include <operators.h>
 
-#include <functional>
 #include <utility>
 
 #include "hpy_arts.h"
+#include "hpy_python_callable.h"
 
 namespace Python {
 template <typename> using as_vector = Vector;
@@ -16,19 +15,12 @@ template <typename> using as_vector = Vector;
  *
  * The coordinates are given by value, so that each is copied once and then moved to Python, which owns them.
  */
-template <typename... Args> using list_python_function = std::function<py::object(as_vector<Args>...)>;
+template <typename... Args> using list_python_function = py::typed<py::callable, Vector(as_vector<Args>...)>;
 
 //! The operator called with lists by a Python function of one Vector per coordinate, which returns the values
-template <typename... Args> CustomOperator<Vector, Args...> list_operator(list_python_function<Args...> f) {
-  return {.f = [fd = std::move(f)](Args... x) -> Vector {
-    py::gil_scoped_acquire gil{};
-    const py::object       values = fd(Vector{std::from_range, x}...);
-
-    Vector out;
-    if (not py::try_cast(values, out))
-      arts::user_error("The function must return its values, one per point, but it returned {}",
-                       py::repr(values).c_str());
-    return out;
+template <typename... Args> CustomOperator<Vector, Args...> list_operator(const py::object& f) {
+  return {.f = [c = python_callable{f}](Args... x) -> Vector {
+    return c.template call<Vector>(Vector{std::from_range, x}...);
   }};
 }
 
@@ -37,7 +29,7 @@ template <typename Data, typename... Args>
 void list_function_data(py::class_<Data>& c, std::type_identity<CustomOperator<Vector, Args...>>) {
   c.def(
       "__init__",
-      [](Data* d, list_python_function<Args...> f) { new (d) Data(list_operator<Args...>(std::move(f))); },
+      [](Data* d, const list_python_function<Args...>& f) { new (d) Data(list_operator<Args...>(f)); },
       "f"_a,
       "Initialize with a function of one Vector per coordinate that returns a Vector of the values");
   py::implicitly_convertible<list_python_function<Args...>, Data>();

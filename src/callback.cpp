@@ -3,7 +3,7 @@
 #include "workspace_class.h"
 
 void CallbackOperator::operator()(Workspace& ws_in) const try {
-  if (not callback.f) arts::user_error("No callback function set for operator:\n{}", *this);
+  if (not callback) arts::user_error("no callback operator set");
 
   Workspace ws(WorkspaceInitialization::Empty);
 

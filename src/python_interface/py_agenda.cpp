@@ -1,7 +1,6 @@
 #include <debug.h>
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/bind_map.h>
-#include <nanobind/stl/function.h>
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/shared_ptr.h>
@@ -22,6 +21,7 @@
 #include <unordered_map>
 
 #include "hpy_arts.h"
+#include "hpy_python_callable.h"
 #include "hpy_vector.h"
 #include "pydocs.h"
 #include "python_interface.h"
@@ -55,12 +55,13 @@ void py_agenda(py::module_& m) try {
   generic_interface(cbd);
   cbd.def(
          "__init__",
-         [](CallbackOperator*                      cb,
-            const std::function<void(Workspace*)>& f,
-            const std::vector<std::string>&        i,
-            const std::vector<std::string>&        o) {
+         [](CallbackOperator*                               cb,
+            const py::typed<py::callable, void(Workspace)>& f,
+            const std::vector<std::string>&                 i,
+            const std::vector<std::string>&                 o) {
            // A pointer is passed to Python by reference, a Workspace& would be copied
-           new (cb) CallbackOperator(CallbackOperator::func_t([f](Workspace& ws) { f(&ws); }), i, o);
+           new (cb) CallbackOperator(
+               CallbackOperator::func_t([c = python_callable{f}](Workspace& ws) { c.call<void>(&ws); }), i, o);
          },
          "f"_a,
          "inputs"_a  = std::vector<std::string>{},

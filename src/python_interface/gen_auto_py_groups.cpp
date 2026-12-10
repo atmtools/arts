@@ -459,7 +459,7 @@ void agenda_operators() try {
   arts::println(cpp, R"(#include <python_interface.h>
 
 #include <hpy_arts.h>
-#include <nanobind/stl/function.h>
+#include <hpy_python_callable.h>
 
 namespace Python {{
 
@@ -506,11 +506,8 @@ void py_auto_agenda_operators(py::module_& m) {{
                 R"(
   py::class_<{7}> {0}_operator(m, "{7}");
     {0}_operator.def("__init__",
-            []({7}* op, {7}::func_t f) {{
-              new (op) {7}([f = std::move(f)]({1:,}) {{
-                py::gil_scoped_acquire gil{{}};
-                return f({2:,});
-              }});
+            []({7}* op, const python_function<{7}::func_t>& f) {{
+              new (op) {7}{{python_function_of<{7}::func_t>(f)}};
             }})
         .def(
             "__call__",
@@ -530,7 +527,7 @@ Returns
 )-x-"
             );
     generic_interface({0}_operator);
-    py::implicitly_convertible<{7}::func_t,
+    py::implicitly_convertible<python_function<{7}::func_t>,
                                {7}>();
     {0}_operator.doc() = R"-x-(This is the operator for free customization of the agenda.  See :attr:`~pyarts3.arts.{7}` for more information.
 

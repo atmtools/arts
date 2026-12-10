@@ -13,13 +13,16 @@
 #endif
 #endif
 
-template <typename R, typename... Args> struct CustomOperator {
+//! The python interface is too fragile to handle void return types
+template <typename T> concept not_void = not std::is_void_v<T>;
+
+template <not_void R, typename... Args> struct CustomOperator {
   using func_t = std::function<R(Args...)>;
   func_t f;
 
   R operator()(Args... args) const {
     if (f) return f(args...);
-    arts::user_error("CustomOperator not set");
+    arts::user_error("bad operator");
   }
 };
 
