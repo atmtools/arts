@@ -68,9 +68,12 @@ std::pair<Coefficients, Coefficients> coefficients(const Time& time) {
 }
 
 Vector3 igrf(const Vector3 pos, const Vector2 ell, const Time& time) {
-  using Conversion::deg2rad;
-
   const auto [g, h] = coefficients(time);
+  return igrf(pos, ell, g, h);
+}
+
+Vector3 igrf(const Vector3 pos, const Vector2 ell, const Coefficients& g, const Coefficients& h) {
+  using Conversion::deg2rad;
 
   const Vector3 geoc = geodetic2geocentric(pos, ell);
   const Vector3 mag  = Legendre::schmidt_fieldcalc(g, h, r0, geoc);

@@ -15,7 +15,7 @@ def check_kernel(option):
     ws.atm_fieldInit(toa=0.0)
     ws.abs_bands = arts.AbsorptionBands()
     ws.measurement_sensorsSimple(pos=[0, 0, 0], los=[180, 0])
-    ws.spectral_rad_transform_operatorSet(option="1")
+    ws.spectral_rad_transform_operator = "1"
     ws.jac_targetsInit()
     ws.jac_targetsAddSurface(target="t")
     ws.jac_targetsAddErrorPolyFit(t=[-1, 0, 1], sensor_elem=0, polyorder=1)

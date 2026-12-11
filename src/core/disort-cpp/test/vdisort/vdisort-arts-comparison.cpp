@@ -76,10 +76,12 @@ struct atmosphere {
 atmosphere make_atmosphere() {
   AtmField field;
   field.top_of_atmosphere = 6000.0;
-  field[AtmKey::p] = Atm::FunctionalData{[](Numeric alt, Numeric, Numeric) { return 1e5 * std::exp(-alt / 8000.0); }};
-  field[AtmKey::t] = Atm::FunctionalData{[](Numeric alt, Numeric, Numeric) { return 290.0 - 0.01 * alt; }};
-  field[drops]     = Atm::FunctionalData{
-      [](Numeric alt, Numeric, Numeric) { return 30.0 * std::exp(-std::pow((alt - 2500.0) / 1500.0, 2)); }};
+  field[AtmKey::p]        = Geodetic3Operator{
+      Atm::FunctionalDataNumeric{[](Numeric alt, Numeric, Numeric) { return 1e5 * std::exp(-alt / 8000.0); }}};
+  field[AtmKey::t] =
+      Geodetic3Operator{Atm::FunctionalDataNumeric{[](Numeric alt, Numeric, Numeric) { return 290.0 - 0.01 * alt; }}};
+  field[drops] = Geodetic3Operator{Atm::FunctionalDataNumeric{
+      [](Numeric alt, Numeric, Numeric) { return 30.0 * std::exp(-std::pow((alt - 2500.0) / 1500.0, 2)); }}};
 
   atmosphere a;
   for (Numeric alt : {6000.0, 4500.0, 3200.0, 2000.0, 1000.0, 0.0}) {

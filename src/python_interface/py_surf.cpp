@@ -3,7 +3,6 @@
 #include <debug.h>
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/array.h>
-#include <nanobind/stl/function.h>
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/unordered_map.h>
@@ -16,6 +15,7 @@
 #include <surf.h>
 
 #include "hpy_arts.h"
+#include "hpy_list_operator.h"
 
 namespace Python {
 void py_surf(py::module_ &m) try {
@@ -102,7 +102,7 @@ void py_surf(py::module_ &m) try {
       .def_rw(
           "data",
           &Surf::Data::data,
-          "The data\n\n.. :class:`~pyarts3.arts.GeodeticField2`\n\n.. :class:`~pyarts3.arts.IrregularSphericalData2`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.NumericBinaryOperator`")
+          "The data\n\n.. :class:`~pyarts3.arts.GeodeticField2`\n\n.. :class:`~pyarts3.arts.IrregularSphericalData2`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.Geodetic2Operator`")
       .def_rw("lat_upp",
               &Surf::Data::lat_upp,
               "Upper latitude limit\n\n.. :class:`~pyarts3.arts.InterpolationExtrapolation`")
@@ -146,7 +146,7 @@ void py_surf(py::module_ &m) try {
                                                   lonv.size()));
 
             Vector out(N);
-            for (Size i = 0; i < N; i++) { out[i] = surf.at(latv[i], lonv[i]); }
+            surf.at(out, latv, lonv);
             return out;
           },
           "lat"_a,
@@ -164,7 +164,8 @@ void py_surf(py::module_ &m) try {
           "Get the weights of neighbors at a position")
       .def_prop_ro("data_type", &Surf::Data::data_type, "The data type\n\n.. :class:`~pyarts3.arts.String`");
   surfdata.doc() = "Surface data";
-  py::implicitly_convertible<Surf::FunctionalData::func_t, Surf::Data>();
+  py::implicitly_convertible<Surf::FunctionalData, Surf::Data>();
+  list_function_data(surfdata, std::type_identity<Surf::FunctionalData>{});
   py::implicitly_convertible<GriddedField2, Surf::Data>();
   generic_interface(surfdata);
 
@@ -214,7 +215,7 @@ void py_surf(py::module_ &m) try {
       .def_rw(
           "data",
           &Surf::SpectralData::data,
-          "The data.\n\n.. :class:`~pyarts3.arts.SpectralGeodeticField3`\n\n.. :class:`~pyarts3.arts.IrregularSpectralSphericalData2`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.NumericTernaryOperator`")
+          "The data.\n\n.. :class:`~pyarts3.arts.SpectralGeodeticField3`\n\n.. :class:`~pyarts3.arts.IrregularSpectralSphericalData2`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.Geodetic3Operator`")
       .def_rw("frq_upp",
               &Surf::SpectralData::frq_upp,
               "Upper frequency limit\n\n.. :class:`~pyarts3.arts.InterpolationExtrapolation`")
@@ -250,6 +251,17 @@ void py_surf(py::module_ &m) try {
           "Set the extrapolation for all dimensions")
       .def(
           "__call__",
+          [](const Surf::SpectralData &d, const Matrix &freqs, const Vector &lat, const Vector &lon) {
+            Matrix out(freqs.shape());
+            d.at(out, freqs, lat, lon);
+            return out;
+          },
+          "freqs"_a,
+          "lat"_a,
+          "lon"_a,
+          "Get the data at the frequencies freqs[i] of the points, point i at (lat[i], lon[i])")
+      .def(
+          "__call__",
           [](const Surf::SpectralData &d, Numeric frq, Numeric lat, Numeric lon) { return d.at(frq, lat, lon); },
           "frq"_a,
           "lat"_a,
@@ -276,7 +288,8 @@ void py_surf(py::module_ &m) try {
           "lon"_a,
           "Get the weights of neighbors at a frequency and position")
       .def_prop_ro("data_type", &Surf::SpectralData::data_type, "The data type\n\n.. :class:`~pyarts3.arts.String`");
-  py::implicitly_convertible<Surf::SpectralFunctionalData::func_t, Surf::SpectralData>();
+  py::implicitly_convertible<Surf::SpectralFunctionalData, Surf::SpectralData>();
+  list_function_data(surfsd, std::type_identity<Surf::SpectralFunctionalData>{});
   py::implicitly_convertible<GriddedField3, Surf::SpectralData>();
   generic_interface(surfsd);
 
@@ -525,7 +538,7 @@ void py_surf(py::module_ &m) try {
       .def_rw(
           "data",
           &Subsurface::Data::data,
-          "The data.\n\n.. :class:`~pyarts3.arts.GeodeticField3`\n\n.. :class:`~pyarts3.arts.IrregularSphericalData3`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.NumericTernaryOperator`")
+          "The data.\n\n.. :class:`~pyarts3.arts.GeodeticField3`\n\n.. :class:`~pyarts3.arts.IrregularSphericalData3`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.Geodetic3Operator`")
       .def_rw("alt_upp",
               &Subsurface::Data::alt_upp,
               "Upper altitude limit\n\n.. :class:`~pyarts3.arts.InterpolationExtrapolation`")
@@ -564,6 +577,17 @@ void py_surf(py::module_ &m) try {
           "lon"_a,
           "Get a point of data at the position")
       .def(
+          "__call__",
+          [](const Subsurface::Data &d, const Vector &alt, const Vector &lat, const Vector &lon) {
+            Vector out(alt.size());
+            d.at(out, alt, lat, lon);
+            return out;
+          },
+          "alt"_a,
+          "lat"_a,
+          "lon"_a,
+          "Get the data at the points, point i at (alt[i], lat[i], lon[i])")
+      .def(
           "ws",
           [](const Subsurface::Data &d, Numeric alt, Numeric lat, Numeric lon) {
             std::vector<std::pair<Index, Numeric>> weights;
@@ -575,7 +599,8 @@ void py_surf(py::module_ &m) try {
           "lon"_a,
           "Get the weights of neighbors at a position")
       .def_prop_ro("data_type", &Subsurface::Data::data_type, "The data type\n\n.. :class:`~pyarts3.arts.String`");
-  py::implicitly_convertible<Subsurface::FunctionalData::func_t, Subsurface::Data>();
+  py::implicitly_convertible<Subsurface::FunctionalData, Subsurface::Data>();
+  list_function_data(ssd, std::type_identity<Subsurface::FunctionalData>{});
   py::implicitly_convertible<GriddedField3, Subsurface::Data>();
   generic_interface(ssd);
 
@@ -594,7 +619,7 @@ void py_surf(py::module_ &m) try {
       .def_rw(
           "data",
           &Subsurface::SpectralData::data,
-          "The data.\n\n.. :class:`~pyarts3.arts.SpectralGeodeticField4`\n\n.. :class:`~pyarts3.arts.IrregularSpectralSphericalData3`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.NumericQuaternaryOperator`")
+          "The data.\n\n.. :class:`~pyarts3.arts.SpectralGeodeticField4`\n\n.. :class:`~pyarts3.arts.IrregularSpectralSphericalData3`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.SpectralGeodetic3Operator`")
       .def_rw("frq_upp",
               &Subsurface::SpectralData::frq_upp,
               "Upper frequency limit\n\n.. :class:`~pyarts3.arts.InterpolationExtrapolation`")
@@ -638,6 +663,22 @@ void py_surf(py::module_ &m) try {
           "Set the extrapolation for all dimensions")
       .def(
           "__call__",
+          [](const Subsurface::SpectralData &d,
+             const Matrix                   &freqs,
+             const Vector                   &alt,
+             const Vector                   &lat,
+             const Vector                   &lon) {
+            Matrix out(freqs.shape());
+            d.at(out, freqs, alt, lat, lon);
+            return out;
+          },
+          "freqs"_a,
+          "alt"_a,
+          "lat"_a,
+          "lon"_a,
+          "Get the data at the frequencies freqs[i] of the points, point i at (alt[i], lat[i], lon[i])")
+      .def(
+          "__call__",
           [](const Subsurface::SpectralData &d, Numeric frq, Numeric alt, Numeric lat, Numeric lon) {
             return d.at(frq, alt, lat, lon);
           },
@@ -670,7 +711,8 @@ void py_surf(py::module_ &m) try {
           "Get the weights of neighbors at a frequency and position")
       .def_prop_ro(
           "data_type", &Subsurface::SpectralData::data_type, "The data type\n\n.. :class:`~pyarts3.arts.String`");
-  py::implicitly_convertible<Subsurface::SpectralFunctionalData::func_t, Subsurface::SpectralData>();
+  py::implicitly_convertible<Subsurface::SpectralFunctionalData, Subsurface::SpectralData>();
+  list_function_data(sssd, std::type_identity<Subsurface::SpectralFunctionalData>{});
   py::implicitly_convertible<GriddedField4, Subsurface::SpectralData>();
   generic_interface(sssd);
 

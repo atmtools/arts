@@ -175,6 +175,7 @@ nanobind_add_module(pyarts_cpp NB_STATIC NB_DOMAIN ARTS ${NANOBIND_LTO} STABLE_A
     py_fwd.cpp
     py_cia.cpp
     py_operators.cpp
+    hpy_python_callable.cpp
     py_interp.cpp
     py_igrf.cpp
     py_zeeman.cpp

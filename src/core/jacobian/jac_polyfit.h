@@ -1,21 +1,12 @@
 #pragma once
 
+#include <functional_polyfit.h>
 #include <matpack.h>
 #include <sensor.h>
 
 #include <memory>
 
 #include "jacobian_names.h"
-
-void polyfit(VectorView param, const ConstVectorView x, const ConstVectorView y);
-
-struct polyfit_t {
-  std::shared_ptr<const Vector> st;
-  Size                          polyorder;
-
-  Vector operator()(ConstVectorView y) const;
-  Vector operator()(ConstVectorView y, ConstVectorView) const;
-};
 
 struct polyfit_sensor_offset_t {
   polyfit_t fit;
@@ -25,16 +16,6 @@ struct polyfit_sensor_offset_t {
   [[nodiscard]] polyfit_t normalized() const;
 
   Vector operator()(ConstVectorView y, const ArrayOfSensor&) const;
-};
-
-struct polyinv_t {
-  std::shared_ptr<const Vector> st;
-  Size                          polyorder;
-
-  Vector operator()(ConstVectorView x, ConstVectorView y) const;
-
-  Matrix operator()(ConstMatrixView, ConstVectorView x, ConstVectorView y) const;
-  Matrix operator()() const;
 };
 
 struct polyinv_sensor_offset_t {
@@ -50,31 +31,15 @@ struct polyinv_sensor_offset_t {
 void make_polyfit(Jacobian::ErrorTarget&, const Size, const Vector&);
 void make_polyoffset(Jacobian::SensorTarget&, const Size, const ArrayOfSensor&);
 
-template <> struct xml_io_stream_name<polyfit_t> {
-  constexpr static std::string_view name = "polyfit_t";
-};
-
 template <> struct xml_io_stream_name<polyfit_sensor_offset_t> {
   constexpr static std::string_view name = "polyfit_sensor_offset_t";
-};
-
-template <> struct xml_io_stream_name<polyinv_t> {
-  constexpr static std::string_view name = "polyinv_t";
 };
 
 template <> struct xml_io_stream_name<polyinv_sensor_offset_t> {
   constexpr static std::string_view name = "polyinv_sensor_offset_t";
 };
 
-template <> struct xml_io_stream_aggregate<polyfit_t> {
-  constexpr static bool value = true;
-};
-
 template <> struct xml_io_stream_aggregate<polyfit_sensor_offset_t> {
-  constexpr static bool value = true;
-};
-
-template <> struct xml_io_stream_aggregate<polyinv_t> {
   constexpr static bool value = true;
 };
 

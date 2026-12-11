@@ -36,7 +36,7 @@ ws.atm_field["p"] = 0.0
 
 ws.spectral_rad_surface_agendaSet(option="SurfaceReflectance")
 ws.spectral_surf_refl_agendaSet(option="FlatRealFresnel")
-ws.spectral_rad_transform_operatorSet(option="RJBT")
+ws.spectral_rad_transform_operator = "RJBT"
 
 R = ws.surf_field.ellipsoid[0]
 

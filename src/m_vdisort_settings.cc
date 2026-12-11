@@ -884,9 +884,9 @@ void vdisort_settingsSubsurfaceOpticalThickness(VDisortSettings&                
   // The absorption coefficient at every point of ray_path [m^-1]
   const auto& freq_grid = vdisort_settings.freq_grid;
   Matrix      absorption(N + 1, nv);
+  const auto  profile = subsurface_spectral_profile(subsurf_spectral_field, surf_field, freq_grid, ray_path);
   for (Size i = 0; i <= N; i++) {
-    const ComplexVector n = subsurface_refractive_index(
-        subsurface_spectral_point(subsurf_spectral_field, surf_field, freq_grid, ray_path[i]), nv);
+    const ComplexVector n = subsurface_refractive_index(profile[i], nv);
     for (Size iv = 0; iv < nv; iv++) absorption[i, iv] = refractive_index_absorption_coefficient(freq_grid[iv], n[iv]);
   }
 
@@ -926,12 +926,9 @@ void vdisort_settingsSubsurfaceScatteringSpecies(VDisortSettings&               
   // The bulk Legendre series, extinction and absorption of the species at every point of ray_path
   const auto&                              freq_grid = vdisort_settings.freq_grid;
   std::vector<ScatteringTroSpectralVector> bulk(N + 1);
+  const auto spectral_profile = subsurface_spectral_profile(subsurf_spectral_field, surf_field, freq_grid, ray_path);
   for (Size i = 0; i <= N; i++) {
-    bulk[i] = subsurf_scat_species.tro_spectral(
-        subsurf_profile[i],
-        subsurface_spectral_point(subsurf_spectral_field, surf_field, freq_grid, ray_path[i]),
-        freq_grid,
-        L - 1);
+    bulk[i] = subsurf_scat_species.tro_spectral(subsurf_profile[i], spectral_profile[i], freq_grid, L - 1);
     if (not bulk[i].phase_matrix or bulk[i].phase_matrix->nrows() != static_cast<Index>(nv) or
         bulk[i].phase_matrix->ncols() != L or bulk[i].extinction_matrix.size() != nv or
         bulk[i].absorption_vector.size() != nv)

@@ -6,6 +6,7 @@
 #include <xml.h>
 
 namespace Atm {
+
 struct MagnitudeField {
   GeodeticField3 magnitude{};
   GeodeticField3 theta{};
@@ -14,6 +15,9 @@ struct MagnitudeField {
   FieldComponent component{};
 
   Numeric operator()(Numeric, Numeric, Numeric) const;
+
+  //! The values at all points of the lists, one set of interpolation weights per point for the three fields
+  Vector operator()(ConstVectorView, ConstVectorView, ConstVectorView) const;
 
   [[nodiscard]] ConstVectorView                        x() const;
   [[nodiscard]] VectorView                             x();
@@ -29,6 +33,9 @@ struct RigidPlanetRotation {
   Vector2 ell{};
 
   Numeric operator()(Numeric alt, Numeric lat, Numeric lon) const;
+
+  //! The values at all points of the lists, point i at (alt[i], lat[i], lon[i])
+  Vector operator()(ConstVectorView, ConstVectorView, ConstVectorView) const;
 };
 }  // namespace Atm
 

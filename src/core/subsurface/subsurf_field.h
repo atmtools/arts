@@ -1,6 +1,7 @@
 #pragma once
 
 #include <enumsInterpolationExtrapolation.h>
+#include <field_concepts.h>
 #include <enumsSubsurfaceKey.h>
 #include <irregular_spherical_grid.h>
 #include <matpack.h>
@@ -84,7 +85,8 @@ struct Point {
   [[nodiscard]] std::vector<KeyVal> keys() const;
 };
 
-using FunctionalData = NumericTernaryOperator;
+using FunctionalDataNumeric = ternary::Geodetic3FunctionalNumeric;
+using FunctionalData        = Geodetic3Operator;
 using FieldData      = std::variant<GeodeticField3, IrregularSphericalData3, Numeric, FunctionalData>;
 
 template <typename T>
@@ -147,6 +149,9 @@ struct Data {
     return *out;
   }
 
+  //! The values at the points, point i at (alt[i], lat[i], lon[i]), into values[i], see field_concepts.h
+  void at(VectorView values, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const;
+
   [[nodiscard]] Numeric at(const Numeric alt, const Numeric lat, const Numeric lon) const;
 
   [[nodiscard]] Numeric at(const Vector3 pos) const;
@@ -155,13 +160,16 @@ struct Data {
 
   [[nodiscard]] VectorView flat_view();
 
-  //! Flat weights for the positions in the subsurface, into weights, which is cleared first to reuse its allocation
-  void flat_weight(std::vector<std::pair<Index, Numeric>> &weights,
-                   const Numeric                           alt,
-                   const Numeric                           lat,
-                   const Numeric                           lon) const;
+  /** The flat weights at the points, point i at (alt[i], lat[i], lon[i]), into weights[i], see field_concepts.h
+   *
+   * weights is resized to the points, and each list cleared first, so a caller reuses its allocations.
+   */
+  void flat_weight(std::vector<FlatWeights> &weights, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const;
 
-  void flat_weight(std::vector<std::pair<Index, Numeric>> &weights, const Vector3 pos) const;
+  //! Flat weights for the positions in the subsurface, into weights, which is cleared first to reuse its allocation
+  void flat_weight(FlatWeights &weights, const Numeric alt, const Numeric lat, const Numeric lon) const;
+
+  void flat_weight(FlatWeights &weights, const Vector3 pos) const;
 
   [[nodiscard]] bool ok() const;
 };
@@ -188,7 +196,11 @@ struct Field final {
   const Data &operator[](const KeyVal &key) const;
 
   [[nodiscard]] bool contains(const SubsurfaceKey &key) const;
+  [[nodiscard]] bool contains(const SubsurfacePropertyTag &key) const;
   [[nodiscard]] bool contains(const KeyVal &key) const;
+
+  //! The points, point i at (alt[i], lat[i], lon[i]), the values of each key at all points at once
+  [[nodiscard]] Array<Point> at(ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const;
 
   //! Compute the values at a single point
   [[nodiscard]] Point at(const Numeric alt, const Numeric lat, const Numeric lon) const;

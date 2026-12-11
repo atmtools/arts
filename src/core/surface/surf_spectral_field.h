@@ -26,7 +26,9 @@ template <> struct hash<SurfaceSpectralPropertyTag> {
 
 namespace Surf {
 //! A function of frequency [Hz], latitude [deg], and longitude [deg]
-using SpectralFunctionalData = NumericTernaryOperator;
+//! A function of the frequency, latitude and longitude, f(frq, lat, lon), of lists of them
+using SpectralFunctionalDataNumeric = ternary::Geodetic3FunctionalNumeric;
+using SpectralFunctionalData        = Geodetic3Operator;
 using SpectralFieldData =
     std::variant<SpectralGeodeticField3, IrregularSpectralSphericalData2, Numeric, SpectralFunctionalData>;
 
@@ -82,11 +84,17 @@ struct SpectralData {
   //! The parameter at each frequency of freq_grid at a position
   [[nodiscard]] Vector at(const AscendingGrid &freq_grid, const Numeric lat, const Numeric lon) const;
 
+  /** The parameter at the frequencies freqs[i, j] of each point i at (lat[i], lon[i]), into values[i, j]
+   *
+   * Every point has its own frequencies, see field_concepts.h.
+   */
+  void at(MatrixView values, ConstMatrixView freqs, ConstVectorView lat, ConstVectorView lon) const;
+
   //! Flat weights at a frequency and position, into weights, which is cleared first to reuse its allocation; zero weights are left out
-  void flat_weight(std::vector<std::pair<Index, Numeric>> &weights,
-                   const Numeric                           frq,
-                   const Numeric                           lat,
-                   const Numeric                           lon) const;
+  void flat_weight(FlatWeights &weights, const Numeric frq, const Numeric lat, const Numeric lon) const;
+
+  //! Flat weights at the frequency frq[i] of each point i at (lat[i], lon[i]), into weights[i]
+  void flat_weight(std::vector<FlatWeights> &weights, ConstVectorView frq, ConstVectorView lat, ConstVectorView lon) const;
 
   [[nodiscard]] ConstVectorView flat_view() const;
 
@@ -124,6 +132,9 @@ struct SpectralField {
 
   //! The parameters at each frequency of freq_grid at a position
   [[nodiscard]] SpectralPoint at(const AscendingGrid &freq_grid, const Numeric lat, const Numeric lon) const;
+
+  //! The parameters at the frequencies freqs[i] of each point i at (lat[i], lon[i])
+  [[nodiscard]] Array<SpectralPoint> at(ConstMatrixView freqs, ConstVectorView lat, ConstVectorView lon) const;
 };
 }  // namespace Surf
 

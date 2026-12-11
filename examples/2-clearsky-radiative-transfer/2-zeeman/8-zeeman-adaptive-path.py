@@ -33,7 +33,7 @@ ws.atm_fieldRead(
 ws.atm_fieldSchmidthFieldFromIGRF(time="2000-03-11 14:39:37")
 
 # %% Checks and settings
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 
 # %% Core calculations
 pos = [100e3, 0, 0]

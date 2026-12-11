@@ -26,6 +26,20 @@
                                                                 const AscendingGrid&           freq_grid,
                                                                 const PropagationPathPoint&    point);
 
+/** The spectral points of the subsurface at all points of a path at once, as subsurface_spectral_point
+ *
+ * @param subsurf_spectral_field The spectral subsurface field
+ * @param surf_field The surface field, for the elevation
+ * @param freq_grid The frequencies of the spectral points [Hz]
+ * @param path The points of the path
+ * @return The spectral point of the subsurface at each point of the path
+ */
+[[nodiscard]] Array<SubsurfaceSpectralPoint> subsurface_spectral_profile(
+    const SubsurfaceSpectralField&     subsurf_spectral_field,
+    const SurfaceField&                surf_field,
+    const AscendingGrid&               freq_grid,
+    const ArrayOfPropagationPathPoint& path);
+
 /** The complex refractive index of the subsurface at each frequency of a spectral point
  *
  * From its "refractive index" n' = sqrt(eps') and "loss tangent" tan(delta),

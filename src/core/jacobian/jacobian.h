@@ -66,9 +66,9 @@ struct AtmTarget {
   Size x_start{std::numeric_limits<Size>::max()};
   Size x_size{std::numeric_limits<Size>::max()};
 
-  atm_vec transform_state{};
-  atm_mat inverse_jacobian{};
-  atm_vec inverse_state{};
+  AtmVectorTransformOperator transform_state{};
+  AtmMatrixTransformOperator inverse_jacobian{};
+  AtmVectorTransformOperator inverse_state{};
 
   bool      overlap{false};
   AtmKeyVal overlap_key{};
@@ -104,9 +104,9 @@ struct SurfaceTarget {
   Size x_start{std::numeric_limits<Size>::max()};
   Size x_size{std::numeric_limits<Size>::max()};
 
-  surf_vec transform_state{};
-  surf_mat inverse_jacobian{};
-  surf_vec inverse_state{};
+  SurfaceVectorTransformOperator transform_state{};
+  SurfaceMatrixTransformOperator inverse_jacobian{};
+  SurfaceVectorTransformOperator inverse_state{};
 
   bool          overlap{false};
   SurfaceKeyVal overlap_key{};
@@ -142,9 +142,9 @@ struct SubsurfaceTarget {
   Size x_start{std::numeric_limits<Size>::max()};
   Size x_size{std::numeric_limits<Size>::max()};
 
-  subsurf_vec transform_state{};
-  subsurf_mat inverse_jacobian{};
-  subsurf_vec inverse_state{};
+  SubsurfaceVectorTransformOperator transform_state{};
+  SubsurfaceMatrixTransformOperator inverse_jacobian{};
+  SubsurfaceVectorTransformOperator inverse_state{};
 
   bool             overlap{false};
   SubsurfaceKeyVal overlap_key{};
@@ -180,9 +180,9 @@ struct LineTarget {
   Size x_start{std::numeric_limits<Size>::max()};
   Size x_size{std::numeric_limits<Size>::max()};
 
-  line_vec transform_state{};
-  line_mat inverse_jacobian{};
-  line_vec inverse_state{};
+  LineVectorTransformOperator transform_state{};
+  LineMatrixTransformOperator inverse_jacobian{};
+  LineVectorTransformOperator inverse_state{};
 
   bool       overlap{false};
   LblLineKey overlap_key{};
@@ -219,9 +219,9 @@ struct SensorTarget {
   Size x_start{std::numeric_limits<Size>::max()};
   Size x_size{std::numeric_limits<Size>::max()};
 
-  sensor_vec transform_state{};
-  sensor_mat inverse_jacobian{};
-  sensor_vec inverse_state{};
+  SensorVectorTransformOperator transform_state{};
+  SensorMatrixTransformOperator inverse_jacobian{};
+  SensorVectorTransformOperator inverse_state{};
 
   bool      overlap{false};
   SensorKey overlap_key{};
@@ -254,9 +254,9 @@ struct ErrorTarget {
   Size x_start{std::numeric_limits<Size>::max()};
   Size x_size{std::numeric_limits<Size>::max()};
 
-  error_vec transform_state{};
-  error_mat inverse_jacobian{};
-  error_vec inverse_state{};
+  VectorTransformOperator transform_state{};
+  MatrixTransformOperator inverse_jacobian{};
+  VectorTransformOperator inverse_state{};
 
   bool     overlap{false};
   ErrorKey overlap_key{};
@@ -325,7 +325,8 @@ template <target_type T> [[nodiscard]] bool overlaps(const std::vector<T>& targe
 
 //! True if the target transforms between the field and the model state; targets without transformations never do
 template <target_type T> [[nodiscard]] bool has_transformation(const T& t) {
-  if constexpr (requires { t.transform_state; }) return t.transform_state or t.inverse_state or t.inverse_jacobian;
+  if constexpr (requires { t.transform_state; })
+    return t.transform_state.f or t.inverse_state.f or t.inverse_jacobian.f;
   return false;
 }
 

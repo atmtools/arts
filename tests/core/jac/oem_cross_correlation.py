@@ -158,7 +158,7 @@ ws.freq_grid = np.linspace(20e9, 200e9, 61)
 ws.abs_speciesSet(species=["H2O-PWR98", "O2-PWR98"])
 ws.ReadCatalogData()
 ws.spectral_propmat_agendaAuto()
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 ws.ray_path_observer_agendaSetGeometric()
 ws.measurement_sensorsSimple(pos=[0.0, 0.0, 0.0], los=[0.0, 0.0])
 ws.measurement_vecFromSensor()

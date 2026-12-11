@@ -5,6 +5,7 @@
 #include <lagrange_interp.h>
 #include <physics_funcs.h>
 #include <rtepack.h>
+#include <spectral_radiance_unit.h>
 #include <subsurface_methods.h>
 #include <vdisort_arts.h>
 #include <vdisort_settings.h>
@@ -145,9 +146,9 @@ void spectral_radFromVDisort(StokvecVector&              spectral_rad,
   }
 }
 
-void vdisort_spectral_rad_fieldApplyUnit(VDisortRadiance&                         vdisort_spectral_rad_field,
-                                         const PropagationPathPoint&              ray_point,
-                                         const SpectralRadianceTransformOperator& spectral_rad_transform_operator) try {
+void vdisort_spectral_rad_fieldApplyUnit(VDisortRadiance&                vdisort_spectral_rad_field,
+                                         const PropagationPathPoint&     ray_point,
+                                         const SpectralRadianceUnitType& spectral_rad_transform_operator) try {
   ARTS_TIME_REPORT
 
   StokvecVector spectral_rad(vdisort_spectral_rad_field.freq_grid.size());
@@ -168,8 +169,11 @@ void vdisort_spectral_rad_fieldApplyUnit(VDisortRadiance&                       
         try {
           for (Index v = 0; v < nv; v++) spectral_rad[v] = vdisort_spectral_rad_field.data[v, i, j, k];
 
-          spectral_rad_transform_operator(
-              spectral_rad, spectral_rad_jac, vdisort_spectral_rad_field.freq_grid, ray_point);
+          apply_spectral_radiance_unit(spectral_rad,
+                                       spectral_rad_jac,
+                                       vdisort_spectral_rad_field.freq_grid,
+                                       ray_point,
+                                       spectral_rad_transform_operator);
 
           for (Index v = 0; v < nv; v++) vdisort_spectral_rad_field.data[v, i, j, k] = spectral_rad[v];
         } catch (std::exception& e) {
@@ -433,25 +437,37 @@ PropagationPathPoint column_point(const SurfaceField& surf_field, const Numeric 
 /** The nodes of the columns whose settings use each element of data, the element's derivatives' columns
  *
  * The settings of a column read the subsurface fields at its levels, the depths of depth_profile below the
- * surface, see subsurf_profileFromPath and subsurface_spectral_point.  weights_at(weights, depth, lat, lon) gives
- * the weights of data at a level of a column.
+ * surface, see subsurf_profileFromPath and subsurface_spectral_profile.  weights_at(weights, depth, lat, lon) gives
+ * the weights of data at all levels of all columns at once, one list each, the levels of a column consecutive.
  */
 std::vector<std::vector<Size>> using_nodes(const Size            data_size,
                                            const LatGrid&        lat_grid,
                                            const LonGrid&        lon_grid,
                                            const DescendingGrid& depth_profile,
                                            const auto&           weights_at) {
-  std::vector<std::vector<Size>>         nodes(data_size);
-  std::vector<std::pair<Index, Numeric>> weights;
+  const Size nd = depth_profile.size(), nnode = lat_grid.size() * lon_grid.size();
+
+  Vector depth(nnode * nd), lat(nnode * nd), lon(nnode * nd);
   for (Size i = 0; i < lat_grid.size(); i++) {
     for (Size j = 0; j < lon_grid.size(); j++) {
-      const Size node = i * lon_grid.size() + j;
-      for (const Numeric depth : depth_profile) {
-        weights_at(weights, depth, lat_grid[i], lon_grid[j]);
-        for (const auto& [k, w] : weights) {
-          auto& list = nodes[static_cast<Size>(k)];
-          if (w != 0.0 and (list.empty() or list.back() != node)) list.push_back(node);
-        }
+      for (Size d = 0; d < nd; d++) {
+        const Size p = (i * lon_grid.size() + j) * nd + d;
+        depth[p]     = depth_profile[d];
+        lat[p]       = lat_grid[i];
+        lon[p]       = lon_grid[j];
+      }
+    }
+  }
+
+  std::vector<FlatWeights> weights;
+  weights_at(weights, depth, lat, lon);
+
+  std::vector<std::vector<Size>> nodes(data_size);
+  for (Size node = 0; node < nnode; node++) {
+    for (Size d = 0; d < nd; d++) {
+      for (const auto& [k, w] : weights[node * nd + d]) {
+        auto& list = nodes[static_cast<Size>(k)];
+        if (w != 0.0 and (list.empty() or list.back() != node)) list.push_back(node);
       }
     }
   }
@@ -597,7 +613,9 @@ void subsurf_spectral_rad_fieldVDisort(const Workspace&               ws,
           lat_grid,
           lon_grid,
           depth_profile,
-          [&](auto& w, Numeric alt, Numeric lat, Numeric lon) { subsurf[key].flat_weight(w, alt, lat, lon); }));
+          [&](auto& w, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) {
+            subsurf[key].flat_weight(w, alt, lat, lon);
+          }));
     }
 
     const auto data = [keys](SubsurfaceField& field, SubsurfaceSpectralField&) {
@@ -619,13 +637,19 @@ void subsurf_spectral_rad_fieldVDisort(const Workspace&               ws,
                                                             lat_grid,
                                                             lon_grid,
                                                             depth_profile,
-                                                            [&](auto& w, Numeric alt, Numeric lat, Numeric lon) {
-                                                              // The settings use all frequencies, so the weights are those at any of them
-                                                              std::vector<std::pair<Index, Numeric>> wf;
-                                                              w.clear();
+                                                            [&](auto&           w,
+                                                                ConstVectorView alt,
+                                                                ConstVectorView lat,
+                                                                ConstVectorView lon) {
+                                                              // The settings use all frequencies, so the weights are
+                                                              // those at any of them
+                                                              std::vector<FlatWeights> wf;
+                                                              w.assign(alt.size(), {});
                                                               for (const Numeric f : freq_grid) {
-                                                                spectral[target.type].flat_weight(wf, f, alt, lat, lon);
-                                                                w.insert(w.end(), wf.begin(), wf.end());
+                                                                spectral[target.type].flat_weight(
+                                                                    wf, Vector(alt.size(), f), alt, lat, lon);
+                                                                for (Size p = 0; p < alt.size(); p++)
+                                                                  w[p].insert(w[p].end(), wf[p].begin(), wf[p].end());
                                                               }
                                                             });
 
@@ -825,11 +849,15 @@ void spectral_radSubsurfaceFromField(const Workspace&                    ws,
   // The refractive index of the interface also refracts the ray and sets its Fresnel coefficients.  The derivatives
   // of these by the refractive index and the loss tangent at the interface are by perturbing them by the targets' d,
   // and map to the state by the weights of the spectral subsurface field there.
-  const SubsurfaceSpectralPropertyTag    refractive_index{"refractive index"}, loss_tangent{"loss tangent"};
-  std::vector<std::pair<Index, Numeric>> weights;
+  const SubsurfaceSpectralPropertyTag refractive_index{"refractive index"}, loss_tangent{"loss tangent"};
+
+  // The weights at every frequency at once, the point once for each
+  std::vector<FlatWeights> frequency_weights;
   for (const auto& target : jac_targets.subsurf_spectral) {
     if (target.type != refractive_index and target.type != loss_tangent) continue;
 
+    subsurf_spectral_field[target.type].flat_weight(
+        frequency_weights, freq_grid, Vector(nf, depth), Vector(nf, lat), Vector(nf, lon));
     for (Size iv = 0; iv < nf; iv++) {
       Numeric nprime                                     = point[refractive_index][iv];
       Numeric tand                                       = point[loss_tangent][iv];
@@ -840,8 +868,7 @@ void spectral_radSubsurfaceFromField(const Workspace&                    ws,
           locate(subsurf_spectral_rad_field, lat, lon, interface.within)(subsurf_spectral_rad_field, iv);
       const Stokvec dy = (interface.R * sky[iv] + interface.T * inside - spectral_rad[iv]) / target.d;
 
-      subsurf_spectral_field[target.type].flat_weight(weights, freq_grid[iv], depth, lat, lon);
-      for (const auto& [j, w] : weights) spectral_rad_jac[target.x_start + j, iv] += w * dy;
+      for (const auto& [j, w] : frequency_weights[iv]) spectral_rad_jac[target.x_start + j, iv] += w * dy;
     }
   }
 }

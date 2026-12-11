@@ -3,6 +3,7 @@
 #include <arts_conversions.h>
 #include <configtypes.h>
 #include <debug.h>
+#include <functional_list.h>
 #include <geodetic.h>
 #include <igrf.h>
 #include <legendre.h>
@@ -23,6 +24,29 @@ Numeric IGRF::operator()(Numeric a, Numeric la, Numeric lo) const {
   }
 
   return NAN;
+}
+
+namespace {
+//! The position of the field component in a vector [east, north, up]
+Size component_index(FieldComponent component) {
+  switch (component) {
+    case FieldComponent::u: return 0;
+    case FieldComponent::v: return 1;
+    case FieldComponent::w: return 2;
+  }
+  std::unreachable();
+}
+}  // namespace
+
+Vector IGRF::operator()(ConstVectorView a, ConstVectorView la, ConstVectorView lo) const {
+  Vector v(list_size("IGRF", a, la, lo));
+
+  constexpr Vector2 ell{Body::Earth::a, Body::Earth::b};
+
+  const auto [g, h] = ::IGRF::coefficients(time);
+  const Size c      = component_index(component);
+  for (Size i = 0; i < v.size(); i++) v[i] = ::IGRF::igrf({a[i], la[i], lo[i]}, ell, g, h)[c];
+  return v;
 }
 
 namespace {
@@ -86,24 +110,43 @@ std::pair<TriangularMatrix, TriangularMatrix> SchmidthLegendre::coefficients() c
   return out;
 }
 
-Numeric SchmidthLegendre::operator()(Numeric a, Numeric la, Numeric lo) const {
-  const auto [g, h] = coefficients();
-
-  const Vector3 geoc = geodetic2geocentric({a, la, lo}, ell);
-  const Vector3 mag  = Legendre::schmidt_fieldcalc(g, h, r0, geoc);
+namespace {
+//! The field component of the Schmidt-Legendre expansion with the coefficients g and h at a point
+Numeric schmidt_value(const SchmidthLegendre&          s,
+                      const ConstTriangularMatrixView& g,
+                      const ConstTriangularMatrixView& h,
+                      Numeric                          a,
+                      Numeric                          la,
+                      Numeric                          lo) {
+  const Vector3 geoc = geodetic2geocentric({a, la, lo}, s.ell);
+  const Vector3 mag  = Legendre::schmidt_fieldcalc(g, h, s.r0, geoc);
 
   // Rotate from the geocentric to the geodetic vertical
   const Numeric ang = Conversion::deg2rad(la - geoc[1]);
   const Numeric ca  = std::cos(ang);
   const Numeric sa  = std::sin(ang);
 
-  switch (component) {
+  switch (s.component) {
     case FieldComponent::u: return mag[2];
     case FieldComponent::v: return -ca * mag[1] - sa * mag[0];
     case FieldComponent::w: return -sa * mag[1] + ca * mag[0];
   }
 
   return NAN;  // Should never happen
+}
+}  // namespace
+
+Numeric SchmidthLegendre::operator()(Numeric a, Numeric la, Numeric lo) const {
+  const auto [g, h] = coefficients();
+  return schmidt_value(*this, g, h, a, la, lo);
+}
+
+Vector SchmidthLegendre::operator()(ConstVectorView a, ConstVectorView la, ConstVectorView lo) const {
+  Vector v(list_size("SchmidthLegendre", a, la, lo));
+
+  const auto [g, h] = coefficients();
+  for (Size i = 0; i < v.size(); i++) v[i] = schmidt_value(*this, g, h, a[i], la[i], lo[i]);
+  return v;
 }
 
 ConstVectorView SchmidthLegendre::x() const { return gh; }

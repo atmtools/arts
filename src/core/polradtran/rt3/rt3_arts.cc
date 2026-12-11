@@ -111,11 +111,13 @@ problem problem_from_path(const ArrayOfPropagationPathPoint& ray_path,
 
   std::vector<scattering_set> level;
   level.reserve(nlev);
+  // The spectral atmosphere at all levels at once
+  const auto [alt, lat, lon] = path::coordinates(ray_path);
+  const auto spectral        = atm_spectral_field.at(Matrix(nlev, 1, p.frequency), alt, lat, lon);
   for (Index i = 0; i < nlev; i++) {
-    const Vector3& pos = ray_path[i].pos;
     level.push_back(scattering_optics(scattering_species,
                                       atm_path[i],
-                                      atm_spectral_field.at(AscendingGrid{p.frequency}, pos[0], pos[1], pos[2]),
+                                      spectral[i],
                                       p.frequency,
                                       degree,
                                       settings.normalisation_tolerance));

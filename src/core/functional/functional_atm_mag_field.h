@@ -11,6 +11,9 @@ struct IGRF {
   FieldComponent component{};
 
   Numeric operator()(Numeric, Numeric, Numeric) const;
+
+  //! The values at all points of the lists, the coefficients at the time found once
+  Vector operator()(ConstVectorView, ConstVectorView, ConstVectorView) const;
 };
 
 struct SchmidthLegendre {
@@ -31,6 +34,9 @@ struct SchmidthLegendre {
   FieldComponent component{};
 
   Numeric operator()(Numeric, Numeric, Numeric) const;
+
+  //! The values at all points of the lists, the coefficients unpacked once
+  Vector operator()(ConstVectorView, ConstVectorView, ConstVectorView) const;
 
   //! The g and h coefficients as N x N lower triangular matrices, NaN where not in gh, throws if gh has the wrong size
   [[nodiscard]] std::pair<TriangularMatrix, TriangularMatrix> coefficients() const;

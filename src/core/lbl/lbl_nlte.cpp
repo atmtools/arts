@@ -1,6 +1,7 @@
 #include "lbl_nlte.h"
 
 #include <array_algo.h>
+#include <functional_list.h>
 #include <lagrange_interp.h>
 #include <matpack_mdspan_elemwise_mditer.h>
 #include <partfun.h>
@@ -11,9 +12,11 @@ Numeric level_density(Numeric T, Numeric g, Numeric E, const SpeciesIsotope& spe
   return g * std::exp(-E / (k * T)) / PartitionFunctions::Q(T, spec);
 }
 
-AtmFunctionalData level_density(const AtmFunctionalData& T, Numeric g, Numeric E, const SpeciesIsotope& spec) {
-  return {.f = [g, E, spec, T](Numeric alt, Numeric lat, Numeric lon) -> Numeric {
-    return level_density(T(alt, lat, lon), g, E, spec);
+Geodetic3Operator level_density(const Geodetic3Operator& T, Numeric g, Numeric E, const SpeciesIsotope& spec) {
+  return {[g, E, spec, T](ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) -> Vector {
+    Vector out = list_values(T(alt, lat, lon), alt.size());
+    for (double& v : out) v = level_density(v, g, E, spec);
+    return out;
   }};
 }
 

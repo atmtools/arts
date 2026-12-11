@@ -8,15 +8,16 @@ void subsurf_profileFromPath(ArrayOfSubsurfacePoint&            subsurf_profile,
                              const ArrayOfPropagationPathPoint& ray_path) {
   ARTS_TIME_REPORT
 
-  const auto to_vec3 = stdv::transform([](const auto& p) { return p.pos; });
+  if (not surf_field.contains(SurfaceKey::h)) arts::user_error("The surface field has no elevation");
+
+  auto [alt, lat, lon] = path::coordinates(ray_path);
+  Vector h(ray_path.size());
 
   // The subsurface field is a function of the altitude relative to the local surface
-  const auto extract = stdv::transform([&](Vector3 pos) {
-    const Numeric h = surf_field.single_value(SurfaceKey::h, pos[1], pos[2]);
-    return subsurf_field.at(pos[0] - h, pos[1], pos[2]);
-  });
+  surf_field[SurfaceKey::h].at(h, lat, lon);
+  alt -= h;
 
-  subsurf_profile = ray_path | to_vec3 | extract | stdr::to<ArrayOfSubsurfacePoint>();
+  subsurf_profile = subsurf_field.at(alt, lat, lon);
 }
 
 void ray_pathFromPointAndDepth(ArrayOfPropagationPathPoint& ray_path,

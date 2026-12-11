@@ -52,7 +52,7 @@ def convergence(profile, options):
 
         ws.freq_grid_pathFromPath()
         ws.spectral_rad_bkgAgendasAtEndOfPath()
-        ws.spectral_rad_transform_operatorSet(option="Tb")
+        ws.spectral_rad_transform_operator = "Tb"
         for option in options:
             ws.rte_option = option
             ws.spectral_radStepByStepEmissionFromPropmat()

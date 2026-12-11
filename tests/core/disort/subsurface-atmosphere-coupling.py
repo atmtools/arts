@@ -50,7 +50,7 @@ ws.disort_spectral_rad_fieldCoupledProfiles(
     tolerance=1e-8,
     max_iterations=100,
     relaxation=0.5)
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 ws.ray_point
 ws.disort_spectral_rad_fieldApplyUnit()
 

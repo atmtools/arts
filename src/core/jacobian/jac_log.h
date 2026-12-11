@@ -29,9 +29,9 @@ struct loginv {
 //! Makes the target the logarithm of its field
 template <typename Target> void make_logfit(Target& x, const Jacobian::transformable_field auto& field) {
   const Size N       = field[x.type].flat_view().size();
-  x.inverse_state    = loginv{.N = N};
-  x.inverse_jacobian = loginv{.N = N};
-  x.transform_state  = logfwd{.N = N};
+  x.inverse_state    = {loginv{.N = N}};
+  x.inverse_jacobian = {loginv{.N = N}};
+  x.transform_state  = {logfwd{.N = N}};
 }
 
 template <> struct xml_io_stream_name<loginv> {

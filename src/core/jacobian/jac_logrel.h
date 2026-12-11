@@ -31,9 +31,9 @@ struct logrelinv {
 //! Makes the target the logarithm of its value relative to the current values of its field
 template <typename Target> void make_logrelfit(Target& x, const Jacobian::transformable_field auto& field) {
   const auto sorig   = std::make_shared<const Vector>(field[x.type].flat_view());
-  x.inverse_state    = logrelinv{.sorig = sorig};
-  x.inverse_jacobian = logrelinv{.sorig = sorig};
-  x.transform_state  = logrelfwd{.sorig = sorig};
+  x.inverse_state    = {logrelinv{.sorig = sorig}};
+  x.inverse_jacobian = {logrelinv{.sorig = sorig}};
+  x.transform_state  = {logrelfwd{.sorig = sorig}};
 }
 
 template <> struct xml_io_stream_name<logrelfwd> {

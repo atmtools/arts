@@ -102,7 +102,7 @@ assert all(one(f, *pos) == one(200e9, *pos) for f in fs)
 
 # A function of frequency and position has no stored values
 fun = pyarts.arts.SubsurfaceSpectralData(
-    pyarts.arts.NumericQuaternaryOperator(lambda f, a, b, c: linear(f, a, b, c))
+    pyarts.arts.SpectralGeodetic3Operator(lambda f, a, b, c: linear(f, a, b, c))
 )
 assert fun(280e9, *pos) == linear(280e9, *pos)
 assert fun.ws(280e9, *pos) == []

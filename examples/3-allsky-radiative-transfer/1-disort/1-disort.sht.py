@@ -130,7 +130,7 @@ ws.atm_field.top_of_atmosphere = 12.0e3
 ws.spectral_propmat_scat_spectral_agenda
 
 # %% Checks and settings
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
 ws.spectral_rad_surface_agendaSet(option="Blackbody")
 
@@ -139,7 +139,7 @@ ws.quadrature_dimension = 40
 ws.fourier_mode_dimension = 1
 ws.spectral_propmat_scat_spectral_agendaSet()
 ws.legendre_polynomial_dimension = 40
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
 ws.spectral_rad_surface_agendaSet(option="Blackbody")
 

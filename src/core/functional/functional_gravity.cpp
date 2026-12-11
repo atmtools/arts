@@ -2,6 +2,7 @@
 
 #include <arts_constexpr_math.h>
 #include <arts_conversions.h>
+#include <functional_list.h>
 #include <geodetic.h>
 #include <planet_data.h>
 
@@ -9,6 +10,12 @@ Numeric EllipsoidGravity::operator()(Numeric h, Numeric lat, Numeric lon) const 
   const auto [r, lat2, lon2] = geodetic2geocentric({h, lat, lon}, {a, b});
 
   return GM / Math::pow2(r);
+}
+
+Vector EllipsoidGravity::operator()(ConstVectorView h, ConstVectorView lat, ConstVectorView lon) const {
+  Vector v(list_size("EllipsoidGravity", h, lat, lon));
+  for (Size i = 0; i < v.size(); i++) v[i] = (*this)(h[i], lat[i], lon[i]);
+  return v;
 }
 
 EllipsoidGravity EllipsoidGravity::Earth() { return {.GM = Body::Earth::GM, .a = Body::Earth::a, .b = Body::Earth::b}; }

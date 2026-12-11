@@ -304,7 +304,7 @@ directory of arts-cat-data.
 
 This includes:
 
-#. A data field that is one of *Numeric*, *GeodeticField2*, or *NumericBinaryOperator*.
+#. A data field that is one of *Numeric*, *GeodeticField2*, or *Geodetic2Operator*.
 #. *InterpolationExtrapolation* flags indicating how to extrapolate the data field in its interpolation routine.
 )",
   };
@@ -324,7 +324,7 @@ made for.  The point does not hold that grid.
 
 This includes:
 
-#. A data field that is one of *Numeric*, *SpectralGeodeticField4*, or *NumericQuaternaryOperator*.
+#. A data field that is one of *Numeric*, *SpectralGeodeticField4*, or *SpectralGeodetic3Operator*.
    The operator takes frequency, altitude, latitude, and longitude.
 #. *InterpolationExtrapolation* flags indicating how to extrapolate the data field in its interpolation routine.
 )",
@@ -345,7 +345,7 @@ made for.  The point does not hold that grid.
 
 This includes:
 
-#. A data field that is one of *Numeric*, *SpectralGeodeticField3*, or *NumericTernaryOperator*.
+#. A data field that is one of *Numeric*, *SpectralGeodeticField3*, or *Geodetic3Operator*.
    The operator takes frequency, latitude, and longitude.
 #. *InterpolationExtrapolation* flags indicating how to extrapolate the data field in its interpolation routine.
 )",
@@ -366,7 +366,7 @@ made for.  The point does not hold that grid.
 
 This includes:
 
-#. A data field that is one of *Numeric*, *SpectralGeodeticField4*, or *NumericQuaternaryOperator*.
+#. A data field that is one of *Numeric*, *SpectralGeodeticField4*, or *SpectralGeodetic3Operator*.
    The operator takes frequency, altitude, latitude, and longitude.
 #. *InterpolationExtrapolation* flags indicating how to extrapolate the data field in its interpolation routine.
 )",
@@ -378,7 +378,7 @@ This includes:
 
 This includes:
 
-#. A data field that is one of *Numeric*, *GeodeticField3*, or *NumericTernaryOperator*.
+#. A data field that is one of *Numeric*, *GeodeticField3*, or *Geodetic3Operator*.
 #. *InterpolationExtrapolation* flags indicating how to extrapolate the data field in its interpolation routine.
 )",
   };
@@ -474,17 +474,18 @@ and will use it directly but must live in the *abs_predef_data* as a :class:`~py
 )--",
   };
 
-  wsg_data["NumericBinaryOperator"] = {
+  wsg_data["Geodetic2Operator"] = {
       .file = "operators.h",
-      .desc = R"--(A simple functional type.
+      .desc = R"--(A function of the latitude and longitude of many points, called with all the points at once.
 
-This type will work as a function pointer that takes two *Numeric*
-to produce another *Numeric*.
+It gives one value per point, from the lists of the coordinates of the points:
 
 .. math::
 
-    m = f(x, y)
+    m_i = f(\phi_i, \lambda_i)
 
+A function of the coordinates of a single point is one of these by calling it
+at each point.
 )--",
   };
 
@@ -582,7 +583,7 @@ It holds essentially two things:
        Will consider the extrapolation rules but otherwise performs linear interpolation between all points.
        With the additional rule that longitude is considered cyclic around [-180, 180).
 
-    #. *NumericTernaryOperator* - The data field has functional form.
+    #. *Geodetic3Operator* - The data field has functional form.
        Cannot consider the extrapolation rules as there is no grid.
 )--",
   };
@@ -779,17 +780,19 @@ modifying the values are not allowed.
       .dim_size = {"{}.size()"},
   };
 
-  wsg_data["NumericQuaternaryOperator"] = {
+  wsg_data["SpectralGeodetic3Operator"] = {
       .file = "operators.h",
-      .desc = R"--(A simple functional type.
+      .desc =
+          R"--(A function of the frequency, altitude, latitude and longitude of many points, called with all the points at once.
 
-This type will work as a function pointer that takes four *Numeric*
-to produce a single *Numeric*.
+It gives one value per point, from the lists of the coordinates of the points:
 
 .. math::
 
-    m = f(w, x, y, z)
+    m_i = f(\nu_i, h_i, \phi_i, \lambda_i)
 
+A function of the coordinates of a single point is one of these by calling it
+at each point.
 )--",
   };
 

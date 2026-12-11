@@ -15,7 +15,7 @@ void toggle(std::vector<T>& targets, const decltype(T::type)& key, const auto& m
   const auto t = stdr::find(targets, key, &T::type);
   if (t == targets.end()) arts::user_error("Could not find target {}", key);
 
-  if (t->inverse_jacobian.template target<Inv>() != nullptr) {
+  if (t->inverse_jacobian.f.template target<Inv>() != nullptr) {
     t->inverse_jacobian = {};
     t->inverse_state    = {};
     t->transform_state  = {};

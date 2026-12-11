@@ -4,7 +4,6 @@
 #include <debug.h>
 #include <nanobind/stl/array.h>
 #include <nanobind/stl/bind_vector.h>
-#include <nanobind/stl/function.h>
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/unordered_map.h>
@@ -17,6 +16,7 @@
 #include <unordered_map>
 
 #include "hpy_arts.h"
+#include "hpy_list_operator.h"
 #include "hpy_numpy.h"
 #include "python_interface.h"
 
@@ -161,7 +161,7 @@ void py_atm(py::module_ &m) try {
       .def_rw(
           "data",
           &Atm::Data::data,
-          "The data.\n\n.. :class:`~pyarts3.arts.GeodeticField3`\n\n.. :class:`~pyarts3.arts.IrregularSphericalData3`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.NumericTernaryOperator`")
+          "The data.\n\n.. :class:`~pyarts3.arts.GeodeticField3`\n\n.. :class:`~pyarts3.arts.IrregularSphericalData3`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.Geodetic3Operator`")
       .def_rw("alt_upp",
               &Atm::Data::alt_upp,
               "Upper altitude limit\n\n.. :class:`~pyarts3.arts.InterpolationExtrapolation`")
@@ -202,6 +202,17 @@ void py_atm(py::module_ &m) try {
           "lat"_a,
           "lon"_a,
           "Get a point of data at the position")
+      .def(
+          "__call__",
+          [](const Atm::Data &d, const Vector &alt, const Vector &lat, const Vector &lon) {
+            Vector out(alt.size());
+            d.at(out, alt, lat, lon);
+            return out;
+          },
+          "alt"_a,
+          "lat"_a,
+          "lon"_a,
+          "Get the data at the points, point i at (alt[i], lat[i], lon[i])")
       .def(
           "ws",
           [](const Atm::Data &d, Numeric alt, Numeric lat, Numeric lon) {
@@ -250,7 +261,8 @@ lon : LonGrid
 extrapolation : InterpolationExtrapolation
     The extrapolation method to use.  Defaults to Nearest
 )");
-  py::implicitly_convertible<Atm::FunctionalData::func_t, Atm::Data>();
+  py::implicitly_convertible<Atm::FunctionalData, Atm::Data>();
+  list_function_data(atmdata, std::type_identity<Atm::FunctionalData>{});
   py::implicitly_convertible<GriddedField3, Atm::Data>();
   py::implicitly_convertible<SortedGriddedField3, Atm::Data>();
 
@@ -278,7 +290,7 @@ extrapolation : InterpolationExtrapolation
       .def_rw(
           "data",
           &Atm::SpectralData::data,
-          "The data.\n\n.. :class:`~pyarts3.arts.SpectralGeodeticField4`\n\n.. :class:`~pyarts3.arts.IrregularSpectralSphericalData3`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.NumericQuaternaryOperator`")
+          "The data.\n\n.. :class:`~pyarts3.arts.SpectralGeodeticField4`\n\n.. :class:`~pyarts3.arts.IrregularSpectralSphericalData3`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.SpectralGeodetic3Operator`")
       .def_rw("frq_upp",
               &Atm::SpectralData::frq_upp,
               "Upper frequency limit\n\n.. :class:`~pyarts3.arts.InterpolationExtrapolation`")
@@ -322,6 +334,18 @@ extrapolation : InterpolationExtrapolation
           "Set the extrapolation for all dimensions")
       .def(
           "__call__",
+          [](const Atm::SpectralData &d, const Matrix &freqs, const Vector &alt, const Vector &lat, const Vector &lon) {
+            Matrix out(freqs.shape());
+            d.at(out, freqs, alt, lat, lon);
+            return out;
+          },
+          "freqs"_a,
+          "alt"_a,
+          "lat"_a,
+          "lon"_a,
+          "Get the data at the frequencies freqs[i] of the points, point i at (alt[i], lat[i], lon[i])")
+      .def(
+          "__call__",
           [](const Atm::SpectralData &d, Numeric frq, Numeric alt, Numeric lat, Numeric lon) {
             return d.at(frq, alt, lat, lon);
           },
@@ -353,7 +377,8 @@ extrapolation : InterpolationExtrapolation
           "lon"_a,
           "Get the weights of neighbors at a frequency and position")
       .def_prop_ro("data_type", &Atm::SpectralData::data_type, "The data type\n\n.. :class:`~pyarts3.arts.String`");
-  py::implicitly_convertible<Atm::SpectralFunctionalData::func_t, Atm::SpectralData>();
+  py::implicitly_convertible<Atm::SpectralFunctionalData, Atm::SpectralData>();
+  list_function_data(atmsd, std::type_identity<Atm::SpectralFunctionalData>{});
   py::implicitly_convertible<GriddedField4, Atm::SpectralData>();
   generic_interface(atmsd);
 

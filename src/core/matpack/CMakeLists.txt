@@ -14,6 +14,7 @@ add_library(matpack STATIC
   matpack_mdspan_view_t.cc
   minimize.cc
   lagrange_interp.cc
+  field_interp.cc
   matpack_mdspan_algorithm.cc
 )
 

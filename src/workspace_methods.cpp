@@ -2343,23 +2343,10 @@ Size : (*jac_targets*, *freq_grid*)
       .in     = {"spectral_rad_jac", "spectral_rad_jac_path", "jac_targets", "atm_field", "ray_path"},
   };
 
-  wsm_data["spectral_rad_transform_operatorSet"] = {
-      .desc      = "Creates a *SpectralRadianceTransformOperator* from a *SpectralRadianceUnitType*.\n",
-      .author    = {"Richard Larsson"},
-      .out       = {"spectral_rad_transform_operator"},
-      .gin       = {"option"},
-      .gin_type  = {"SpectralRadianceUnitType"},
-      .gin_value = {std::nullopt},
-      .gin_desc =
-          {"The type of the spectral radiance transform operator to create. See *SpectralRadianceUnitType* for valid values and what they do."},
-  };
-
   wsm_data["spectral_radApplyUnit"] = {
       .desc   = R"(Applies a unit to *spectral_rad*, returning a new field
 
-See *SpectralRadianceUnitType* for valid use cases and limitations.
-
-This effectively wraps the local creation of a *SpectralRadianceTransformOperator* call.
+The unit is *spectral_rad_transform_operator*.  See *SpectralRadianceUnitType* for valid use cases and limitations.
 
 .. warning::
   This is a destructive method.  Any use of it means that it is undefined behavior

@@ -25,6 +25,18 @@ template <any_md Self> constexpr auto reverse(const Self& self) {
   return out;
 }
 
+/** The x repeated n times, as data of one more dimension: out[i] = x for every i < n */
+template <any_md Self> constexpr auto repeat(const Size n, const Self& x) {
+  constexpr Size N = rank<Self>();
+
+  std::array<Index, N + 1> shape{static_cast<Index>(n)};
+  stdr::copy(mdshape(x), shape.begin() + 1);
+
+  data_t<value_type<Self>, N + 1> out(shape);
+  for (Size i = 0; i < n; i++) out[i] = x;
+  return out;
+}
+
 /** Projects a on b */
 template <any_md Self> constexpr auto proj(const Self& a, Self b) {
   b *= dot(a, b) / dot(b, b);

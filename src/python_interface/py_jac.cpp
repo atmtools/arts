@@ -2,10 +2,10 @@
 
 #include "atm.h"
 #include "hpy_arts.h"
+#include "hpy_python_callable.h"
 #include "jacobian.h"
 #include "lbl_data.h"
 #include "nanobind/stl/bind_vector.h"
-#include "nanobind/stl/function.h"
 #include "nanobind/stl/variant.h"
 #include "surf.h"
 
@@ -151,25 +151,12 @@ void py_jac(py::module_& m) try {
   error.def_ro(
       "x_size", &Jacobian::ErrorTarget::x_size, "Size of target in state vector\n\n.. :class:`~pyarts3.arts.Index`");
 
-  const auto python_callable = [](py::object fn) {
-    if (not PyCallable_Check(fn.ptr())) throw py::type_error("Jacobian transformation must be callable or None");
-    return std::shared_ptr<py::object>(new py::object(std::move(fn)), [](py::object* ptr) {
-      if (py::is_alive()) {
-        py::gil_scoped_acquire guard;
-        delete ptr;
-      } else {
-        ptr->release();
-        delete ptr;
-      }
-    });
-  };
-
-  const auto bind_transformations = [python_callable]<typename Target, typename Context>(py::class_<Target>& target,
-                                                                                         std::type_identity<Context>) {
+  const auto bind_transformations = []<typename Target, typename Context>(py::class_<Target>& target,
+                                                                          std::type_identity<Context>) {
     target.def_prop_rw(
         "transform_state",
         [](const Target& self) -> py::object {
-          if (not self.transform_state) return py::none();
+          if (not self.transform_state.f) return py::none();
           if constexpr (std::same_as<Context, ConstVectorView>) {
             return py::cpp_function(
                 [fn = self.transform_state](const Vector& state, const Vector& context) { return fn(state, context); });
@@ -179,24 +166,24 @@ void py_jac(py::module_& m) try {
             });
           }
         },
-        [python_callable](Target& self, py::object fn) {
+        [](Target& self, py::object fn) {
           if (fn.is_none()) {
             self.transform_state = {};
             return;
           }
-          auto callable        = python_callable(std::move(fn));
-          self.transform_state = [callable = std::move(callable)](ConstVectorView state,
-                                                                  const Context&  context) -> Vector {
-            py::gil_scoped_acquire guard;
-            py::object             pycontext;
-            if constexpr (std::same_as<Context, ConstVectorView>) {
-              pycontext = py::cast(Vector{context});
-            } else {
-              pycontext = py::cast(&context, py::rv_policy::reference);
-            }
-            py::object result = (*callable)(Vector{state}, std::move(pycontext));
-            return py::cast<Vector>(py::type<Vector>()(result));
-          };
+          python_callable callable{std::move(fn)};
+          self.transform_state = {
+              [callable = std::move(callable)](ConstVectorView state, const Context& context) -> Vector {
+                py::gil_scoped_acquire guard;
+                py::object             pycontext;
+                if constexpr (std::same_as<Context, ConstVectorView>) {
+                  pycontext = py::cast(Vector{context});
+                } else {
+                  pycontext = py::cast(&context, py::rv_policy::reference);
+                }
+                py::object result = callable.function()(Vector{state}, std::move(pycontext));
+                return py::cast<Vector>(py::type<Vector>()(result));
+              }};
         },
         R"doc(Transform native target values into the model state.
 
@@ -207,7 +194,7 @@ context is the complete field or data object that owns the target.
     target.def_prop_rw(
         "inverse_state",
         [](const Target& self) -> py::object {
-          if (not self.inverse_state) return py::none();
+          if (not self.inverse_state.f) return py::none();
           if constexpr (std::same_as<Context, ConstVectorView>) {
             return py::cpp_function(
                 [fn = self.inverse_state](const Vector& state, const Vector& context) { return fn(state, context); });
@@ -216,24 +203,24 @@ context is the complete field or data object that owns the target.
                 [fn = self.inverse_state](const Vector& state, const Context& context) { return fn(state, context); });
           }
         },
-        [python_callable](Target& self, py::object fn) {
+        [](Target& self, py::object fn) {
           if (fn.is_none()) {
             self.inverse_state = {};
             return;
           }
-          auto callable      = python_callable(std::move(fn));
-          self.inverse_state = [callable = std::move(callable)](ConstVectorView state,
-                                                                const Context&  context) -> Vector {
-            py::gil_scoped_acquire guard;
-            py::object             pycontext;
-            if constexpr (std::same_as<Context, ConstVectorView>) {
-              pycontext = py::cast(Vector{context});
-            } else {
-              pycontext = py::cast(&context, py::rv_policy::reference);
-            }
-            py::object result = (*callable)(Vector{state}, std::move(pycontext));
-            return py::cast<Vector>(py::type<Vector>()(result));
-          };
+          python_callable callable{std::move(fn)};
+          self.inverse_state = {
+              [callable = std::move(callable)](ConstVectorView state, const Context& context) -> Vector {
+                py::gil_scoped_acquire guard;
+                py::object             pycontext;
+                if constexpr (std::same_as<Context, ConstVectorView>) {
+                  pycontext = py::cast(Vector{context});
+                } else {
+                  pycontext = py::cast(&context, py::rv_policy::reference);
+                }
+                py::object result = callable.function()(Vector{state}, std::move(pycontext));
+                return py::cast<Vector>(py::type<Vector>()(result));
+              }};
         },
         R"doc(Transform model-state values back into native target values.
 
@@ -244,7 +231,7 @@ context is the complete field or data object that owns the target.
     target.def_prop_rw(
         "inverse_jacobian",
         [](const Target& self) -> py::object {
-          if (not self.inverse_jacobian) return py::none();
+          if (not self.inverse_jacobian.f) return py::none();
           if constexpr (std::same_as<Context, ConstVectorView>) {
             return py::cpp_function(
                 [fn = self.inverse_jacobian](const Matrix& jacobian, const Vector& state, const Vector& context) {
@@ -257,15 +244,15 @@ context is the complete field or data object that owns the target.
                 });
           }
         },
-        [python_callable](Target& self, py::object fn) {
+        [](Target& self, py::object fn) {
           if (fn.is_none()) {
             self.inverse_jacobian = {};
             return;
           }
-          auto callable         = python_callable(std::move(fn));
-          self.inverse_jacobian = [callable = std::move(callable)](ConstMatrixView jacobian,
-                                                                   ConstVectorView state,
-                                                                   const Context&  context) -> Matrix {
+          python_callable callable{std::move(fn)};
+          self.inverse_jacobian = {[callable = std::move(callable)](ConstMatrixView jacobian,
+                                                                    ConstVectorView state,
+                                                                    const Context&  context) -> Matrix {
             py::gil_scoped_acquire guard;
             py::object             pycontext;
             if constexpr (std::same_as<Context, ConstVectorView>) {
@@ -273,9 +260,9 @@ context is the complete field or data object that owns the target.
             } else {
               pycontext = py::cast(&context, py::rv_policy::reference);
             }
-            py::object result = (*callable)(Matrix{jacobian}, Vector{state}, std::move(pycontext));
+            py::object result = callable.function()(Matrix{jacobian}, Vector{state}, std::move(pycontext));
             return py::cast<Matrix>(py::type<Matrix>()(result));
-          };
+          }};
         },
         R"doc(Transform a native-unit Jacobian into model-state units.
 

@@ -4,6 +4,7 @@
 #include <enumsAtmKey.h>
 #include <enumsInterpolationExtrapolation.h>
 #include <enumsIsoRatioOption.h>
+#include <field_concepts.h>
 #include <functional_numeric_ternary.h>
 #include <irregular_spherical_grid.h>
 #include <isotopologues.h>
@@ -14,8 +15,6 @@
 #include <species.h>
 
 #include <stdexcept>
-
-#include "lagrange_interp.h"
 
 AtmKey to_wind(const String &);
 AtmKey to_mag(const String &);
@@ -160,7 +159,8 @@ struct Point {
 
 //! All the field data; if these types grow too much we might want to
 //! reconsider...
-using FunctionalData = NumericTernaryOperator;
+using FunctionalDataNumeric = ternary::Geodetic3FunctionalNumeric;
+using FunctionalData        = Geodetic3Operator;
 using FieldData      = std::variant<GeodeticField3, IrregularSphericalData3, Numeric, FunctionalData>;
 
 template <typename T>
@@ -232,17 +232,23 @@ struct Data {
 
   [[nodiscard]] Numeric at(const Vector3 pos) const;
 
+  //! The values at the points, point i at (alt[i], lat[i], lon[i]), into values[i], see field_concepts.h
+  void at(VectorView values, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const;
+
   [[nodiscard]] ConstVectorView flat_view() const;
 
   [[nodiscard]] VectorView flat_view();
 
   //! Flat weights for the positions in an atmosphere, into weights, which is cleared first to reuse its allocation
-  void flat_weight(std::vector<std::pair<Index, Numeric>> &weights,
-                   const Numeric                           alt,
-                   const Numeric                           lat,
-                   const Numeric                           lon) const;
+  void flat_weight(FlatWeights &weights, const Numeric alt, const Numeric lat, const Numeric lon) const;
 
-  void flat_weight(std::vector<std::pair<Index, Numeric>> &weights, const Vector3 pos) const;
+  void flat_weight(FlatWeights &weights, const Vector3 pos) const;
+
+  /** The flat weights at the points, point i at (alt[i], lat[i], lon[i]), into weights[i], see field_concepts.h
+   *
+   * weights is resized to the points, and each list cleared first, so a caller reuses its allocations.
+   */
+  void flat_weight(std::vector<FlatWeights> &weights, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const;
 
   [[nodiscard]] bool ok() const;
 
@@ -298,6 +304,9 @@ struct Field final {
   [[nodiscard]] bool contains(const KeyVal &key) const;
 
   //! Compute the values at a single point
+  //! The points, point i at (alt[i], lat[i], lon[i]), the values of each key at all points at once
+  [[nodiscard]] Array<Point> at(ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const;
+
   [[nodiscard]] Point at(const Numeric alt, const Numeric lat, const Numeric lon) const;
 
   //! Compute the values at a single point
