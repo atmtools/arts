@@ -29,7 +29,7 @@ ws.surf_field["t"] = 300.0
 ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
 ws.max_stepsize = 10e3
 ws.ray_path_observer_agendaSetGeometric(add_limb=1)
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 
 # %% One channel 300 MHz from the 118.75 GHz oxygen line, looking north
 builder = pa.arts.SensorBuilder([sensors.DiracChannel(118.750343e9 + 300e6)])

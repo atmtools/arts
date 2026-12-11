@@ -167,7 +167,7 @@ Numeric frequency_value(const lags<grid_identity> &f, const auto &value, const b
   return std::visit(
       [&value, log](const auto &l) {
         Numeric out = 0.0;
-        for (Size j = 0; j < l.size(); j++) {
+        for (Index j = 0; j < l.size(); j++) {
           // The term is its own expression, so that it is not contracted with the sum
           const Numeric term  = l.data[j] * (log ? std::log(value(l.indx[j])) : value(l.indx[j]));
           out                += term;
@@ -197,11 +197,11 @@ void check_sizes(const Size n, ConstVectorView lat, ConstVectorView lon) {
  * All coordinates are extrapolated first, so that None throws even where another coordinate gives zero.
  */
 const field_interp::points<3> &valid_points(const SpectralData           &d,
-                                     const SpectralGeodeticField3 &field,
-                                     const Size                    nf,
-                                     const auto                   &freq,
-                                     ConstVectorView               lat,
-                                     ConstVectorView               lon) {
+                                            const SpectralGeodeticField3 &field,
+                                            const Size                    nf,
+                                            const auto                   &freq,
+                                            const ConstVectorView        &lat,
+                                            const ConstVectorView        &lon) {
   return field_interp::valid_points<3>(lat.size() * nf, [&](Size ij) -> std::optional<std::array<Numeric, 3>> {
     const Size i = ij / nf, j = ij % nf;
     const auto f = extrapolate(field.grid<0>(), freq(i, j), d.frq_low, d.frq_upp, "frequency"sv);

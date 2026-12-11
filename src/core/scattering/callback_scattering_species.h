@@ -28,6 +28,16 @@ struct CallbackScatteringSpecies {
 
   CallbackScatteringSpecies() = default;
 
+  /* Copied and moved out of line.  Inlined, every copy of a list of species
+   * also inlines the copy of the std::function of the callback, and GCC at -O3
+   * then loses track of the exception path through it and warns that the
+   * std::function may be destroyed uninitialized [-Wmaybe-uninitialized]. */
+  CallbackScatteringSpecies(const CallbackScatteringSpecies&);
+  CallbackScatteringSpecies(CallbackScatteringSpecies&&) noexcept;
+  CallbackScatteringSpecies& operator=(const CallbackScatteringSpecies&);
+  CallbackScatteringSpecies& operator=(CallbackScatteringSpecies&&) noexcept;
+  ~CallbackScatteringSpecies();
+
   //! Any callback is a species
   template <typename T> requires(std::constructible_from<CallbackScatterer, T> and
                                  not std::same_as<std::remove_cvref_t<T>, CallbackScatteringSpecies>)

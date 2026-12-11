@@ -33,7 +33,7 @@ ws.subsurf_field["t"] = pyarts.arts.GeodeticField3(
 ws.subsurf_field["t"].alt_low = "Linear"
 ws.subsurf_field["t"].alt_upp = "Linear"
 
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 ws.abs_species = []
 ws.abs_bands = {}
 ws.spectral_propmat_agendaAuto()

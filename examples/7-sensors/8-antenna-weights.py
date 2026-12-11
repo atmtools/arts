@@ -33,7 +33,7 @@ toa = 100e3
 ws.atm_fieldRead(toa=toa, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
 ws.atm_fieldIGRF(time="2000-03-11 14:39:37")
 ws.ray_path_observer_agendaSetGeometric()
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 ell = ws.surf_field.ellipsoid
 
 # Antenna at 50 Earth radii from Earth's center, pointing at the eastern limb

@@ -26,7 +26,7 @@ ws.surf_fieldPlanet(option="Earth")
 ws.surf_field["t"] = 300.0
 ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
 ws.ray_path_observer_agendaSetGeometric()
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 
 # %% A 24 x 24 pixel camera whose CCD covers 2.4 degrees, focused on the Earth
 ccd = 2 * FOCAL_LENGTH * np.tan(np.radians(1.2))

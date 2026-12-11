@@ -186,7 +186,10 @@ const GeodeticField2 &checked(const GeodeticField2 &field) {
 }
 
 //! The points at which the data has values, with their coordinates extrapolated as the data wants them
-const field_interp::points<2> &valid_points(const Data &d, const GeodeticField2 &field, ConstVectorView lat, ConstVectorView lon) {
+const field_interp::points<2> &valid_points(const Data            &d,
+                                            const GeodeticField2  &field,
+                                            const ConstVectorView &lat,
+                                            const ConstVectorView &lon) {
   return field_interp::valid_points<2>(lat.size(), [&](Size i) -> std::optional<Vector2> {
     // All coordinates are extrapolated first, so that None throws even where another coordinate gives zero
     const auto a = extrapolate(field.grid<0>(), lat[i], d.lat_low, d.lat_upp, "latitude"sv);
