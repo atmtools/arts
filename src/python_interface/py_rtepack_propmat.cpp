@@ -44,6 +44,7 @@ void py_rtepack_propmat(py::module_ &m) {
           "Returns the matrix exponential of the propagation matrix scaled by r.)")
       .def("inv", [](const Propmat &k) { return inv(k); }, "Returns the inverse of the propagation matrix.");
 
+  cdata_from_resizable<Propmat, Numeric, 7>(pm);
   common_ndarray(pm);
   generic_interface(pm);
 
@@ -110,6 +111,7 @@ void py_rtepack_propmat(py::module_ &m) {
         [i](CompactPlanarPropmat &x, Numeric v) { x.data[i] = v; },
         "An element of the propagation matrix\n\n.. :class:`float`");
   }
+  cdata_from_resizable<CompactPlanarPropmat, Numeric, 3>(cpm);
   common_ndarray(cpm);
   generic_interface(cpm);
   cpm.doc() =

@@ -36,10 +36,22 @@ ws.disort_spectral_rad_fieldDepthProfile(
     depth_profile=z
 )
 
+# Nothing comes in at the top, so the radiance travelling down at the surface
+# is zero.  It is a sum of NQUAD homogeneous terms of about the field's size,
+# so rounding leaves at most a few ulp of the field per term.
+field = ws.disort_spectral_rad_field
+zen = np.array(field.zen_grid)
+radiance = np.array(field.data)[0, 0, 0]  # the surface level: [zenith]
+EPS = np.finfo(float).eps
+assert np.all(np.abs(radiance[zen > 90]) <= NQUAD * EPS * np.abs(field.data).max())
+
 ws.spectral_rad_transform_operator = "Tb"
 ws.disort_spectral_rad_fieldApplyUnit()
 
-zas = np.linspace(0, 180, 361)
+# The deeper medium is warmer, so radiation travelling up gets colder the more
+# slanted it is.  The angles stop at the last upward stream, beyond which the
+# interpolation reaches the zero downward radiance.
+zas = np.linspace(0, zen[zen < 90].max(), 361)
 data = []
 for za in zas:
     ws.ray_point.los = [za, 0]

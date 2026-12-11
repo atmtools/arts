@@ -30,10 +30,10 @@ def plot(data: pyarts.arts.FluxComponentsProfile,
         flux = pyarts.arts.FluxComponentsProfile()
         flux.freq_grid = pyarts.arts.AscendingGrid(np.linspace(1e9, 1e12, 50))
         flux.alt_grid = pyarts.arts.DescendingGrid(np.linspace(80e3, 0, 41))
-        alts_layers = 0.5 * (flux.alt_grid[:-1] + flux.alt_grid[1:])
-        flux.up = pyarts.arts.Matrix(np.outer(np.linspace(10, 100, 50), np.exp(-alts_layers/20e3)))
-        flux.down_diffuse = pyarts.arts.Matrix(np.outer(np.linspace(50, 150, 50), np.exp(-alts_layers/15e3)))
-        flux.down_direct = pyarts.arts.Matrix(np.outer(np.linspace(200, 300, 50),  np.exp(-alts_layers/10e3)))
+        alts = np.array(flux.alt_grid)
+        flux.up = pyarts.arts.Matrix(np.outer(np.linspace(10, 100, 50), np.exp(-alts/20e3)))
+        flux.down_diffuse = pyarts.arts.Matrix(np.outer(np.linspace(50, 150, 50), np.exp(-alts/15e3)))
+        flux.down_direct = pyarts.arts.Matrix(np.outer(np.linspace(200, 300, 50),  np.exp(-alts/10e3)))
         fig, ax = pyarts.plots.FluxComponentsProfile.plot(flux)
 
     Parameters
@@ -93,14 +93,14 @@ def plot(data: pyarts.arts.FluxComponentsProfile,
     else:
         if has_up:
             select_flat_ax(ax, idx).contourf(
-                freq_grid, alt_grid[:-1], upwelling.T, **kwargs)
+                freq_grid, alt_grid, upwelling.T, **kwargs)
             idx += 1
         if has_down_diffuse:
             select_flat_ax(ax, idx).contourf(
-                freq_grid, alt_grid[:-1], downwelling_diffuse.T, **kwargs)
+                freq_grid, alt_grid, downwelling_diffuse.T, **kwargs)
             idx += 1
         if has_down_direct:
             select_flat_ax(ax, idx).contourf(
-                freq_grid, alt_grid[:-1], downwelling_direct.T, **kwargs)
+                freq_grid, alt_grid, downwelling_direct.T, **kwargs)
 
     return fig, ax

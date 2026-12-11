@@ -162,11 +162,6 @@ struct muelmat final : Matrix44 {
   }
 };
 
-constexpr muelmat operator+(muelmat a, const muelmat &b) { return a += b; }
-constexpr muelmat operator-(muelmat a, const muelmat &b) { return a -= b; }
-constexpr muelmat operator*(muelmat a, const Numeric &b) { return a *= b; }
-constexpr muelmat operator*(const Numeric &a, muelmat b) { return b *= a; }
-constexpr muelmat operator/(muelmat a, const Numeric &b) { return a /= b; }
 constexpr muelmat operator*(muelmat a, const muelmat &b) { return a *= b; }
 
 //! Take the average of two muelmat matrices

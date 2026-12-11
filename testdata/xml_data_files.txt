@@ -18,10 +18,15 @@ planets/Earth/Optimized-Flux-Frequencies/LW-flux-optimized-quadrature_weights.xm
 spectroscopy/Perrin/H2O.xml.gz
 planets/Mars/surface_elevation.xml
 planets/Mars/isotopologue_ratios/H2O-161.xml
+planets/Mars/isotopologue_ratios/CO-26.xml
 planets/Mars/Ls0.day.dust-medium/surface_temperature.xml
 planets/Mars/Ls0.day.dust-medium/Ls0.day.dust-medium.sol-avg/t.xml
 planets/Mars/Ls0.day.dust-medium/Ls0.day.dust-medium.sol-avg/p.xml
 planets/Mars/Ls0.day.dust-medium/Ls0.day.dust-medium.sol-avg/H2O.xml
 planets/Mars/Ls0.day.dust-medium/Ls0.day.dust-medium.sol-avg/CO2.xml
+planets/Mars/Ls0.day.dust-medium/Ls0.day.dust-medium.sol-avg/CO.xml
+planets/Mars/Ls0.day.dust-medium/Ls0.day.dust-medium.sol-avg/wind_u.xml
+planets/Mars/Ls0.day.dust-medium/Ls0.day.dust-medium.sol-avg/wind_v.xml
+planets/Mars/Ls0.day.dust-medium/Ls0.day.dust-medium.sol-avg/wind_w.xml
 planets/Jupiter/MPS/t.xml
 planets/Jupiter/MPS/p.xml

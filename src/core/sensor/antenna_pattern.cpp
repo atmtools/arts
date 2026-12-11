@@ -10,6 +10,8 @@
 #include <ranges>
 #include <vector>
 
+#include "sensor_polarization.h"
+
 namespace sensor {
 
 namespace {
@@ -305,7 +307,70 @@ Sensor one_pixel(AscendingGrid freq_grid, PosLosVector geometry, std::vector<Spa
           .elements  = std::move(elements),
           .meta      = std::move(meta)};
 }
+
+BeamSamples make_beam_samples(PosLosVector         geometry,
+                              Vector               pure_weights,
+                              Vector               area_weights,
+                              std::vector<Muelmat> polarization_basis,
+                              std::string_view     empty_error) {
+  const Size n = geometry.size();
+  Vector     beam_weights(n);
+  for (Size i = 0; i < n; ++i) beam_weights[i] = pure_weights[i] * area_weights[i];
+
+  const Numeric beam_total = sum(beam_weights);
+  if (beam_total == 0.0) arts::user_error("{}", empty_error);
+  beam_weights /= beam_total;
+
+  return {.geometry           = std::move(geometry),
+          .pure_weights       = std::move(pure_weights),
+          .area_weights       = std::move(area_weights),
+          .beam_weights       = std::move(beam_weights),
+          .polarization_basis = std::move(polarization_basis)};
+}
+
+Sensor build_one_pixel_sensor(std::span<const Channel> channels,
+                              std::span<const Stokvec> instrument_responses,
+                              Numeric                  roll,
+                              BeamSamples              samples) {
+  const auto responses = rolled(instrument_responses, roll);
+  auto       q         = channel_quadratures(channels, responses);
+
+  const Size nlos  = samples.geometry.size();
+  const auto nbeam = static_cast<Size>(stdr::count_if(samples.beam_weights, [](Numeric b) { return b != 0.0; }));
+
+  std::vector<SparseStokvecMatrix> elements;
+  elements.reserve(channels.size());
+  for (Size ichan = 0; ichan < channels.size(); ++ichan) {
+    const auto& channel_weights = q.channels[ichan].weights;
+    const auto& columns         = q.columns[ichan];
+    const auto  nfreq           = static_cast<Size>(stdr::count_if(channel_weights, [](Numeric w) { return w != 0.0; }));
+
+    // In order of line of sight and then frequency, which keeps the weights sorted
+    auto& weight_matrix = elements.emplace_back();
+    weight_matrix.resize(nlos, q.freq_grid.size(), nbeam * nfreq);
+    auto weight = weight_matrix.begin();
+    for (Size i = 0; i < nlos; ++i) {
+      if (samples.beam_weights[i] == 0.0) continue;
+
+      const Stokvec sample_response = samples.polarization_basis[i] * responses[ichan];
+      for (Size j = 0; j < channel_weights.size(); j++) {
+        if (channel_weights[j] == 0.0) continue;
+        *weight++ = {.irow = i, .icol = columns[j], .data = channel_weights[j] * samples.beam_weights[i] * sample_response};
+      }
+    }
+  }
+
+  return one_pixel(std::move(q.freq_grid), std::move(samples.geometry), std::move(elements));
+}
 }  // namespace
+
+std::vector<Stokvec> BeamSamples::polarized_weights(const Stokvec& response, Numeric roll) const {
+  const Muelmat        roll_basis = rtepack::stokes_rotation(Conversion::cosd(2.0 * roll), -Conversion::sind(2.0 * roll));
+  const Stokvec        bore_resp  = roll_basis * response;
+  std::vector<Stokvec> out(polarization_basis.size());
+  for (Size i = 0; i < polarization_basis.size(); ++i) out[i] = polarization_basis[i] * bore_resp;
+  return out;
+}
 
 Size PixelGrid::size() const { return rows.size() * cols.size(); }
 
@@ -342,53 +407,42 @@ Sensor PencilBeamAntenna::operator()(std::span<const Channel> channels,
   return one_pixel(std::move(q.freq_grid), PosLosVector(1, PosLos{.pos = pos, .los = bore_los}), std::move(elements));
 }
 
+BeamSamples GriddedAntennaPattern::sample(const Vector3& pos,
+                                          const Vector2& bore_los,
+                                          const Vector2& ell,
+                                          Numeric        roll) const {
+  if (not data.ok()) arts::user_error("GriddedAntennaPattern data shape does not match its grids");
+
+  const auto antenna_geom =
+      make_antenna_geometry_layout(data.data, data.grid<0>(), data.grid<1>(), pos, bore_los, ell, roll);
+
+  const Size           n = antenna_geom.size();
+  PosLosVector         geometry(n);
+  Vector               pure_weights(n);
+  Vector               area_weights(n);
+  std::vector<Muelmat> basis(n);
+
+  for (Size i = 0; i < n; ++i) {
+    geometry[i]     = antenna_geom[i].poslos;
+    pure_weights[i] = antenna_geom[i].gain;
+    area_weights[i] = antenna_geom[i].solid_angle;
+    basis[i]        = antenna_geom[i].basis_from_boresight;
+  }
+
+  return make_beam_samples(std::move(geometry),
+                           std::move(pure_weights),
+                           std::move(area_weights),
+                           std::move(basis),
+                           "The antenna pattern has no gain on its grid");
+}
+
 Sensor GriddedAntennaPattern::operator()(std::span<const Channel> channels,
                                          std::span<const Stokvec> instrument_responses,
                                          const Vector3&           pos,
                                          const Vector2&           bore_los,
                                          const Vector2&           ell,
                                          Numeric                  roll) const {
-  if (not data.ok()) arts::user_error("GriddedAntennaPattern data shape does not match its grids");
-
-  const auto responses = rolled(instrument_responses, roll);
-  auto       q         = channel_quadratures(channels, responses);
-
-  const auto antenna_geom =
-      make_antenna_geometry_layout(data.data, data.grid<0>(), data.grid<1>(), pos, bore_los, ell, roll);
-
-  Numeric beam_total = 0.0;
-  for (const auto& sample : antenna_geom) beam_total += sample.gain * sample.solid_angle;
-  if (beam_total == 0.0) arts::user_error("The antenna pattern has no gain on its grid");
-
-  Vector beam(antenna_geom.size());
-  for (Size i = 0; i < antenna_geom.size(); ++i) {
-    beam[i] = antenna_geom[i].gain * antenna_geom[i].solid_angle / beam_total;
-  }
-  const auto nbeam = static_cast<Size>(stdr::count_if(beam, [](Numeric b) { return b != 0.0; }));
-
-  std::vector<SparseStokvecMatrix> elements;
-  elements.reserve(channels.size());
-  for (Size ichan = 0; ichan < channels.size(); ++ichan) {
-    const auto& channel_weights = q.channels[ichan].weights;
-    const auto& columns         = q.columns[ichan];
-    const auto  nfreq = static_cast<Size>(stdr::count_if(channel_weights, [](Numeric w) { return w != 0.0; }));
-
-    // In order of line of sight and then frequency, which keeps the weights sorted
-    auto& weight_matrix = elements.emplace_back();
-    weight_matrix.resize(antenna_geom.size(), q.freq_grid.size(), nbeam * nfreq);
-    auto weight = weight_matrix.begin();
-    for (Size i = 0; i < antenna_geom.size(); ++i) {
-      if (beam[i] == 0.0) continue;
-
-      const Stokvec sample_response = antenna_geom[i].basis_from_boresight * responses[ichan];
-      for (Size j = 0; j < channel_weights.size(); j++) {
-        if (channel_weights[j] == 0.0) continue;
-        *weight++ = {.irow = i, .icol = columns[j], .data = channel_weights[j] * beam[i] * sample_response};
-      }
-    }
-  }
-
-  return one_pixel(std::move(q.freq_grid), make_poslos_grid(antenna_geom), std::move(elements));
+  return build_one_pixel_sensor(channels, instrument_responses, roll, sample(pos, bore_los, ell, roll));
 }
 
 namespace {
@@ -401,6 +455,14 @@ AziGrid make_azi_grid(Size size) {
 
 GaussianAntenna::GaussianAntenna(ZenGrid zen_grid, Numeric std, Size azi_grid_size)
     : zen_grid(std::move(zen_grid)), azi_grid(make_azi_grid(azi_grid_size)), std(std) {}
+
+BeamSamples GaussianAntenna::sample(const Vector3& pos,
+                                    const Vector2& bore_los,
+                                    const Vector2& ell,
+                                    Numeric        roll) const {
+  const GriddedAntennaPattern pattern{.data = make_gaussian_field(zen_grid, azi_grid, this->std)};
+  return pattern.sample(pos, bore_los, ell, roll);
+}
 
 Sensor GaussianAntenna::operator()(std::span<const Channel> channels,
                                    std::span<const Stokvec> responses,
@@ -430,12 +492,10 @@ std::vector<Vector2> cell_bounds(const AscendingGrid& x) {
 Numeric gnomonic_solid_angle(Numeric u, Numeric v) { return std::atan(u * v / std::sqrt(1.0 + u * u + v * v)); }
 }  // namespace
 
-Sensor GaussianRectangularAntenna::operator()(std::span<const Channel> channels,
-                                              std::span<const Stokvec> instrument_responses,
-                                              const Vector3&           pos,
-                                              const Vector2&           bore_los,
-                                              const Vector2&,
-                                              Numeric roll) const {
+BeamSamples GaussianRectangularAntenna::sample(const Vector3& pos,
+                                               const Vector2& bore_los,
+                                               const Vector2&,
+                                               Numeric roll) const {
   using Conversion::cosd, Conversion::sind, Conversion::tand;
 
   if (this->std <= 0.0) arts::user_error("Gaussian rectangular antenna std must be positive, got {} deg", this->std);
@@ -454,9 +514,6 @@ Sensor GaussianRectangularAntenna::operator()(std::span<const Channel> channels,
           *cells);
   }
 
-  const auto responses = rolled(instrument_responses, roll);
-  auto       q         = channel_quadratures(channels, responses);
-
   // In the local east-north-up frame: the boresight, the instrument's directions of increasing zenith and azimuth,
   // those at the boresight rolled with it, and the polarization basis of the radiation it receives
   const Numeric za         = bore_los[0];
@@ -469,7 +526,8 @@ Sensor GaussianRectangularAntenna::operator()(std::span<const Channel> channels,
   // The line of sight, beam weight and polarization basis of each sample, by zenith offset and then azimuth offset
   const Size           nlos = zen_offsets.size() * azi_offsets.size();
   PosLosVector         geometry(nlos);
-  Vector               beam(nlos);
+  Vector               pure_weights(nlos);
+  Vector               area_weights(nlos);
   std::vector<Muelmat> basis(nlos);
   for (Size iz = 0; iz < zen_offsets.size(); ++iz) {
     const Numeric u0 = tand(zen_cells[iz][0]);
@@ -488,40 +546,27 @@ Sensor GaussianRectangularAntenna::operator()(std::span<const Channel> channels,
       const Numeric solid_angle = gnomonic_solid_angle(u1, v1) - gnomonic_solid_angle(u0, v1) -
                                   gnomonic_solid_angle(u1, v0) + gnomonic_solid_angle(u0, v0);
 
-      geometry[i] = {.pos = pos, .los = los};
-      beam[i]     = std::exp(-0.5 * Math::pow2(offset / this->std)) * solid_angle;
-      basis[i]    = carried_basis_change(bore, bore_basis, direction, los);
+      geometry[i]     = {.pos = pos, .los = los};
+      pure_weights[i] = std::exp(-0.5 * Math::pow2(offset / this->std));
+      area_weights[i] = solid_angle;
+      basis[i]        = carried_basis_change(bore, bore_basis, direction, los);
     }
   }
 
-  const Numeric beam_total = sum(beam);
-  if (beam_total == 0.0) arts::user_error("The Gaussian rectangular antenna has no gain on its grid");
-  beam             /= beam_total;
-  const auto nbeam  = static_cast<Size>(stdr::count_if(beam, [](Numeric b) { return b != 0.0; }));
+  return make_beam_samples(std::move(geometry),
+                           std::move(pure_weights),
+                           std::move(area_weights),
+                           std::move(basis),
+                           "The Gaussian rectangular antenna has no gain on its grid");
+}
 
-  std::vector<SparseStokvecMatrix> elements;
-  elements.reserve(channels.size());
-  for (Size ichan = 0; ichan < channels.size(); ++ichan) {
-    const auto& channel_weights = q.channels[ichan].weights;
-    const auto& columns         = q.columns[ichan];
-    const auto  nfreq = static_cast<Size>(stdr::count_if(channel_weights, [](Numeric w) { return w != 0.0; }));
-
-    // In order of line of sight and then frequency, which keeps the weights sorted
-    auto& weight_matrix = elements.emplace_back();
-    weight_matrix.resize(nlos, q.freq_grid.size(), nbeam * nfreq);
-    auto weight = weight_matrix.begin();
-    for (Size i = 0; i < nlos; ++i) {
-      if (beam[i] == 0.0) continue;
-
-      const Stokvec sample_response = basis[i] * responses[ichan];
-      for (Size j = 0; j < channel_weights.size(); j++) {
-        if (channel_weights[j] == 0.0) continue;
-        *weight++ = {.irow = i, .icol = columns[j], .data = channel_weights[j] * beam[i] * sample_response};
-      }
-    }
-  }
-
-  return one_pixel(std::move(q.freq_grid), std::move(geometry), std::move(elements));
+Sensor GaussianRectangularAntenna::operator()(std::span<const Channel> channels,
+                                              std::span<const Stokvec> instrument_responses,
+                                              const Vector3&           pos,
+                                              const Vector2&           bore_los,
+                                              const Vector2&           ell,
+                                              Numeric                  roll) const {
+  return build_one_pixel_sensor(channels, instrument_responses, roll, sample(pos, bore_los, ell, roll));
 }
 
 GaussianAiryAntenna::GaussianAiryAntenna(ZenGrid zen_grid, Numeric aperture_diameter, Size azi_grid_size)
@@ -708,6 +753,238 @@ Sensor CameraAntenna::operator()(std::span<const Channel> channels,
   return out;
 }
 
+PixelGrid GaussianProjectionSampler::pixels() const { return {}; }
+
+BeamSamples GaussianProjectionSampler::sample(const Vector3& pos,
+                                              const Vector2& bore_los,
+                                              const Vector2& ell,
+                                              Numeric) const {
+  using Conversion::cosd;
+
+  if (altitudes.empty()) arts::user_error("Empty GaussianProjectionSampler altitudes");
+  if (n_disk == 0 or n_azi == 0) arts::user_error("GaussianProjectionSampler n_disk and n_azi must be positive");
+  if (std <= 0.0) arts::user_error("GaussianProjectionSampler std must be positive, got {}", std);
+  if (max_std < 0.0) arts::user_error("GaussianProjectionSampler max_std must be non-negative, got {}", max_std);
+
+  const auto [ecef, decef] = geodetic_los2ecef(pos, bore_los, ell);
+  const Vector3 bore       = enu_direction(bore_los);
+  const auto    bore_basis = received_basis(bore_los);
+  const Numeric cos_max    = cosd(max_std);
+
+  const Vector3 u_nadir   = (ecef * -1.0) / hypot(ecef);
+  const Vector3 ref_nadir = std::abs(u_nadir[2]) < 0.9 ? Vector3{0.0, 0.0, 1.0} : Vector3{1.0, 0.0, 0.0};
+  const Vector3 e_x_raw   = cross(ref_nadir, u_nadir);
+  const Vector3 e_x       = e_x_raw / hypot(e_x_raw);
+  const Vector3 e_y       = cross(u_nadir, e_x);
+
+  auto find_limb_angle = [&](const Vector3& u_rad, Numeric alt) -> Numeric {
+    Numeric lo = 0.0;
+    Numeric hi = 0.5 * Constant::pi;
+    if (intersection_altitude(ecef, u_nadir * std::cos(hi) + u_rad * std::sin(hi), ell, alt) >= 0.0) return hi;
+    for (int iter = 0; iter < 28; ++iter) {
+      const Numeric mid = 0.5 * (lo + hi);
+      const Vector3 d   = u_nadir * std::cos(mid) + u_rad * std::sin(mid);
+      if (intersection_altitude(ecef, d, ell, alt) >= 0.0)
+        lo = mid;
+      else
+        hi = mid;
+    }
+    return lo;
+  };
+
+  struct Sample {
+    Vector2 los;
+    Vector3 enu;
+    Numeric gain;
+  };
+  std::vector<Sample>  samples;
+  std::vector<Numeric> area_vec;
+  std::vector<Numeric> beam_vec;
+  Numeric              space_area = 0.0;
+  Numeric              space_beam = 0.0;
+  Vector3              space_dir_sum{0.0, 0.0, 0.0};
+
+  const Numeric surf_alt = altitudes.front();
+  const Numeric toa_alt  = altitudes.back();
+
+  auto make_sample = [&](const Vector3& d_ecef) -> Sample {
+    const Numeric cos_angle = std::clamp(dot(decef, d_ecef), -1.0, 1.0);
+    const Numeric angle     = Conversion::acosd(cos_angle);
+    const Vector2 los       = ecef2geodetic_los(ecef, d_ecef, ell).second;
+    return {.los = los, .enu = enu_direction(los), .gain = std::exp(-0.5 * Math::pow2(angle / this->std))};
+  };
+
+  if (max_std == 0.0) {
+    // Degenerate pencil beam at bore_los
+    if (intersection_altitude(ecef, decef, ell, toa_alt) >= 0.0) {
+      samples.push_back({.los = bore_los, .enu = bore, .gain = 1.0});
+      area_vec.push_back(1.0);
+      beam_vec.push_back(1.0);
+    } else {
+      space_area    = 1.0;
+      space_beam    = 1.0;
+      space_dir_sum = bore;
+    }
+  } else {
+    const Numeric dphi = Constant::two_pi / static_cast<Numeric>(n_azi);
+
+    auto integrate_sector_cell = [&](Numeric theta_lo, Numeric theta_hi, Numeric phi_lo, Numeric phi_hi) {
+      constexpr Size n_sub = 4;
+      Numeric        area  = 0.0;
+      Numeric        beam  = 0.0;
+      if (theta_hi <= theta_lo) return std::pair{area, beam};
+
+      const Numeric dt = (theta_hi - theta_lo) / static_cast<Numeric>(n_sub);
+      const Numeric dp = (phi_hi - phi_lo) / static_cast<Numeric>(n_sub);
+      for (Size it = 0; it < n_sub; ++it) {
+        const Numeric t0    = theta_lo + dt * static_cast<Numeric>(it);
+        const Numeric t1    = t0 + dt;
+        const Numeric t_mid = 0.5 * (t0 + t1);
+        const Numeric ct    = std::cos(t_mid);
+        const Numeric st    = std::sin(t_mid);
+        const Numeric sa    = dp * (std::cos(t0) - std::cos(t1));
+        for (Size ip = 0; ip < n_sub; ++ip) {
+          const Numeric p_mid     = phi_lo + dp * (static_cast<Numeric>(ip) + 0.5);
+          const Vector3 u_rad     = e_x * std::cos(p_mid) + e_y * std::sin(p_mid);
+          const Vector3 d_ecef    = u_nadir * ct + u_rad * st;
+          const Numeric cos_angle = std::clamp(dot(decef, d_ecef), -1.0, 1.0);
+          const Numeric angle     = Conversion::acosd(cos_angle);
+          if (angle <= max_std) {
+            area += sa;
+            beam += std::exp(-0.5 * Math::pow2(angle / this->std)) * sa;
+          }
+        }
+      }
+      return std::pair{area, beam};
+    };
+
+    Numeric              nadir_area = 0.0;
+    Numeric              nadir_beam = 0.0;
+    std::vector<Numeric> thetas;
+    thetas.reserve(1 + n_disk + altitudes.size());
+
+    for (Size iazi = 0; iazi < n_azi; ++iazi) {
+      const Numeric phi   = dphi * static_cast<Numeric>(iazi);
+      const Vector3 u_rad = e_x * std::cos(phi) + e_y * std::sin(phi);
+
+      thetas.clear();
+      thetas.push_back(0.0);
+
+      const Numeric theta_surf = find_limb_angle(u_rad, surf_alt);
+      for (Size idisk = 1; idisk <= n_disk; ++idisk) {
+        const Numeric t = static_cast<Numeric>(idisk) / static_cast<Numeric>(n_disk);
+        thetas.push_back(theta_surf * std::sin(0.5 * Constant::pi * t));
+      }
+
+      if (altitudes.size() >= 2 and toa_alt > surf_alt) {
+        for (Size ialt = 1; ialt < altitudes.size(); ++ialt) {
+          const Numeric theta = find_limb_angle(u_rad, altitudes[ialt]);
+          // Slightly inward so the ray is cleanly inside the tangent shell
+          thetas.push_back(std::max(0.0, theta - 1e-7));
+        }
+      }
+
+      if (thetas.size() < 2) continue;
+
+      const auto [na, nb] = integrate_sector_cell(0.0, 0.5 * thetas[1], phi - 0.5 * dphi, phi + 0.5 * dphi);
+      nadir_area         += na;
+      nadir_beam         += nb;
+
+      for (Size k = 1; k < thetas.size(); ++k) {
+        const Numeric theta_lo = 0.5 * (thetas[k - 1] + thetas[k]);
+        const Numeric theta_hi = (k + 1 < thetas.size()) ? 0.5 * (thetas[k] + thetas[k + 1]) : thetas[k];
+        const auto [ca, cb]    = integrate_sector_cell(theta_lo, theta_hi, phi - 0.5 * dphi, phi + 0.5 * dphi);
+        if (cb > 0.0) {
+          samples.push_back(make_sample(u_nadir * std::cos(thetas[k]) + u_rad * std::sin(thetas[k])));
+          area_vec.push_back(ca);
+          beam_vec.push_back(cb);
+        }
+      }
+    }
+
+    if (nadir_beam > 0.0) {
+      samples.push_back(make_sample(u_nadir));
+      area_vec.push_back(nadir_area);
+      beam_vec.push_back(nadir_beam);
+    }
+
+    const Vector3 ref = std::abs(bore[2]) < 0.9 ? Vector3{0.0, 0.0, 1.0} : Vector3{1.0, 0.0, 0.0};
+    const Vector3 u   = normalized(cross(ref, bore));
+    const Vector3 v   = cross(bore, u);
+
+    const Size    n_fib      = std::max<Size>(8192, 16 * std::max<Size>(1, samples.size()));
+    const Numeric cone_sa    = Constant::two_pi * (1.0 - cos_max);
+    const Numeric cell_sa    = cone_sa / static_cast<Numeric>(n_fib);
+    const Numeric golden_ang = Constant::pi * (3.0 - std::sqrt(5.0));
+
+    for (Size k = 0; k < n_fib; ++k) {
+      const Numeric frac      = (static_cast<Numeric>(k) + 0.5) / static_cast<Numeric>(n_fib);
+      const Numeric cos_theta = 1.0 - frac * (1.0 - cos_max);
+      const Numeric sin_theta = std::sqrt(std::max(0.0, 1.0 - cos_theta * cos_theta));
+      const Numeric phi       = (static_cast<Numeric>(k) + 0.5) * golden_ang;
+      const Vector3 dir_enu   = bore * cos_theta + (u * std::cos(phi) + v * std::sin(phi)) * sin_theta;
+      const Vector3 dir_ecef  = enu2ecef(dir_enu, pos[1], pos[2]);
+
+      if (intersection_altitude(ecef, dir_ecef, ell, toa_alt) < 0.0) {
+        const Numeric theta = Conversion::acosd(std::clamp(cos_theta, -1.0, 1.0));
+        const Numeric gain  = std::exp(-0.5 * Math::pow2(theta / this->std));
+        space_area         += cell_sa;
+        space_beam         += gain * cell_sa;
+        space_dir_sum      += dir_enu * (gain * cell_sa);
+      }
+    }
+  }
+
+  if (space_beam > 0.0 and hypot(space_dir_sum) > 0.0) {
+    const Vector3 space_enu   = space_dir_sum / hypot(space_dir_sum);
+    const Vector2 space_los   = enu2los(space_enu);
+    const Numeric space_angle = Conversion::acosd(std::clamp(dot(bore, space_enu), -1.0, 1.0));
+    samples.push_back(
+        {.los = space_los, .enu = space_enu, .gain = std::exp(-0.5 * Math::pow2(space_angle / this->std))});
+    area_vec.push_back(space_area);
+    beam_vec.push_back(space_beam);
+  }
+
+  // Keep only samples with non-zero beam weight
+  Size n_active = 0;
+  for (const Numeric b : beam_vec) n_active += (b > 0.0);
+  if (n_active == 0) arts::user_error("The GaussianProjectionSampler has no gain on its grid");
+
+  PosLosVector         geometry(n_active);
+  Vector               pure_weights(n_active);
+  Vector               area_weights(n_active);
+  Vector               beam_weights(n_active);
+  std::vector<Muelmat> basis(n_active);
+
+  Size out_i = 0;
+  for (Size i = 0; i < samples.size(); ++i) {
+    if (beam_vec[i] <= 0.0) continue;
+    geometry[out_i]     = {.pos = pos, .los = samples[i].los};
+    pure_weights[out_i] = samples[i].gain;
+    area_weights[out_i] = area_vec[i];
+    beam_weights[out_i] = beam_vec[i];
+    basis[out_i]        = carried_basis_change(bore, bore_basis, samples[i].enu, samples[i].los);
+    ++out_i;
+  }
+
+  beam_weights /= sum(beam_weights);
+
+  return {.geometry           = std::move(geometry),
+          .pure_weights       = std::move(pure_weights),
+          .area_weights       = std::move(area_weights),
+          .beam_weights       = std::move(beam_weights),
+          .polarization_basis = std::move(basis)};
+}
+
+Sensor GaussianProjectionSampler::operator()(std::span<const Channel> channels,
+                                             std::span<const Stokvec> instrument_responses,
+                                             const Vector3&           pos,
+                                             const Vector2&           bore_los,
+                                             const Vector2&           ell,
+                                             Numeric                  roll) const {
+  return build_one_pixel_sensor(channels, instrument_responses, roll, sample(pos, bore_los, ell, roll));
+}
+
 namespace {
 /** The ECEF unit vector towards larger zenith angles at the boresight, the direction of the zero azimuth offset at
  *  roll 0
@@ -762,6 +1039,7 @@ static_assert(AntennaPatternSelection<GaussianAntenna>);
 static_assert(AntennaPatternSelection<GaussianAiryAntenna>);
 static_assert(AntennaPatternSelection<CameraAntenna>);
 static_assert(AntennaPatternSelection<GaussianRectangularAntenna>);
+static_assert(AntennaPatternSelection<GaussianProjectionSampler>);
 }  // namespace sensor
 
 void xml_io_stream<sensor::GriddedAntennaPattern>::write(std::ostream&                        os,
@@ -839,6 +1117,37 @@ void xml_io_stream<sensor::GaussianRectangularAntenna>::read(std::istream&      
 
   tag.read_from_stream(is);
   tag.check_end_name(xml_io_stream_name_v<sensor::GaussianRectangularAntenna>);
+}
+
+void xml_io_stream<sensor::GaussianProjectionSampler>::write(std::ostream&                            os,
+                                                             const sensor::GaussianProjectionSampler& n,
+                                                             bofstream*                               pbofs,
+                                                             std::string_view                         name) {
+  XMLTag tag(xml_io_stream_name_v<sensor::GaussianProjectionSampler>, "name", name);
+  tag.write_to_stream(os);
+  xml_write_to_stream(os, n.altitudes, pbofs);
+  xml_write_to_stream(os, n.n_disk, pbofs);
+  xml_write_to_stream(os, n.n_azi, pbofs);
+  xml_write_to_stream(os, n.std, pbofs);
+  xml_write_to_stream(os, n.max_std, pbofs);
+  tag.write_to_end_stream(os);
+}
+
+void xml_io_stream<sensor::GaussianProjectionSampler>::read(std::istream&                      is,
+                                                            sensor::GaussianProjectionSampler& n,
+                                                            bifstream*                         pbifs) {
+  XMLTag tag{};
+  tag.read_from_stream(is);
+  tag.check_name(xml_io_stream_name_v<sensor::GaussianProjectionSampler>);
+
+  xml_read_from_stream(is, n.altitudes, pbifs);
+  xml_read_from_stream(is, n.n_disk, pbifs);
+  xml_read_from_stream(is, n.n_azi, pbifs);
+  xml_read_from_stream(is, n.std, pbifs);
+  xml_read_from_stream(is, n.max_std, pbifs);
+
+  tag.read_from_stream(is);
+  tag.check_end_name(xml_io_stream_name_v<sensor::GaussianProjectionSampler>);
 }
 
 void xml_io_stream<sensor::GaussianAiryAntenna>::write(std::ostream&                      os,

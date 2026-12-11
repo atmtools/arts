@@ -68,12 +68,6 @@ struct compact_planar_propmat final : Vector3 {
   }
 };
 
-constexpr compact_planar_propmat operator*(compact_planar_propmat a, Numeric x) { return a *= x; }
-constexpr compact_planar_propmat operator*(Numeric x, compact_planar_propmat a) { return a *= x; }
-constexpr compact_planar_propmat operator/(compact_planar_propmat a, Numeric x) { return a /= x; }
-constexpr compact_planar_propmat operator+(compact_planar_propmat a, const compact_planar_propmat &b) { return a += b; }
-constexpr compact_planar_propmat operator-(compact_planar_propmat a, const compact_planar_propmat &b) { return a -= b; }
-
 using compact_planar_propmat_vector             = matpack::data_t<compact_planar_propmat, 1>;
 using compact_planar_propmat_vector_view        = matpack::view_t<compact_planar_propmat, 1>;
 using compact_planar_propmat_vector_const_view  = matpack::view_t<const compact_planar_propmat, 1>;

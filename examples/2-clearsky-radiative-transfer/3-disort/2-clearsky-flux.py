@@ -50,10 +50,11 @@ ws.spectral_flux_components_profileDisortFromAgenda(
     fourier_mode_dimension=1,
 )
 
+# The historical fluxes are below the top level
 assert np.allclose(
     np.append(
-        ws.spectral_flux_components_profile.up,
-        ws.spectral_flux_components_profile.down_diffuse,
+        np.asarray(ws.spectral_flux_components_profile.up)[:, 1:],
+        np.asarray(ws.spectral_flux_components_profile.down_diffuse)[:, 1:],
         axis=1,
     ).flatten()
     / np.array([2.65924817e-15, 2.66163119e-15, 2.75440515e-15, 9.50591876e-18,

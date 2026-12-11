@@ -3596,6 +3596,19 @@ If ``line`` is positive, also keep only the line of this index
       .gin_desc  = {"Band to keep", "Line to keep (if positive)"},
   };
 
+  wsm_data["abs_bandsSplitByLine"] = {
+      .desc      = R"--(Gives each line a band of its own.
+
+The key of each new band is that of the old band with the quantum numbers of the line added,
+so that it names the upper and lower levels of the line.  The other band settings are kept.
+
+Non-LTE needs bands of this kind, see *abs_bandsSetNonLTE*.
+)--",
+      .author    = {"Richard Larsson"},
+      .out       = {"abs_bands"},
+      .in        = {"abs_bands"},
+  };
+
   wsm_data["abs_lookup_dataInit"] = {
       .desc =
           R"--(Initialize an empty lookup table.
@@ -7282,6 +7295,11 @@ this step, call *jac_targetsFinalize* first. This only finalizes the mapping;
   wsm_data["abs_bandsSetNonLTE"] = {
       .desc =
           R"--(Set all bands to use non-LTE calculations.
+
+The populations of a non-LTE band are those of the upper and lower levels named by its key,
+so each band must have one line and a key that names two different levels.  Catalogue bands
+group many lines under a key without their rotational quantum numbers;
+*abs_bandsSplitByLine* turns them into bands of this kind.
 )--",
       .author = {"Richard Larsson"},
       .out    = {"abs_bands"},
@@ -7292,9 +7310,8 @@ this step, call *jac_targetsFinalize* first. This only finalizes the mapping;
       .desc =
           R"--(Initialize the non-LTE atmospheric field from the LTE temperature field.
 
-Note that the bands have to be 1-line long to work.
-
-This is because of how non-LTE is implemented in ARTS.
+The populations are those of the upper and lower levels named by the band keys,
+so the bands must be as *abs_bandsSetNonLTE* describes.
 )--",
       .author    = {"Richard Larsson"},
       .out       = {"atm_field"},
@@ -7780,9 +7797,12 @@ and V selectors.
   wsm_data["model_state_vecFromRadarOnionPeeling"] = {
       .desc      = R"--(Retrieve an atmospheric radar profile by analytical onion peeling.
 
-Range gates are processed from the sensor outwards.  At each gate, the
-strongest not-yet-peeled atmospheric state coordinate is updated by a bounded
-Newton iteration.  The forward value and derivative are provided by
+Range gates are processed from the sensor outwards.  Each gate is associated
+with its strongest not-yet-peeled atmospheric state coordinate, which is
+updated by a bounded Newton iteration.  A gate may share state coordinates with
+gates further out, so the gates are swept outwards repeatedly until all of them
+fit together, at most ``max_sweeps`` times; gates that still do not fit are
+reported as an error.  The forward value and derivative are provided by
 *measurement_vecFromRadarSingleScattering*, so gaseous and particulate
 attenuation, ARO polarization, non-commuting outgoing/return propagation
 matrices, sensor polarization, and range-bin integration are identical to the
@@ -7796,10 +7816,15 @@ atmospheric targets.  The returned *model_state_vec*, updated *atm_field*,
 *measurement_vec_fit*, and *measurement_jac* are mutually consistent and can
 be used directly as the initial state and forward/Jacobian inputs of OEM.
 
+The peeling works in linear reflectivity, and ``tolerance`` is relative to it.
+dBZe observations are converted to Ze for it, and those at or below
+``dbze_min``, which only tell that there is no echo, are ignored.  The returned
+*measurement_vec_fit* and *measurement_jac* are in ``unit``.
+
 Observations at or below ``measurement_noise_floor`` are ignored.  ``state_min``,
 ``state_max``, and ``max_step`` apply in model-state coordinates, after any
 target transformation.  Gates with no sensitivity to an unpeeled state
-coordinate are left unused.  A non-convergent gate is reported as an error.
+coordinate are left unused.
 This formulation is not restricted to the old two-species liquid/ice layout;
 phase selection may instead be expressed by the scattering-species properties
 and atmospheric state chosen by the caller.
@@ -7856,7 +7881,7 @@ and atmospheric state chosen by the caller.
                     Numeric{1e99},
                     Numeric{1e-6},
                     Index{12},
-                    Index{8}},
+                    Index{32}},
       .gin_desc  = {"Transmitted Stokes vector; its I component must equal one.",
                     "Range coordinate: Altitude, Distance, RoundTripTime, or Legacy.",
                     "Forward and observation unit: 1, Ze, or dBZe.",
@@ -7868,9 +7893,9 @@ and atmospheric state chosen by the caller.
                     "Lower bound in model-state coordinates.",
                     "Upper bound in model-state coordinates.",
                     "Maximum absolute Newton step in model-state coordinates.",
-                    "Relative gate-fit convergence tolerance.",
+                    "Gate-fit convergence tolerance, relative to the linear reflectivity.",
                     "Maximum Newton iterations per gate.",
-                    "Maximum repeated outward sweeps for interpolating state grids."},
+                    "Maximum number of outward sweeps over the gates."},
       .pass_workspace = true,
   };
 

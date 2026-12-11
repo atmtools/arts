@@ -74,14 +74,6 @@ constexpr jones operator*(const jones &a, const jones &b) {
           a[1, 0] * b[0, 1] + a[1, 1] * b[1, 1]};
 }
 
-constexpr jones operator*(Complex a, jones b) { return b *= a; }
-constexpr jones operator*(jones a, Complex b) { return a *= b; }
-
-//! The sum of two maps between the same bases, e.g. of the fields of parallel paths
-constexpr jones operator+(jones a, const jones &b) { return a += b; }
-
-constexpr jones operator-(jones a, const jones &b) { return a -= b; }
-
 constexpr jones operator-(jones a) {
   for (auto &x : a.data) x = -x;
   return a;

@@ -2,6 +2,7 @@
 
 #include <double_imanip.h>
 
+#include <algorithm>
 #include <concepts>
 #include <type_traits>
 
@@ -128,7 +129,7 @@ template <typename T, Size... dims> struct [[nodiscard]] cdata_t {
   }
 
   template <typename U> constexpr cdata_t& operator+=(U&& x) {
-    if constexpr (std::same_as<std::remove_cvref_t<U>, cdata_t>) {
+    if constexpr (std::derived_from<std::remove_cvref_t<U>, cdata_t>) {
       for (Size i = 0; i < ndata; i++) data[i] += x.data[i];
     } else if constexpr (requires(T& a, const std::remove_cvref_t<U>& b) { a += b; }) {
       for (T& a : data) a += x;
@@ -139,7 +140,7 @@ template <typename T, Size... dims> struct [[nodiscard]] cdata_t {
   }
 
   template <typename U> constexpr cdata_t& operator-=(U&& x) {
-    if constexpr (std::same_as<std::remove_cvref_t<U>, cdata_t>) {
+    if constexpr (std::derived_from<std::remove_cvref_t<U>, cdata_t>) {
       for (Size i = 0; i < ndata; i++) data[i] -= x.data[i];
     } else if constexpr (requires(T& a, const std::remove_cvref_t<U>& b) { a -= b; }) {
       for (T& a : data) a -= x;
@@ -150,7 +151,7 @@ template <typename T, Size... dims> struct [[nodiscard]] cdata_t {
   }
 
   template <typename U> constexpr cdata_t& operator*=(U&& x) {
-    if constexpr (std::same_as<std::remove_cvref_t<U>, cdata_t>) {
+    if constexpr (std::derived_from<std::remove_cvref_t<U>, cdata_t>) {
       for (Size i = 0; i < ndata; i++) data[i] *= x.data[i];
     } else if constexpr (requires(T& a, const std::remove_cvref_t<U>& b) { a *= b; }) {
       for (T& a : data) a *= x;
@@ -161,7 +162,7 @@ template <typename T, Size... dims> struct [[nodiscard]] cdata_t {
   }
 
   template <typename U> constexpr cdata_t& operator/=(U&& x) {
-    if constexpr (std::same_as<std::remove_cvref_t<U>, cdata_t>) {
+    if constexpr (std::derived_from<std::remove_cvref_t<U>, cdata_t>) {
       for (Size i = 0; i < ndata; i++) data[i] /= x.data[i];
     } else if constexpr (requires(T& a, const std::remove_cvref_t<U>& b) { a /= b; }) {
       for (T& a : data) a /= x;
@@ -240,6 +241,19 @@ template <typename T, Size... dims> struct [[nodiscard]] cdata_t {
   constexpr void fill(const T& value) { data.fill(value); }
 };
 
+//! A view of the values of fixed-size elements, of the view's shape followed by the elements' shape
+template <any_cdata E, Size N> constexpr auto view(view_t<E, N> x) {
+  using base       = fixed_base_t<E>;
+  using T          = std::conditional_t<std::is_const_v<E>, const typename base::value_type, typename base::value_type>;
+  constexpr Size M = N + base::N;
+
+  std::array<Index, M> new_shape{};
+  stdr::copy(x.shape(), new_shape.begin());
+  stdr::copy(base::shape(), new_shape.begin() + N);
+
+  return view_t<T, M>{mdview_t<T, M>{x.size() ? x.elem_at(0).data.data() : nullptr, new_shape}};
+}
+
 template <any_cdata out, exact_md<value_type<out>, rank<out>()> in> constexpr out to(const in& x) {
   out o{};
 
@@ -284,8 +298,7 @@ template <any_cdata T> constexpr T normalized(T x) {
 }  // namespace matpack
 
 //! Ranges iterate over the first dimension, so their size is extent(0), not the member size() element count
-template <typename T, Size... dims> inline constexpr bool stdr::disable_sized_range<matpack::cdata_t<T, dims...>> =
-    sizeof...(dims) > 1;
+template <matpack::any_cdata T> inline constexpr bool stdr::disable_sized_range<T> = matpack::fixed_base_t<T>::N > 1;
 
 template <typename T, Size... dims> struct std::formatter<matpack::cdata_t<T, dims...>> {
   std::formatter<matpack::view_t<const T, sizeof...(dims)>> fmt;

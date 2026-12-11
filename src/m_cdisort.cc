@@ -176,12 +176,13 @@ void run_cdisort(Tensor3View disort_spectral_rad_field, disort_state& ds, disort
     }
   } while (tries != Status::SUCCESS);
 
-  for (Index k = 1; k <= ds.nlyr; k++) {
+  //! All ds.nlyr + 1 levels, from the top
+  for (Index k = 0; k <= ds.nlyr; k++) {
     for (Index i = 0; i < ds.nphi; i++) {
       for (Index j = 0; j < ds.numu / 2; j++) {
-        disort_spectral_rad_field[k - 1, i, ds.numu - j - 1] =
+        disort_spectral_rad_field[k, i, ds.numu - j - 1] =
             out.uu[j + (k + i * (ds.nlyr + 1)) * ds.numu] / (ds.wvnmhi - ds.wvnmlo) / (100 * Constant::c);
-        disort_spectral_rad_field[k - 1, i, j] =
+        disort_spectral_rad_field[k, i, j] =
             out.uu[j + ds.numu / 2 + (k + i * (ds.nlyr + 1)) * ds.numu] / (ds.wvnmhi - ds.wvnmlo) / (100 * Constant::c);
       }
     }

@@ -209,12 +209,12 @@ void check_sizes(const Size n, ConstVectorView alt, ConstVectorView lat, ConstVe
  * All coordinates are extrapolated first, so that None throws even where another coordinate gives zero.
  */
 const field_interp::points<4> &valid_points(const SpectralData           &d,
-                                     const SpectralGeodeticField4 &field,
-                                     const Size                    nf,
-                                     const auto                   &freq,
-                                     ConstVectorView               alt,
-                                     ConstVectorView               lat,
-                                     ConstVectorView               lon) {
+                                            const SpectralGeodeticField4 &field,
+                                            const Size                    nf,
+                                            const auto                   &freq,
+                                            const ConstVectorView        &alt,
+                                            const ConstVectorView        &lat,
+                                            const ConstVectorView        &lon) {
   return field_interp::valid_points<4>(alt.size() * nf, [&](Size ij) -> std::optional<std::array<Numeric, 4>> {
     const Size i = ij / nf, j = ij % nf;
     const auto f = extrapolate(field.grid<0>(), freq(i, j), d.frq_low, d.frq_upp, "frequency"sv);

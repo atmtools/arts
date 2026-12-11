@@ -693,10 +693,10 @@ const IrregularSphericalData3 &checked(const IrregularSphericalData3 &f) {
 }
 
 //! The points at which the data has values, with their coordinates extrapolated as the data wants them
-const field_interp::points<3> &valid_points(const Data     &d,
-                                            ConstVectorView alt,
-                                            ConstVectorView lat,
-                                            ConstVectorView lon) {
+const field_interp::points<3> &valid_points(const Data            &d,
+                                            const ConstVectorView &alt,
+                                            const ConstVectorView &lat,
+                                            const ConstVectorView &lon) {
   if (alt.size() != lat.size() or alt.size() != lon.size())
     arts::user_error("The coordinates of the points have different sizes: {} altitudes, {} latitudes, {} longitudes",
                      alt.size(),

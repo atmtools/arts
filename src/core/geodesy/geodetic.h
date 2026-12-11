@@ -424,4 +424,29 @@ std::vector<Vector2> visible_coordinates(Vector2 pos, Vector2 ellipsoid, const G
 */
 Numeric refell2r(const Vector2 ell, const Numeric lat);
 
+/**  Returns the normalized ECEF direction vector from ecef to target_ecef
+
+    @param[in]  ecef         ECEF position (x,y,z)
+    @param[in]  target_ecef  Target ECEF position (x,y,z)
+
+    @return     decef        Normalized ECEF direction vector (dx,dy,dz)
+
+    \author Richard Larsson 
+    \date   2026-12-09
+ */
+Vector3 pointing_decef(Vector3 ecef, Vector3 target_ecef);
+
+/**  Returns the line-of-sight from a position to a target position in geodetic coordinates
+
+    @param[in]  pos         Geodetic position (h,lat,lon)
+    @param[in]  target_pos  Geodetic position (h,lat,lon)
+    @param[in]  ell         Ellipsoid radii (a,b)
+
+    @return     los         Geodetic line-of-sight (za,aa)
+
+    \author Richard Larsson 
+    \date   2026-12-09
+ */
+Vector2 pointing_los(Vector3 pos, Vector3 target_pos, Vector2 ell);
+
 #endif  // geodetic_h

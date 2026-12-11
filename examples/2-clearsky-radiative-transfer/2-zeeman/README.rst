@@ -26,3 +26,7 @@ results need not equal ``constant``, ``lintau``, or ``linprop`` when adjacent
 polarized propagation matrices do not commute.  For a constant or commuting
 propagation matrix, ``magop`` reduces to the ordinary endpoint-average matrix
 exponential.
+
+.. seealso::
+
+   :doc:`user.lbl`, :doc:`concept.absorption.lbl`, :doc:`concept.polarization`, :doc:`user.radiative_transfer`

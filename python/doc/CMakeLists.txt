@@ -84,6 +84,7 @@ if(SPHINX_FOUND)
     COMMENT "Generating examples RST files"
   )
   add_dependencies(gen_examples_rst
+    pyarts
     pyarts_docs_gen_copy_python
     pyarts_docs_copy_python
     copy_examples

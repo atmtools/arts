@@ -3,8 +3,9 @@ DISORT input and output conventions
 
 See :doc:`concept.disort` for the scalar and polarized transfer equations.
 
-Gridded fluxes and DFDT are evaluated at each layer's lower boundary; the
-top boundary is omitted.  See :doc:`user.heating` for conversion to K/s,
+The radiance fields, *DisortRadiance* and *VDisortRadiance*, and the fluxes
+and DFDT of *FluxComponentsProfile* have every level of the altitude grid, the
+top boundary included.  See :doc:`user.heating` for conversion to K/s,
 frequency integration, and pressure-based heating diagnostics.
 
 * **Transparent layers.**  Exact zero-thickness layers are not accepted.

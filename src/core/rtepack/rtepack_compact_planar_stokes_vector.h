@@ -63,12 +63,6 @@ struct compact_planar_stokvec final : Vector2 {
   }
 };
 
-constexpr compact_planar_stokvec operator*(compact_planar_stokvec a, Numeric x) { return a *= x; }
-constexpr compact_planar_stokvec operator*(Numeric x, compact_planar_stokvec a) { return a *= x; }
-constexpr compact_planar_stokvec operator/(compact_planar_stokvec a, Numeric x) { return a /= x; }
-constexpr compact_planar_stokvec operator+(compact_planar_stokvec a, const compact_planar_stokvec &b) { return a += b; }
-constexpr compact_planar_stokvec operator-(compact_planar_stokvec a, const compact_planar_stokvec &b) { return a -= b; }
-
 using compact_planar_stokvec_vector             = matpack::data_t<compact_planar_stokvec, 1>;
 using compact_planar_stokvec_vector_view        = matpack::view_t<compact_planar_stokvec, 1>;
 using compact_planar_stokvec_vector_const_view  = matpack::view_t<const compact_planar_stokvec, 1>;

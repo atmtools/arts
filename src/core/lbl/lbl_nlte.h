@@ -9,6 +9,15 @@ using QuantumIdentifierVectorMap        = std::unordered_map<QuantumIdentifier, 
 using QuantumIdentifierNumericMap       = std::unordered_map<QuantumIdentifier, Numeric>;
 
 namespace lbl::nlte {
+/** Checks that the bands can be non-LTE
+ *
+ * The populations of a non-LTE band are those of the upper and lower levels of its key,
+ * so each band must have one line and a key that names two different levels.
+ *
+ * @param abs_bands The bands
+ */
+void check_bands(const AbsorptionBands& abs_bands);
+
 std::unordered_map<QuantumLevelIdentifier, AtmData> from_lte(const AtmField&        atm_field,
                                                              const AbsorptionBands& abs_bands,
                                                              const Numeric&         normalizing_factor);

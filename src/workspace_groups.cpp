@@ -844,15 +844,16 @@ and returns any associated data.
 #. *Matrix* direct downwelling flux
 #. *Matrix* derivative of net upward flux with respect to downward optical depth (DFDT)
 
-The fluxes are those of I.  The matrices have shape (frequency, layer) and are
-evaluated at the lower boundary of each layer, corresponding to ``alt_grid[1:]``.
-The top boundary is omitted.  Flux and DFDT are in W/(m^2 Hz); DFDT is not a
-temperature tendency.  Multiply DFDT by physical extinction [1/m], divide
-by density [kg/m^3] and mass specific heat capacity [J/(kg K)], and integrate
-over frequency to obtain heating in K/s.  The Python recipe
+The fluxes are those of I.  The matrices have shape (frequency, level), with
+one value per level of ``alt_grid``, the top included.  DFDT at a level uses
+the optical properties of the layer above it, and of the top layer at the top.
+Flux and DFDT are in W/(m^2 Hz); DFDT is not a temperature tendency.  Multiply
+DFDT by physical extinction [1/m], divide by density [kg/m^3] and mass
+specific heat capacity [J/(kg K)], and integrate over frequency to obtain
+heating in K/s.  The Python recipe
 ``pyarts3.recipe.heating_rates.from_disort`` performs this conversion.
 )",
-      .dim_size = {"{}.freq_grid.size()", "(std::max<Size>({}.alt_grid.size(), 1) - 1)"},
+      .dim_size = {"{}.freq_grid.size()", "{}.alt_grid.size()"},
   };
 
   wsg_data["DisortRadiance"] = {
@@ -865,13 +866,10 @@ over frequency to obtain heating in K/s.  The Python recipe
 #. *ZenGrid* zenith grid
 #. *Tensor4* radiance data
 
-The data have shape (frequency, layer, azimuth, zenith). The layer axis
-corresponds to ``alt_grid[1:]``; the top boundary is omitted.
+The data have shape (frequency, level, azimuth, zenith). The level axis
+corresponds to ``alt_grid``, from the top.
 )",
-      .dim_size = {"{}.freq_grid.size()",
-                   "(std::max<Size>({}.alt_grid.size(), 1) - 1)",
-                   "{}.azi_grid.size()",
-                   "{}.zen_grid.size()"},
+      .dim_size = {"{}.freq_grid.size()", "{}.alt_grid.size()", "{}.azi_grid.size()", "{}.zen_grid.size()"},
   };
 
   wsg_data["DisortSettings"] = {
@@ -918,15 +916,12 @@ corresponds to ``alt_grid[1:]``; the top boundary is omitted.
 #. *ZenGrid* zenith grid
 #. *StokvecTensor4* radiance data
 
-The data have shape (frequency, layer, azimuth, zenith). The layer axis
-corresponds to ``alt_grid[1:]``; the top boundary is omitted.  The zenith
-and azimuth grids are those of the propagation direction of the radiation,
-as the line of sight of a *ray_point*.
+The data have shape (frequency, level, azimuth, zenith). The level axis
+corresponds to ``alt_grid``, from the top.  The zenith and azimuth grids are
+those of the propagation direction of the radiation, as the line of sight of
+a *ray_point*.
 )",
-      .dim_size = {"{}.freq_grid.size()",
-                   "(std::max<Size>({}.alt_grid.size(), 1) - 1)",
-                   "{}.azi_grid.size()",
-                   "{}.zen_grid.size()"},
+      .dim_size = {"{}.freq_grid.size()", "{}.alt_grid.size()", "{}.azi_grid.size()", "{}.zen_grid.size()"},
   };
 
   wsg_data["VDisortSettings"] = {

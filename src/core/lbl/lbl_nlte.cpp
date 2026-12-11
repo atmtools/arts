@@ -47,6 +47,24 @@ IrregularSphericalData3 level_density(const IrregularSphericalData3& T,
 }  // namespace
 
 namespace lbl::nlte {
+void check_bands(const AbsorptionBands& abs_bands) {
+  for (const auto& [key, band] : abs_bands) {
+    if (band.size() != 1)
+      arts::user_error(
+          "A non-LTE band must have one line, but the band {} has {} lines.  "
+          "*abs_bandsSplitByLine* gives each line a band of its own.",
+          key,
+          band.size());
+
+    if (key.upper() == key.lower())
+      arts::user_error(
+          "The key of a non-LTE band must name its upper and lower levels, but both levels of the band {} are {}.  "
+          "*abs_bandsSplitByLine* adds the quantum numbers of the line to the key.",
+          key,
+          key.upper());
+  }
+}
+
 std::unordered_map<QuantumLevelIdentifier, AtmData> from_lte(const AtmField&        atm_field,
                                                              const AbsorptionBands& abs_bands,
                                                              const Numeric&         normalizing_factor) {
@@ -54,11 +72,11 @@ std::unordered_map<QuantumLevelIdentifier, AtmData> from_lte(const AtmField&    
 
   if (not atm_field.contains(AtmKey::t)) arts::user_error("Atmospheric field does not contain temperature data");
 
+  check_bands(abs_bands);
+
   const AtmData& t_data = atm_field[AtmKey::t];
 
   for (const auto& [key, band] : abs_bands) {
-    if (band.size() != 1) arts::user_error("Only for single-line bands");
-
     const auto upp = key.upper();
     const auto low = key.lower();
 

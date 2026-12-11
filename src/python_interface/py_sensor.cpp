@@ -429,6 +429,29 @@ directions of its rows and columns.  An antenna that is a single beam has one pi
               "Angular offsets of the columns [deg].\n\n.. :class:`~pyarts3.arts.AscendingGrid`")
       .def("__len__", &sensor::PixelGrid::size, "The number of pixels.");
 
+  auto sbs  = py::class_<sensor::BeamSamples>(sen, "BeamSamples");
+  sbs.doc() = "Sampled lines of sight and decomposed weights for a single-beam antenna.";
+  sbs.def_ro("geometry",
+             &sensor::BeamSamples::geometry,
+             "Sampled positions and lines of sight.\n\n.. :class:`~pyarts3.arts.SensorPosLosVector`")
+      .def_ro("pure_weights",
+              &sensor::BeamSamples::pure_weights,
+              "Pure antenna gain at each sampled line of sight.\n\n.. :class:`~pyarts3.arts.Vector`")
+      .def_ro("area_weights",
+              &sensor::BeamSamples::area_weights,
+              "Local grid cell solid angle [sr] at each sampled line of sight.\n\n.. :class:`~pyarts3.arts.Vector`")
+      .def_ro("beam_weights",
+              &sensor::BeamSamples::beam_weights,
+              "Normalized product of pure_weights and area_weights.\n\n.. :class:`~pyarts3.arts.Vector`")
+      .def_ro("polarization_basis",
+              &sensor::BeamSamples::polarization_basis,
+              "Carried Stokes rotation from boresight to each sampled line of sight.\n\n.. :class:`list[~pyarts3.arts.Muelmat]`")
+      .def("polarized_weights",
+           &sensor::BeamSamples::polarized_weights,
+           "response"_a = Stokvec{1., 0., 0., 0.},
+           "roll"_a     = 0.0,
+           "Return the polarization response Stokes vector at each sampled line of sight.");
+
   py::class_<sensor::AntennaPatternField> sapf(sen, "AntennaPatternField");
   sapf.doc() = "A 2D gridded antenna response on local zenith and azimuth offsets.";
   gridded_data_interface(sapf);
@@ -448,7 +471,14 @@ directions of its rows and columns.  An antenna that is a single beam has one pi
       .def_rw("response",
               &sensor::GriddedAntennaPattern::data,
               py::rv_policy::reference_internal,
-              "Local antenna response field.\n\n.. :class:`~pyarts3.arts.sensors.AntennaPatternField`");
+              "Local antenna response field.\n\n.. :class:`~pyarts3.arts.sensors.AntennaPatternField`")
+      .def("sample",
+           &sensor::GriddedAntennaPattern::sample,
+           "pos"_a,
+           "bore_los"_a,
+           "ell"_a,
+           "roll"_a = 0.0,
+           "Sample lines of sight and decomposed weights for visualization.");
   antenna_calls(sgp);
   generic_interface(sgp);
 
@@ -474,7 +504,14 @@ directions of its rows and columns.  An antenna that is a single beam has one pi
              "Local zenith grid of the antenna response.\n\n.. :class:`~pyarts3.arts.ZenGrid`");
   sga.def_rw("azi_grid",
              &sensor::GaussianAntenna::azi_grid,
-             "Local azimuth grid of the antenna response.\n\n.. :class:`~pyarts3.arts.AziGrid`");
+             "Local azimuth grid of the antenna response.\n\n.. :class:`~pyarts3.arts.AziGrid`")
+      .def("sample",
+           &sensor::GaussianAntenna::sample,
+           "pos"_a,
+           "bore_los"_a,
+           "ell"_a,
+           "roll"_a = 0.0,
+           "Sample lines of sight and decomposed weights for visualization.");
   antenna_calls(sga);
   generic_interface(sga);
 
@@ -506,9 +543,69 @@ only, such as across a limb.)";
   sgrect.def_rw(
       "azi_offsets",
       &sensor::GaussianRectangularAntenna::azi_offsets,
-      "Angular offsets [deg] of the samples towards increasing azimuth.\n\n.. :class:`~pyarts3.arts.AscendingGrid`");
+      "Angular offsets [deg] of the samples towards increasing azimuth.\n\n.. :class:`~pyarts3.arts.AscendingGrid`")
+      .def("sample",
+           &sensor::GaussianRectangularAntenna::sample,
+           "pos"_a,
+           "bore_los"_a,
+           "ell"_a,
+           "roll"_a = 0.0,
+           "Sample lines of sight and decomposed weights for visualization.");
   antenna_calls(sgrect);
   generic_interface(sgrect);
+
+  auto sgproj  = py::class_<sensor::GaussianProjectionSampler>(sen, "GaussianProjectionSampler");
+  sgproj.doc() = R"(A Gaussian sampler projected onto the planet disk, limb, and a single space ray.
+
+Projects the planet ellipsoid from the sensor position, sampling the planet disk
+with geometrically denser points towards the surface limb, sampling each altitude
+in the limb between surface and TOA, and representing all deep-space directions
+within ``max_std`` with a single space ray carrying the integrated Gaussian weight
+of deep space.)";
+  sgproj.def(
+      "__init__",
+      [](sensor::GaussianProjectionSampler* self,
+         AscendingGrid                      altitudes,
+         Size                               n_disk,
+         Size                               n_azi,
+         Numeric                            std,
+         Numeric                            max_std) {
+        new (self) sensor::GaussianProjectionSampler{.altitudes = std::move(altitudes),
+                                                     .n_disk    = n_disk,
+                                                     .n_azi     = n_azi,
+                                                     .std       = std,
+                                                     .max_std   = max_std};
+      },
+      "altitudes"_a,
+      "n_disk"_a,
+      "n_azi"_a,
+      "std"_a,
+      "max_std"_a,
+      "Construct a projected Gaussian sampler on disk, limb altitudes, and a single space ray.");
+  sgproj.def_rw("altitudes",
+                &sensor::GaussianProjectionSampler::altitudes,
+                "Altitude grid [m] (first = surface, last = TOA).\n\n.. :class:`~pyarts3.arts.AscendingGrid`");
+  sgproj.def_rw("n_disk",
+                &sensor::GaussianProjectionSampler::n_disk,
+                "Number of radial samples on the planet disk.\n\n.. :class:`~pyarts3.arts.Size`");
+  sgproj.def_rw("n_azi",
+                &sensor::GaussianProjectionSampler::n_azi,
+                "Number of azimuthal samples around the planet.\n\n.. :class:`~pyarts3.arts.Size`");
+  sgproj.def_rw("std",
+                &sensor::GaussianProjectionSampler::std,
+                "Standard deviation of the Gaussian gain [deg].\n\n.. :class:`~pyarts3.arts.Numeric`");
+  sgproj.def_rw("max_std",
+                &sensor::GaussianProjectionSampler::max_std,
+                "Maximum angular offset [deg] from the bore LOS.\n\n.. :class:`~pyarts3.arts.Numeric`")
+      .def("sample",
+           &sensor::GaussianProjectionSampler::sample,
+           "pos"_a,
+           "bore_los"_a,
+           "ell"_a,
+           "roll"_a = 0.0,
+           "Sample lines of sight and decomposed weights for visualization.");
+  antenna_calls(sgproj);
+  generic_interface(sgproj);
 
   auto sgairy = py::class_<sensor::GaussianAiryAntenna>(sen, "GaussianAiryAntenna");
   sgairy.doc() =
@@ -580,7 +677,8 @@ thin-lens equation, and each pixel's offset is the angle of its centre seen from
               "The beam of each pixel.\n\n"
               ".. :class:`~pyarts3.arts.sensors.PencilBeamAntenna | ~pyarts3.arts.sensors.GaussianAntenna | "
               "~pyarts3.arts.sensors.GaussianAiryAntenna | ~pyarts3.arts.sensors.GriddedAntennaPattern | "
-              "~pyarts3.arts.sensors.GaussianRectangularAntenna`");
+              "~pyarts3.arts.sensors.GaussianRectangularAntenna | "
+              "~pyarts3.arts.sensors.GaussianProjectionSampler`");
   antenna_calls(scam);
 
   auto spol  = py::class_<sensor::Polarization>(sen, "Polarization");
@@ -785,7 +883,8 @@ The trapezoid rule within each piece, delta weights as they are, summed where pi
               "Angular antenna response and pixel layout.\n\n"
               ".. :class:`~pyarts3.arts.sensors.PencilBeamAntenna | ~pyarts3.arts.sensors.GaussianAntenna | "
               "~pyarts3.arts.sensors.GaussianAiryAntenna | ~pyarts3.arts.sensors.GriddedAntennaPattern | "
-              "~pyarts3.arts.sensors.CameraAntenna | ~pyarts3.arts.sensors.GaussianRectangularAntenna`")
+              "~pyarts3.arts.sensors.CameraAntenna | ~pyarts3.arts.sensors.GaussianRectangularAntenna | "
+              "~pyarts3.arts.sensors.GaussianProjectionSampler`")
       .def(
           "__call__",
           [](const sensor::Builder&      self,

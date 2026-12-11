@@ -149,7 +149,7 @@ class AtmosphericFlux:
             surf_temperature (float, optional): A surface temperature. Defaults to None.
 
         Returns:
-            tuple[pyarts3.recipe.AtmosphericFlux.Flux, pyarts3.recipe.AtmosphericFlux.Flux, numpy.ndarray]: The solar and thermal fluxes and the center altitudes of the layers.
+            tuple[pyarts3.recipe.AtmosphericFlux.Flux, pyarts3.recipe.AtmosphericFlux.Flux, numpy.ndarray]: The solar and thermal fluxes and the altitudes of the levels they are at.
         """
 
         if surf_temperature is not None:
@@ -200,10 +200,5 @@ class AtmosphericFlux:
         return (
             self.SOLAR,
             self.THERMAL,
-            np.array(
-                [
-                    0.5 * (self.ws.ray_path[i].pos[0] + self.ws.ray_path[i + 1].pos[0])
-                    for i in range(len(self.ws.ray_path) - 1)
-                ]
-            ),
+            np.array(self.ws.spectral_flux_components_profile.alt_grid),
         )

@@ -515,11 +515,26 @@ void model_state_vecFromRadarOnionPeeling(const Workspace&                ws,
     for (const auto& target : jac_targets.atm_spectral) target.update_model(atm_spectral_field, model_state_vec);
   };
 
+  // Peeling works in linear reflectivity.  dBZe is clipped at dbze_min, where
+  // its derivative is zero, so a state without echo could not be left.  The
+  // dBZe observations are therefore converted to Ze, and those at or below
+  // dbze_min, which only tell that there is no echo, are ignored.
+  Settings peel_settings = settings;
+  Vector   observed{measurement_vec};
+  if (settings.unit == RadarUnit::dBZe) {
+    peel_settings.unit = RadarUnit::Ze;
+    for (Size iy = 0; iy < ny; ++iy) {
+      const Numeric dbze = measurement_vec[iy];
+      observed[iy]       = std::isfinite(dbze) and dbze > settings.dbze_min ? std::pow(10.0, dbze / 10.0)
+                                                                            : std::numeric_limits<Numeric>::quiet_NaN();
+    }
+  }
+
   // The paths are traced for every update, since the path agenda may depend
   // on the atmosphere that is being peeled.
-  const auto calculate = [&]() {
+  const auto calculate = [&](const Settings& calc_settings) {
     const auto simulations = prepare_simulations(
-        ws, measurement_sensors, radar_range_limits, settings.range_mode, surf_field, ray_path_observer_agenda);
+        ws, measurement_sensors, radar_range_limits, calc_settings.range_mode, surf_field, ray_path_observer_agenda);
     RadarResult result  = radar_forward(ws,
                                         measurement_sensors,
                                         simulations,
@@ -527,7 +542,7 @@ void model_state_vecFromRadarOnionPeeling(const Workspace&                ws,
                                         atm_spectral_field,
                                         scattering_species,
                                         spectral_propmat_agenda,
-                                        settings,
+                                        calc_settings,
                                         {},
                                         jac_targets);
     measurement_vec_fit = std::move(result.measurement);
@@ -535,7 +550,25 @@ void model_state_vecFromRadarOnionPeeling(const Workspace&                ws,
     transform_jacobian(measurement_jac, jac_targets, atm_field);
   };
 
-  calculate();
+  const auto is_fitted = [&](const Size iy) {
+    const Numeric residual = observed[iy] - measurement_vec_fit[iy];
+    return std::abs(residual) <= tolerance * std::max(Numeric{1e-30}, std::abs(observed[iy]));
+  };
+
+  //! Bounded Newton iterations on state ix for gate iy; stops early if the derivative vanishes
+  const auto fit_gate = [&](const Size iy, const Size ix) {
+    for (Index iteration = 0; iteration < max_iterations and not is_fitted(iy); ++iteration) {
+      const Numeric derivative = measurement_jac[iy, ix];
+      if (not std::isfinite(derivative) or derivative == 0.0) return;
+
+      const Numeric step  = std::clamp((observed[iy] - measurement_vec_fit[iy]) / derivative, -max_step, max_step);
+      model_state_vec[ix] = std::clamp(model_state_vec[ix] + step, state_min, state_max);
+      update_model();
+      calculate(peel_settings);
+    }
+  };
+
+  calculate(peel_settings);
 
   // Onion order is distance from the sensor.  Distance and round-trip time
   // already increase away from it.  For altitude gates, use the altitude of
@@ -557,10 +590,13 @@ void model_state_vecFromRadarOnionPeeling(const Workspace&                ws,
   };
   stdr::stable_sort(order, [&](const Size a, const Size b) { return distance_key(a) < distance_key(b); });
 
+  // The first sweep associates every gate with its state.  A gate need not be
+  // fitted yet, since its volume may share state coordinates with gates
+  // further out that still hold their first guess.
   std::vector<bool>                  peeled(nx, false);
   std::vector<std::pair<Size, Size>> gate_state;
   for (const Size iy : order) {
-    if (not std::isfinite(measurement_vec[iy]) or measurement_vec[iy] <= measurement_noise_floor) continue;
+    if (not std::isfinite(observed[iy]) or measurement_vec[iy] <= measurement_noise_floor) continue;
 
     // Associate this range gate with its strongest not-yet-retrieved local
     // atmospheric state sensitivity.  This uses the same mapped Jacobian as
@@ -576,73 +612,32 @@ void model_state_vecFromRadarOnionPeeling(const Workspace&                ws,
     }
     if (ix_best == nx) continue;
 
-    bool converged = false;
-    for (Index iteration = 0; iteration < max_iterations; ++iteration) {
-      const Numeric residual = measurement_vec[iy] - measurement_vec_fit[iy];
-      if (std::abs(residual) <= tolerance * std::max(Numeric{1e-30}, std::abs(measurement_vec[iy]))) {
-        converged = true;
-        break;
-      }
-
-      const Numeric derivative = measurement_jac[iy, ix_best];
-      if (not std::isfinite(derivative) or derivative == 0.0)
-        arts::user_error(
-            "Radar onion peeling encountered a zero/non-finite derivative for gate {} and state {}", iy, ix_best);
-      Numeric step             = residual / derivative;
-      step                     = std::clamp(step, -max_step, max_step);
-      model_state_vec[ix_best] = std::clamp(model_state_vec[ix_best] + step, state_min, state_max);
-      update_model();
-      calculate();
-    }
-    if (not converged) {
-      const Numeric residual = measurement_vec[iy] - measurement_vec_fit[iy];
-      converged = std::abs(residual) <= tolerance * std::max(Numeric{1e-30}, std::abs(measurement_vec[iy]));
-    }
-    if (not converged)
-      arts::user_error("Radar onion peeling did not converge for gate {} (observed {}, fitted {}) after {} iterations",
-                       iy,
-                       measurement_vec[iy],
-                       measurement_vec_fit[iy],
-                       max_iterations);
+    fit_gate(iy, ix_best);
     peeled[ix_best] = true;
     gate_state.emplace_back(iy, ix_best);
   }
 
-  // GeodeticField3 interpolation means adjacent model-state coordinates can
-  // weakly affect a gate already visited.  Repeated outward sweeps are the
+  // GeodeticField3 interpolation means adjacent model-state coordinates
+  // affect each other's gates.  Repeated outward sweeps are the
   // continuous-grid counterpart of ARTS2's layer-by-layer peeling and recover
   // mutual consistency without replacing the analytical Jacobian by a table.
-  auto fit_is_converged = [&]() {
-    return std::ranges::all_of(gate_state, [&](const auto& pair) {
-      const Size    iy       = pair.first;
-      const Numeric residual = measurement_vec[iy] - measurement_vec_fit[iy];
-      return std::abs(residual) <= tolerance * std::max(Numeric{1e-30}, std::abs(measurement_vec[iy]));
-    });
+  const auto unfitted_gates = [&]() {
+    std::vector<Size> out;
+    for (const auto& [iy, ix] : gate_state)
+      if (not is_fitted(iy)) out.push_back(iy);
+    return out;
   };
-  bool all_converged = fit_is_converged();
-  for (Index sweep = 1; sweep < max_sweeps and not all_converged; ++sweep) {
-    for (const auto [iy, ix] : gate_state) {
-      for (Index iteration = 0; iteration < max_iterations; ++iteration) {
-        const Numeric residual = measurement_vec[iy] - measurement_vec_fit[iy];
-        if (std::abs(residual) <= tolerance * std::max(Numeric{1e-30}, std::abs(measurement_vec[iy]))) break;
-        const Numeric derivative = measurement_jac[iy, ix];
-        if (not std::isfinite(derivative) or derivative == 0.0)
-          arts::user_error(
-              "Radar onion peeling encountered a zero/non-finite derivative for gate {} and state {}", iy, ix);
-        Numeric step        = std::clamp(residual / derivative, -max_step, max_step);
-        model_state_vec[ix] = std::clamp(model_state_vec[ix] + step, state_min, state_max);
-        update_model();
-        calculate();
-      }
-    }
-    all_converged = fit_is_converged();
-  }
-  if (not all_converged)
-    arts::user_error("Radar onion peeling did not produce a mutually consistent fit after {} sweeps", max_sweeps);
+
+  for (Index sweep = 1; sweep < max_sweeps and not unfitted_gates().empty(); ++sweep)
+    for (const auto& [iy, ix] : gate_state) fit_gate(iy, ix);
+
+  if (const auto unfitted = unfitted_gates(); not unfitted.empty())
+    arts::user_error("Radar onion peeling did not fit the gates {:B,} after {} sweeps", unfitted, max_sweeps);
 
   // Ensure the returned field, fit, and Jacobian all represent precisely the
-  // returned state, ready for a subsequent OEM calculation.
+  // returned state, in the unit of the observations, ready for a subsequent
+  // OEM calculation.
   update_model();
-  calculate();
+  calculate(settings);
 }
 ARTS_METHOD_ERROR_CATCH
