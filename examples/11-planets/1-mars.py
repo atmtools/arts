@@ -42,7 +42,7 @@ ws.atm_fieldRead(toa=100e3, basename=scenario + "Ls0.day.dust-medium.sol-avg/",
 ws.atm_fieldAppendLineIsotopologueData(basename="planets/Mars/isotopologue_ratios/", replace_existing=True)
 
 # %% Look straight down from orbit
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 ws.ray_pathGeometric(pos=[300e3, 0, 0], los=[180, 0], max_stepsize=1000.0)
 ws.spectral_radClearskyEmission()
 ws.spectral_radApplyUnitFromSpectralRadiance()

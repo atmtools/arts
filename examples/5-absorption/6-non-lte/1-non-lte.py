@@ -29,7 +29,7 @@ ws.surf_fieldPlanet(option="Earth")
 ws.surf_field["t"] = 295.0
 ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
 ws.freq_grid = np.linspace(-30e6, 30e6, 301) + band.lines[0].f0
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
 ws.spectral_rad_surface_agendaSet(option="Blackbody")
 ws.spectral_propmat_agendaAuto()

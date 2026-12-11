@@ -23,7 +23,7 @@ ws.surf_fieldPlanet(option="Earth")
 ws.surf_field[pa.arts.SurfaceKey("t")] = 300.0
 ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
 ws.ray_path_observer_agendaSetGeometric()
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 freqs = np.array([52.8, 54.4, 55.5, 57.6]) * 1e9
 ws.measurement_sensorsSimple(freq_grid=freqs, pos=[300e3, 0, 0], los=[180, 0])
 

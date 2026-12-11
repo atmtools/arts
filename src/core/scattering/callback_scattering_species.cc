@@ -1,5 +1,13 @@
 #include "callback_scattering_species.h"
 
+namespace scattering {
+CallbackScatteringSpecies::CallbackScatteringSpecies(const CallbackScatteringSpecies&)                = default;
+CallbackScatteringSpecies::CallbackScatteringSpecies(CallbackScatteringSpecies&&) noexcept            = default;
+CallbackScatteringSpecies& CallbackScatteringSpecies::operator=(const CallbackScatteringSpecies&)     = default;
+CallbackScatteringSpecies& CallbackScatteringSpecies::operator=(CallbackScatteringSpecies&&) noexcept = default;
+CallbackScatteringSpecies::~CallbackScatteringSpecies()                                               = default;
+}  // namespace scattering
+
 void xml_io_stream<CallbackScatteringSpecies>::write(std::ostream&                    os,
                                                      const CallbackScatteringSpecies& x,
                                                      bofstream*                       pbofs,

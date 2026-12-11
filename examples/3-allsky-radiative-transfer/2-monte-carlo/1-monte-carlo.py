@@ -27,7 +27,7 @@ ws.atm_fieldRead(toa=30e3, basename="planets/Earth/afgl/tropical/", missing_is_z
 ws.ray_path_observer_agendaSetGeometric(max_step_option="step", add_crossings=1, remove_non_atm=1)
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
 ws.spectral_rad_surface_agendaSet(option="Blackbody")
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 
 # %% A Henyey-Greenstein cloud: extinction [1/m], single-scattering albedo and asymmetry
 z = np.asarray(ws.atm_field["t"].data.grids[0])

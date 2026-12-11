@@ -28,7 +28,7 @@ ws.surf_fieldPlanet(option="Earth")
 ws.surf_field["t"] = 300.0
 ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
 ws.ray_path_observer_agendaSetGeometric()
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 
 # %% Three IF channels, at 1, 3 and 7 GHz, behind the LO and a bandpass filter
 spectrometer = sensors.Spectrometer([sensors.BoxChannel(0.75e9, 1.25e9, 5),

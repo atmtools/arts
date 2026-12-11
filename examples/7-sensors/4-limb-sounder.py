@@ -30,7 +30,7 @@ ws.surf_field["t"] = 300.0
 ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
 ws.max_stepsize = 10e3
 ws.ray_path_observer_agendaSetGeometric(add_limb=1)
-ws.spectral_rad_transform_operatorSet(option="Tb")
+ws.spectral_rad_transform_operator = "Tb"
 
 # %% A spectrometer of channels across +-1 GHz of the line, denser towards its centre
 offsets = np.geomspace(0.1e6, 1e9, 20)
