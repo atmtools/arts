@@ -1,7 +1,7 @@
 """
 Visualize the decomposed antenna and channel weights for different antenna patterns.
 
-An antenna at 50 Earth radii (altitude 49 R_earth above the surface at 0 km)
+An antenna at 15 Earth radii (altitude 49 R_earth above the surface at 0 km)
 looks nadir at the Earth.  This example compares GaussianProjectionSampler,
 GaussianAntenna, and GaussianRectangularAntenna by reporting the number of
 sampled lines of sight and plotting their pure (gain) weights, area (solid
@@ -36,9 +36,9 @@ ws.ray_path_observer_agendaSetGeometric()
 ws.spectral_rad_transform_operator = "Tb"
 ell = ws.surf_field.ellipsoid
 
-# Antenna at 50 Earth radii from Earth's center, pointing at the eastern limb
+# Antenna at 15 Earth radii from Earth's center, pointing at the eastern limb
 earth_radius = ell[0]
-pos = [15.0 * earth_radius, 0.0, 0.0]
+pos = [14.0 * earth_radius, 0.0, 0.0]
 limb_x = float(np.degrees(np.arcsin(ell[0] / (ell[0] + pos[0]))))
 limb_y = float(np.degrees(np.arcsin(ell[1] / (ell[1] + pos[0]))))
 atm_x = float(np.degrees(np.arcsin((ell[0] + toa) / (ell[0] + pos[0]))))
@@ -46,7 +46,7 @@ atm_y = float(np.degrees(np.arcsin((ell[1] + toa) / (ell[1] + pos[0]))))
 bore_los = [180.0 - limb_x, 90.0]
 roll = 30.0  # [deg]
 
-# Beam width [deg] (at 50 R_earth, the Earth's limb is ~1.15 deg from nadir)
+# Beam width [deg] (at 15 R_earth, the Earth's limb is ~1.15 deg from nadir)
 std = 0.5
 max_std = 3.0 * std
 n = 36
@@ -164,7 +164,7 @@ def plot_case(case_label, case_bore_los, circle_center):
             ax.set_aspect("equal")
 
     fig.suptitle(
-        f"{case_label}: Decomposed Antenna Weights at 50 R_earth (std={std} deg, max_std={max_std} deg, roll={roll} deg)"
+        f"{case_label}: Decomposed Antenna Weights at 15 R_earth (std={std} deg, max_std={max_std} deg, roll={roll} deg)"
     )
     fig.tight_layout()
 
@@ -239,7 +239,7 @@ for (case_label, name), spectrum in zip(keys, results):
 for ax in axes_spec.flat:
     ax.grid(True, alpha=0.3)
 axes_spec[0, 0].legend(fontsize="small")
-fig_spec.suptitle(f"Tropical Atmosphere Spectra at 50 R_earth (std={std} deg, max_std={max_std} deg, roll={roll} deg)")
+fig_spec.suptitle(f"Tropical Atmosphere Spectra at 15 R_earth (std={std} deg, max_std={max_std} deg, roll={roll} deg)")
 fig_spec.tight_layout()
 
 if "ARTS_HEADLESS" not in os.environ:
