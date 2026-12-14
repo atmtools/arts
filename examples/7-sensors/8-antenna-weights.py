@@ -77,7 +77,6 @@ def make_gaussian_channel(center, std_freq, pol_state, n=9, m=3):
 
 channel_118 = make_gaussian_channel(118.75e9, 0.5e9, [1.0, 1.0, 0.0, 0.0])
 channel_183 = make_gaussian_channel(183.31e9, 0.5e9, [1.0, 0.0, 0.0, 0.0])
-channels = [channel_118, channel_183]
 channel = channel_118  # Used for the polarization & quadrature weight plots
 
 # %% Build the antenna patterns
