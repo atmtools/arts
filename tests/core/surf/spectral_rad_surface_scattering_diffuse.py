@@ -353,7 +353,7 @@ def test_spectral_rad_surface_scattering_diffuse_jacobian():
     freq_grid = [10e9, 100e9, 183e9]
     ws = setup_workspace_base(freq_grid)
 
-    ws.measurement_sensorInit()
+    ws.measurement_sensorsInit()
     ws.jac_targetsAddSurface(target="t")
     ws.jac_targetsFinalize()
     x_size = ws.jac_targets.x_size()

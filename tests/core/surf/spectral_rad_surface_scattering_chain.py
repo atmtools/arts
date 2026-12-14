@@ -230,7 +230,7 @@ def test_chain_diffuse_plus_specular_jacobian():
 
     def build():
         ws = setup_workspace_base(freq_grid)
-        ws.measurement_sensorInit()
+        ws.measurement_sensorsInit()
         ws.jac_targetsAddSurface(target="t")
         ws.jac_targetsFinalize()
         add_surface_mask(ws, "lambertian")

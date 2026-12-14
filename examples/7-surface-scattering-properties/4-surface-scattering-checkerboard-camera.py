@@ -33,8 +33,8 @@ image carries the full day-night pattern: the cells near the subsolar point
 glow, the far side of the disk fades into the night.
 
 The image comes back in the flat *measurement_vec*, one value per pixel and
-frequency in row-major order; *measurement_sensor_metaFromMeasurementVec*
-reshapes it into a gridded field whose grids are the angular offsets of the
+frequency in row-major order; *Sensor.reshape* reshapes it into a gridded
+field whose grids are the angular offsets of the
 pixels from the central line of sight.  Those grids are what the image plot
 uses for its axes.  As a cross-check, the scene is also measured with a plain
 nadir sensor at the camera's position: with an odd pixel count the central
@@ -166,10 +166,15 @@ def red_mask(lat, lon):
     deg, and the phase puts (22.5 N, 22.5 E) on a blue cell.  The arguments are
     rounded to 1e-9 deg first, because the ray-traced hit point carries a
     1e-14 deg jitter that would otherwise flip a cell edge at random.
+
+    ARTS calls functional surface field data with one Vector per coordinate,
+    expecting the values of the same shape back, so this is vectorised.
     """
-    i = int(np.floor(round(lat, 9) / CELL_SIZE))
-    j = int(np.floor(round(lon + 180.0, 9) / CELL_SIZE))
-    return 1.0 if (i + j) % 2 else 0.0
+    lat = np.round(np.asarray(lat, dtype=float), 9)
+    lon = np.round(np.asarray(lon, dtype=float), 9)
+    i = np.floor(lat / CELL_SIZE).astype(int)
+    j = np.floor((lon + 180.0) / CELL_SIZE).astype(int)
+    return np.where((i + j) % 2, 1.0, 0.0)
 
 
 # %% The quadrature of the diffuse sky
@@ -273,7 +278,6 @@ def build_workspace():
         ws.ray_path_observer_agendaExecute()
         ws.ray_path_suns_pathFromPathObserver(just_hit=1)
         ws.spectral_radClearskyRayleighScattering()
-        ws.spectral_rad_jacAddSensorJacobianPerturbations()
 
     return ws
 
@@ -282,8 +286,8 @@ def build_workspace():
 
 ws = build_workspace()
 
-ws.measurement_sensorInit()
-ws.measurement_sensorAddCamera(pos=[SENSOR_ALT, SENSOR_LAT, SENSOR_LON],
+ws.measurement_sensorsInit()
+ws.measurement_sensorsAddCamera(pos=[SENSOR_ALT, SENSOR_LAT, SENSOR_LON],
                                los=[180.0, 0.0],
                                n_h=N_H,
                                n_w=N_W,
@@ -297,8 +301,7 @@ ws.measurement_vecFromSensor(kernel="High Performance")
 # The flat measurement vector is one value per pixel and frequency, row-major
 # over the CCD; the meta gridded fields hold the same values with the angular
 # offsets of the pixels from the central line of sight as their grids.
-ws.measurement_sensor_metaFromMeasurementVec()
-image_gf = ws.measurement_sensor_meta[0].data
+image_gf = ws.measurement_sensors[0].reshape(ws.measurement_vec)
 image = np.array(image_gf.data)[:, :, 0]
 row_offsets = np.array(image_gf.grids[0])
 col_offsets = np.array(image_gf.grids[1])
@@ -308,7 +311,7 @@ assert np.allclose(np.array(ws.measurement_vec).reshape(N_H, N_W), image)
 
 # %% The centre check: a plain nadir sensor on the central pixel must agree
 
-ws.measurement_sensorSimple(pos=[SENSOR_ALT, SENSOR_LAT, SENSOR_LON], los=[180.0, 0.0])
+ws.measurement_sensorsSimple(pos=[SENSOR_ALT, SENSOR_LAT, SENSOR_LON], los=[180.0, 0.0])
 ws.measurement_vecFromSensor(kernel="High Performance")
 centre_spectrum = np.array(ws.measurement_vec)
 

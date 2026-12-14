@@ -37,7 +37,7 @@ aa = arts.Vector([0.0])
 surf_pt = arts.SurfacePoint()
 
 # Error message of a query outside the grid in None mode
-NONE_ERROR = "out-of-bounds when no extrapolation is wanted"
+NONE_ERROR = "which does not extrapolate there"
 
 
 def ramp(f):

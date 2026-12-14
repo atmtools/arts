@@ -165,15 +165,25 @@ def red_mask(lat, lon):
     deg, and the phase puts (22.5 N, 22.5 E) on a blue cell.  The arguments are
     rounded to 1e-9 deg first, because the ray-traced hit point carries a
     1e-14 deg jitter that would otherwise flip a cell edge at random.
+
+    ARTS calls functional surface field data with one Vector per coordinate,
+    expecting the values of the same shape back, so this is vectorised.
     """
-    i = int(np.floor(round(lat, 9) / CELL_SIZE))
-    j = int(np.floor(round(lon + 180.0, 9) / CELL_SIZE))
-    return 1.0 if (i + j) % 2 else 0.0
+    lat = np.round(np.asarray(lat, dtype=float), 9)
+    lon = np.round(np.asarray(lon, dtype=float), 9)
+    i = np.floor(lat / CELL_SIZE).astype(int)
+    j = np.floor((lon + 180.0) / CELL_SIZE).astype(int)
+    return np.where((i + j) % 2, 1.0, 0.0)
 
 
 def surface_temperature(lat, lon):
     """Quadratic latitudinal temperature, 300 K equator to 250 K poles, plus
-    the +10 K offset on the red cells"""
+    the +10 K offset on the red cells
+
+    Vectorised like the ARTS functional surface field data calling convention.
+    """
+    lat = np.asarray(lat, dtype=float)
+    lon = np.asarray(lon, dtype=float)
     t = T_EQUATOR - (T_EQUATOR - T_POLE) * (lat / 90.0) ** 2
     return t + RED_T_OFFSET * red_mask(lat, lon)
 
@@ -259,14 +269,14 @@ def build_workspace():
     # and adds each channel's thermal emission (emissivity * blackbody at the
     # local surface temperature); with no sun there is no direct part to chain.
     ws.spectral_rad_surface_agendaSet(option="SurfaceScatteringModelDiffuseOnly")
-    ws.spectral_rad_observer_agendaSet(option="Emission")
+    ws.spectral_rad_observer_agendaSet(option="PathAndRadiance")
 
     return ws
 
 
 def measure_nadir(ws, lat, lon):
     """Point a Dirac sensor at (lat, lon) straight down and simulate the spectrum"""
-    ws.measurement_sensorSimple(pos=[SENSOR_ALT, lat, lon], los=[180.0, 0.0])
+    ws.measurement_sensorsSimple(pos=[SENSOR_ALT, lat, lon], los=[180.0, 0.0])
     ws.measurement_vecFromSensor()
     return np.array(ws.measurement_vec)
 

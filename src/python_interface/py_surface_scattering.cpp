@@ -5,6 +5,7 @@
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/variant.h>
 #include <python_interface.h>
+#include <surf_spectral_field.h>
 #include <surface_scattering/lambertian.h>
 #include <surface_scattering/surface_scattering_model.h>
 #include <surface_scattering/surface_scattering_properties.h>
@@ -17,15 +18,15 @@ namespace {
 template <typename T> void model_interface(py::class_<T>& c, const char* doc) {
   c.def(
       "get_surface_scattering_model_properties",
-      [](const T&            self,
-         const SurfacePoint& surf_point,
-         Numeric             lat,
-         Numeric             lon,
-         const Vector&       f_grid,
-         const Vector&       za_inc_grid,
-         const Vector&       aa_inc_grid,
-         const Vector&       za_scat_grid,
-         const Vector&       aa_scat_grid) {
+      [](const T&             self,
+         const SurfacePoint&  surf_point,
+         Numeric              lat,
+         Numeric              lon,
+         const AscendingGrid& f_grid,
+         const Vector&        za_inc_grid,
+         const Vector&        aa_inc_grid,
+         const Vector&        za_scat_grid,
+         const Vector&        aa_scat_grid) {
         return self.get_surface_scattering_model_properties(
             surf_point, lat, lon, f_grid, za_inc_grid, aa_inc_grid, za_scat_grid, aa_scat_grid);
       },
@@ -66,74 +67,8 @@ void py_surface_scattering(py::module_& m) try {
       .doc() =
       "Bulk surface scattering properties (BRDF matrix + emissivity vector).\n\nComponents that no contributing model physically provides are None.";
 
-  //
-  // SurfaceSpectralData
-  //
-  py::class_<SurfaceSpectralData> ssd(m, "SurfaceSpectralData");
-  generic_interface(ssd);
-  ssd.def(py::init_implicit<SpectralGeodeticField3>())
-      .def(py::init_implicit<Numeric>())
-      .def(py::init_implicit<surface_scattering::FunctionalData>())
-      .def_rw(
-          "data",
-          &SurfaceSpectralData::data,
-          "The data.\n\n.. :class:`~pyarts3.arts.SpectralGeodeticField3`\n\n.. :class:`~pyarts3.arts.Numeric`\n\n.. :class:`~pyarts3.arts.NumericTernaryOperator`")
-      .def_rw("frq_upp",
-              &SurfaceSpectralData::frq_upp,
-              "Upper frequency limit\n\n.. :class:`~pyarts3.arts.InterpolationExtrapolation`")
-      .def_rw("frq_low",
-              &SurfaceSpectralData::frq_low,
-              "Lower frequency limit\n\n.. :class:`~pyarts3.arts.InterpolationExtrapolation`")
-      .def_rw("lat_upp",
-              &SurfaceSpectralData::lat_upp,
-              "Upper latitude limit\n\n.. :class:`~pyarts3.arts.InterpolationExtrapolation`")
-      .def_rw("lat_low",
-              &SurfaceSpectralData::lat_low,
-              "Lower latitude limit\n\n.. :class:`~pyarts3.arts.InterpolationExtrapolation`")
-      .def_rw("lon_upp",
-              &SurfaceSpectralData::lon_upp,
-              "Upper longitude limit\n\n.. :class:`~pyarts3.arts.InterpolationExtrapolation`")
-      .def_rw("lon_low",
-              &SurfaceSpectralData::lon_low,
-              "Lower longitude limit\n\n.. :class:`~pyarts3.arts.InterpolationExtrapolation`")
-      .def(
-          "set_extrapolation",
-          [](SurfaceSpectralData& self, InterpolationExtrapolation x) {
-            self.frq_upp = x;
-            self.frq_low = x;
-            self.lat_upp = x;
-            self.lat_low = x;
-            self.lon_upp = x;
-            self.lon_low = x;
-          },
-          "extrapolation"_a,
-          "Set the extrapolation for all dimensions")
-      .def(
-          "__call__",
-          [](const SurfaceSpectralData& d, Numeric frq, Numeric lat, Numeric lon) { return d.at(frq, lat, lon); },
-          "frq"_a,
-          "lat"_a,
-          "lon"_a,
-          "Get a point of data at the frequency and position")
-      .def(
-          "ws",
-          [](const SurfaceSpectralData& d, Numeric frq, Numeric lat, Numeric lon) {
-            return d.flat_weights(frq, lat, lon);
-          },
-          "frq"_a,
-          "lat"_a,
-          "lon"_a,
-          "Get the weights of neighbors at a frequency and position")
-      .def_prop_ro("data_type", &SurfaceSpectralData::data_type, "The data type\n\n.. :class:`~pyarts3.arts.String`");
-  py::implicitly_convertible<surface_scattering::FunctionalData::func_t, SurfaceSpectralData>();
-  ssd.doc() = R"(Surface data over frequency [Hz], latitude [deg], and longitude [deg].
-
-The data is a :class:`~pyarts3.arts.SpectralGeodeticField3` with frequency,
-latitude, and longitude grids, a constant :class:`~pyarts3.arts.Numeric`,
-or a function of (frequency, latitude, longitude).  Single-point grids and
-constant or functional data extrapolate as the nearest value; otherwise the
-extrapolation outside each grid is set per dimension.
-)";
+  // SurfaceSpectralData is bound in py_surf.cpp as part of the upstream spectral
+  // surface field; the scattering models below simply use that type.
 
   //
   // LambertianSurfaceScatterer
@@ -276,7 +211,7 @@ position.  The model fills the specular BRDF (``Muelmat{R}``) and emissivity
              const SurfacePoint&                surf_point,
              Numeric                            lat,
              Numeric                            lon,
-             const Vector&                      f_grid,
+             const AscendingGrid&               f_grid,
              const Vector&                      za_inc_grid,
              const Vector&                      aa_inc_grid,
              const Vector&                      za_scat_grid,

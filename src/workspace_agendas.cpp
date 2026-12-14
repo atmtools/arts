@@ -216,6 +216,12 @@ agendas; ``ClearskyRayleighScatteringOnly`` omits thermal emission entirely.
       .output       = {"spectral_rad", "spectral_rad_jac"},
       .input        = {"freq_grid", "jac_targets", "obs_pos", "obs_los", "atm_field", "surf_field", "subsurf_field"},
       .enum_options = {"Emission", "ClearskyRayleighScattering", "ClearskyRayleighScatteringOnly"},
+      .enum_desc =
+          {R"--(Clear-sky emission along the path of *ray_path_observer_agenda*, see *spectral_radClearskyEmission*.)--",
+           R"--(Clear-sky emission with the sun beams additionally singly scattered by air, see
+*spectral_radClearskyRayleighScattering*.  Requires *suns* and the scattering propmat agendas.)--",
+           R"--(The sun beams singly scattered by air without any thermal emission, see
+*spectral_radClearskyRayleighScatteringOnly*.  Requires *suns* and the scattering propmat agendas.)--"},
       .enum_default = "Emission",
   };
 

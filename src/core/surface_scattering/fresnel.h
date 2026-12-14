@@ -6,7 +6,7 @@
 #include <xml_io_stream.h>
 
 #include "surface_scattering_properties.h"
-#include "surface_spectral_field.h"
+#include <surf_spectral_field.h>
 
 namespace surface_scattering {
 
@@ -30,14 +30,14 @@ struct FresnelSurfaceScatterer {
   /// Surface (medium 2) refractive index over frequency [Hz], latitude [deg],
   /// and longitude [deg].  Values must be > 0 (checked when the properties are
   /// computed).
-  Data refractive_index{};
+  SurfaceSpectralData refractive_index{};
 
   /// Refractive index of medium 1 (the medium the radiation propagates in).
   /// Must be > 0.
   Numeric n1{1.0};
 
   FresnelSurfaceScatterer() = default;
-  explicit FresnelSurfaceScatterer(Data refractive_index_, Numeric n1_ = 1.0);
+  explicit FresnelSurfaceScatterer(SurfaceSpectralData refractive_index_, Numeric n1_ = 1.0);
 
   FresnelSurfaceScatterer(const FresnelSurfaceScatterer&)                = default;
   FresnelSurfaceScatterer(FresnelSurfaceScatterer&&) noexcept            = default;
@@ -47,14 +47,14 @@ struct FresnelSurfaceScatterer {
   void check_n1() const;
 
   [[nodiscard]] SurfaceScatteringModelProperties get_surface_scattering_model_properties(
-      const SurfacePoint& surf_point,
-      Numeric             lat,
-      Numeric             lon,
-      const Vector&       f_grid,
-      const Vector&       za_inc_grid,
-      const Vector&       aa_inc_grid,
-      const Vector&       za_scat_grid,
-      const Vector&       aa_scat_grid) const;
+      const SurfacePoint&  surf_point,
+      Numeric              lat,
+      Numeric              lon,
+      const AscendingGrid& f_grid,
+      const Vector&        za_inc_grid,
+      const Vector&        aa_inc_grid,
+      const Vector&        za_scat_grid,
+      const Vector&        aa_scat_grid) const;
 
   friend std::ostream& operator<<(std::ostream& os, const FresnelSurfaceScatterer& s);
 };

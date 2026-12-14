@@ -52,14 +52,14 @@ struct MapOfSurfaceScatteringModel {
 
   /// Accumulate bulk surface scattering properties from all stored models
   [[nodiscard]] surface_scattering::SurfaceScatteringModelProperties get_surface_scattering_model_properties(
-      const SurfacePoint& surf_point,
-      Numeric             lat,
-      Numeric             lon,
-      const Vector&       f_grid,
-      const Vector&       za_inc_grid,
-      const Vector&       aa_inc_grid,
-      const Vector&       za_scat_grid,
-      const Vector&       aa_scat_grid) const;
+      const SurfacePoint&  surf_point,
+      Numeric              lat,
+      Numeric              lon,
+      const AscendingGrid& f_grid,
+      const Vector&        za_inc_grid,
+      const Vector&        aa_inc_grid,
+      const Vector&        za_scat_grid,
+      const Vector&        aa_scat_grid) const;
 
   // Weighting options for combining multiple models.  The raw per-model
   // weights are the SurfacePoint mask values under the model's name key

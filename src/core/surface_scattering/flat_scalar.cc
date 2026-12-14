@@ -39,17 +39,18 @@ void flat_scalar_tensors(const auto&     r_data,
 
 }  // namespace
 
-FlatScalarSurfaceScatterer::FlatScalarSurfaceScatterer(Data reflectivity_) : reflectivity(std::move(reflectivity_)) {}
+FlatScalarSurfaceScatterer::FlatScalarSurfaceScatterer(SurfaceSpectralData reflectivity_)
+    : reflectivity(std::move(reflectivity_)) {}
 
 SurfaceScatteringModelProperties FlatScalarSurfaceScatterer::get_surface_scattering_model_properties(
     const SurfacePoint& /*surf_point*/,
-    Numeric       lat,
-    Numeric       lon,
-    const Vector& f_grid,
-    const Vector& za_inc_grid,
-    const Vector& aa_inc_grid,
-    const Vector& za_scat_grid,
-    const Vector& aa_scat_grid) const {
+    Numeric              lat,
+    Numeric              lon,
+    const AscendingGrid& f_grid,
+    const Vector&        za_inc_grid,
+    const Vector&        aa_inc_grid,
+    const Vector&        za_scat_grid,
+    const Vector&        aa_scat_grid) const {
   const Vector r_data = reflectivity.at(f_grid, lat, lon);
 
   MuelmatTensor5 brdf_specular(f_grid.size(),

@@ -360,7 +360,7 @@ def test_jacobian_zero_with_pure_reflectors():
     for tag_key, models in [("flat_scalar", flat_scalar_models(1.0)),
                             ("lambertian", lambertian_models(1.0))]:
         ws = setup_workspace_base(freq_grid)
-        ws.measurement_sensorInit()
+        ws.measurement_sensorsInit()
         ws.jac_targetsAddSurface(target="t")
         ws.jac_targetsFinalize()
         x_size = ws.jac_targets.x_size()

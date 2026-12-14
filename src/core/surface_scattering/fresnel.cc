@@ -75,20 +75,20 @@ void FresnelSurfaceScatterer::check_n1() const {
   if (not(n1 > 0.0)) arts::user_error("FresnelSurfaceScatterer n1 must be positive, but is {}.", n1);
 }
 
-FresnelSurfaceScatterer::FresnelSurfaceScatterer(Data refractive_index_, Numeric n1_)
+FresnelSurfaceScatterer::FresnelSurfaceScatterer(SurfaceSpectralData refractive_index_, Numeric n1_)
     : refractive_index(std::move(refractive_index_)), n1{n1_} {
   check_n1();
 }
 
 SurfaceScatteringModelProperties FresnelSurfaceScatterer::get_surface_scattering_model_properties(
     const SurfacePoint& /*surf_point*/,
-    Numeric       lat,
-    Numeric       lon,
-    const Vector& f_grid,
-    const Vector& za_inc_grid,
-    const Vector& aa_inc_grid,
-    const Vector& za_scat_grid,
-    const Vector& aa_scat_grid) const {
+    Numeric              lat,
+    Numeric              lon,
+    const AscendingGrid& f_grid,
+    const Vector&        za_inc_grid,
+    const Vector&        aa_inc_grid,
+    const Vector&        za_scat_grid,
+    const Vector&        aa_scat_grid) const {
   check_n1();
 
   const Vector n2_data = refractive_index.at(f_grid, lat, lon);

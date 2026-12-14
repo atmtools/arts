@@ -6,7 +6,7 @@
 #include <xml_io_stream.h>
 
 #include "surface_scattering_properties.h"
-#include "surface_spectral_field.h"
+#include <surf_spectral_field.h>
 
 namespace surface_scattering {
 
@@ -38,10 +38,10 @@ namespace surface_scattering {
 struct LambertianSurfaceScatterer {
   /// Reflectivity over frequency [Hz], latitude [deg], and longitude [deg].
   /// Values are expected in [0, 1]; out-of-range values are clamped.
-  Data reflectivity{};
+  SurfaceSpectralData reflectivity{};
 
   LambertianSurfaceScatterer() = default;
-  explicit LambertianSurfaceScatterer(Data reflectivity_);
+  explicit LambertianSurfaceScatterer(SurfaceSpectralData reflectivity_);
 
   LambertianSurfaceScatterer(const LambertianSurfaceScatterer&)                = default;
   LambertianSurfaceScatterer(LambertianSurfaceScatterer&&) noexcept            = default;
@@ -49,14 +49,14 @@ struct LambertianSurfaceScatterer {
   LambertianSurfaceScatterer& operator=(LambertianSurfaceScatterer&&) noexcept = default;
 
   [[nodiscard]] SurfaceScatteringModelProperties get_surface_scattering_model_properties(
-      const SurfacePoint& surf_point,
-      Numeric             lat,
-      Numeric             lon,
-      const Vector&       f_grid,
-      const Vector&       za_inc_grid,
-      const Vector&       aa_inc_grid,
-      const Vector&       za_scat_grid,
-      const Vector&       aa_scat_grid) const;
+      const SurfacePoint&  surf_point,
+      Numeric              lat,
+      Numeric              lon,
+      const AscendingGrid& f_grid,
+      const Vector&        za_inc_grid,
+      const Vector&        aa_inc_grid,
+      const Vector&        za_scat_grid,
+      const Vector&        aa_scat_grid) const;
 
   friend std::ostream& operator<<(std::ostream& os, const LambertianSurfaceScatterer& s);
 };

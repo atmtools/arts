@@ -137,7 +137,7 @@ def test_spectral_rad_surface_scattering_specular_jacobian():
     ws = setup_workspace_base(freq_grid)
 
     # Set up a Jacobian target: perturb the surface temperature.
-    ws.measurement_sensorInit()
+    ws.measurement_sensorsInit()
     ws.jac_targetsAddSurface(target="t")
     ws.jac_targetsFinalize()
     x_size = ws.jac_targets.x_size()

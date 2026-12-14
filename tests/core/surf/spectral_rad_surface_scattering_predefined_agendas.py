@@ -51,7 +51,7 @@ def build_workspace(freq_grid, option, suns, with_jac=False):
     ws.surface_models = blended_models(0.5, 0.3)
 
     if with_jac:
-        ws.measurement_sensorInit()
+        ws.measurement_sensorsInit()
         ws.jac_targetsAddSurface(target="t")
         ws.jac_targetsFinalize()
 

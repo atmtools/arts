@@ -86,14 +86,14 @@ Vector MapOfSurfaceScatteringModel::average_weighting(const SurfacePoint& surf_p
 }
 
 surface_scattering::SurfaceScatteringModelProperties
-MapOfSurfaceScatteringModel::get_surface_scattering_model_properties(const SurfacePoint& surf_point,
-                                                                     Numeric             lat,
-                                                                     Numeric             lon,
-                                                                     const Vector&       f_grid,
-                                                                     const Vector&       za_inc_grid,
-                                                                     const Vector&       aa_inc_grid,
-                                                                     const Vector&       za_scat_grid,
-                                                                     const Vector&       aa_scat_grid) const {
+MapOfSurfaceScatteringModel::get_surface_scattering_model_properties(const SurfacePoint&  surf_point,
+                                                                     Numeric              lat,
+                                                                     Numeric              lon,
+                                                                     const AscendingGrid& f_grid,
+                                                                     const Vector&        za_inc_grid,
+                                                                     const Vector&        aa_inc_grid,
+                                                                     const Vector&        za_scat_grid,
+                                                                     const Vector&        aa_scat_grid) const {
   if (models.empty()) {
     // No models at all: every component is missing (consumers read that as zero)
     return surface_scattering::SurfaceScatteringModelProperties{};
