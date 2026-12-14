@@ -40,9 +40,9 @@ ell = ws.surf_field.ellipsoid
 earth_radius = ell[0]
 pos = [15.0 * earth_radius, 0.0, 0.0]
 limb_x = float(np.degrees(np.arcsin(ell[0] / (ell[0] + pos[0]))))
-limb_y = float(np.degrees(np.arcsin(ell[1] / (ell[0] + pos[0]))))
+limb_y = float(np.degrees(np.arcsin(ell[1] / (ell[1] + pos[0]))))
 atm_x = float(np.degrees(np.arcsin((ell[0] + toa) / (ell[0] + pos[0]))))
-atm_y = float(np.degrees(np.arcsin((ell[1] + toa) / (ell[0] + pos[0]))))
+atm_y = float(np.degrees(np.arcsin((ell[1] + toa) / (ell[1] + pos[0]))))
 bore_los = [180.0 - limb_x, 90.0]
 roll = 30.0  # [deg]
 
