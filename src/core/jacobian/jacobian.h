@@ -317,8 +317,7 @@ template <target_type T> [[nodiscard]] bool is_overlap(const T& t) {
 //! True if the target shares its model state with other targets, either as an overlap or as the original
 template <target_type T> [[nodiscard]] bool overlaps(const std::vector<T>& targets, const T& t) {
   if constexpr (requires { t.overlap_key; }) {
-    return t.overlap or
-           std::ranges::any_of(targets, [&t](const T& o) { return o.overlap and o.overlap_key == t.type; });
+    return t.overlap or stdr::any_of(targets, [&t](const T& o) { return o.overlap and o.overlap_key == t.type; });
   }
   return false;
 }

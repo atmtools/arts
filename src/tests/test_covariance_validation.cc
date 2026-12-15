@@ -454,10 +454,83 @@ void workspace_helpers() {
 }
 
 // Same-executable comparison with the pre-refactor mult_inv implementation.
+
+void near(StridedConstMatrixView actual, StridedConstMatrixView expected, std::string_view name) {
+  Numeric scale = 0, error = 0;
+  for (Index i = 0; i < expected.nrows(); ++i)
+    for (Index j = 0; j < expected.ncols(); ++j) {
+      scale = std::max(scale, std::abs(expected[i, j]));
+      error = std::max(error, std::abs(actual[i, j] - expected[i, j]));
+    }
+  require(std::isfinite(error) and error <= 1e-14 * scale, arts::format("{}: error {} of {}", name, error, scale));
+}
+
+//! The products by a covariance and by a precision against the dense matrix of the same blocks, assembled here, with
+//! dense and sparse blocks on and off the diagonal
+void products() {
+  const Range q0(0, 3), q1(3, 2), q2(5, 2);
+  Sparse      s11(2, 2), s01(3, 2);
+  s11.rw(0, 0) = 3;
+  s11.rw(1, 1) = 2;
+  s01.rw(0, 1) = 0.3;
+  s01.rw(2, 0) = -0.2;
+  const std::vector<Block> blocks{
+      {q0, q0, {0, 0}, matrix(3, 3, {4, 1, 0.5, 1, 5, 0.2, 0.5, 0.2, 6})},
+      {q1, q1, {1, 1}, s11},
+      {q2, q2, {2, 2}, matrix(2, 2, {3, 0.4, 0.4, 2})},
+      {q0, q1, {0, 1}, s01},
+      {q1, q2, {1, 2}, matrix(2, 2, {0.1, -0.3, 0.2, 0.25})},
+  };
+
+  const Index n = 7;
+  Matrix      S(n, n, 0.0);
+  for (const Block& b : blocks) {
+    const Matrix d                             = b.is_dense() ? b.get_dense() : static_cast<Matrix>(b.get_sparse());
+    S[b.get_row_range(), b.get_column_range()] = d;
+    if (b.get_indices().first != b.get_indices().second) S[b.get_column_range(), b.get_row_range()] = transpose(d);
+  }
+
+  CovarianceMatrix covariance, precision;
+  for (const Block& b : blocks) {
+    covariance.add_correlation(b);
+    precision.add_correlation_inverse(b);
+  }
+
+  Matrix A(4, n), B(n, 3);
+  Vector v(n);
+  for (Index i = 0; i < 4; ++i)
+    for (Index j = 0; j < n; ++j) A[i, j] = std::sin(1.0 + Numeric(i) + 0.7 * Numeric(j));
+  for (Index i = 0; i < n; ++i) {
+    for (Index j = 0; j < 3; ++j) B[i, j] = std::cos(0.3 + 1.1 * Numeric(i) - Numeric(j));
+    v[i] = std::sin(2.0 * Numeric(i) - 1.0);
+  }
+
+  constexpr Numeric nan = std::numeric_limits<Numeric>::quiet_NaN();
+  Matrix            AS(4, n), SB(n, 3), C(4, n, nan), D(n, 3, nan);
+  Vector            Sv(n), w(n, nan);
+  mult(AS, A, S);
+  mult(SB, S, B);
+  mult(Sv, S, v);
+
+  mult(C, A, covariance);
+  near(C, AS, "A S");
+  mult(D, covariance, B);
+  near(D, SB, "S B");
+  mult(w, covariance, v);
+  near(Matrix(w.view_as(n, 1)), Sv.view_as(n, 1), "S v");
+
+  C = nan, D = nan, w = nan;
+  mult_inv(C, A, precision);
+  near(C, AS, "A P^-1 by the precision");
+  mult_inv(D, precision, B);
+  near(D, SB, "P^-1 B by the precision");
+  solve(w, precision, v);
+  near(Matrix(w.view_as(n, 1)), Sv.view_as(n, 1), "P^-1 v by the precision");
+}
 }  // namespace
 
 int main(int argc, char** argv) try {
-  require(argc == 2, "Specify structural, numerical, precision, or workspace");
+  require(argc == 2, "Specify structural, numerical, precision, products, or workspace");
   const std::string_view test = argv[1];
   if (test == "structural")
     structural();
@@ -465,6 +538,8 @@ int main(int argc, char** argv) try {
     numerical();
   else if (test == "precision")
     precision();
+  else if (test == "products")
+    products();
   else if (test == "workspace")
     workspace_helpers();
   else

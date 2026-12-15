@@ -54,11 +54,39 @@ struct SparseStokvec {
   bool operator>=(const SparseStokvec& other) const;
 };
 
+/** A sparse matrix of Stokvec, as runs of weights at contiguous columns of one row
+ *
+ *  The rows are the geometries of a sensor and the columns its frequencies.
+ *  A run holds the weights at the n contiguous columns f0, f0 + 1, ... of row
+ *  ip, which are the values [start, start + n).  The runs are sorted by row and
+ *  then by column, and runs that would touch are one run, so the values are in
+ *  the order of row and then column, and the runs of one row are contiguous.
+ */
 class SparseStokvecMatrix {
+ public:
+  //! The weights at n contiguous columns of one row
+  struct Run {
+    //! The row
+    Size ip;
+
+    //! The first column
+    Size f0;
+
+    //! The number of columns
+    Size n;
+
+    //! The index of the value of the first column
+    Size start;
+
+    bool operator==(const Run& other) const = default;
+  };
+
+ private:
   Size rows;
   Size cols;
 
-  std::vector<SparseStokvec> sparse_data{};
+  std::vector<Run>     run_data{};
+  std::vector<Stokvec> value_data{};
 
  public:
   SparseStokvecMatrix(Size r = 0, Size c = 0) : rows(r), cols(c) {}
@@ -73,27 +101,47 @@ class SparseStokvecMatrix {
   [[nodiscard]] bool operator==(const SparseStokvecMatrix& other) const;
   [[nodiscard]] bool operator!=(const SparseStokvecMatrix& other) const;
 
-  [[nodiscard]] Index                nrows() const;
-  [[nodiscard]] Index                ncols() const;
-  [[nodiscard]] Size                 size() const;
-  [[nodiscard]] bool                 empty() const;
-  [[nodiscard]] std::array<Index, 2> shape() const;
-  const std::vector<SparseStokvec>&  vector() const;
+  [[nodiscard]] Index                  nrows() const { return static_cast<Index>(rows); }
+  [[nodiscard]] Index                  ncols() const { return static_cast<Index>(cols); }
+  [[nodiscard]] Size                   size() const { return value_data.size(); }
+  [[nodiscard]] bool                   empty() const { return value_data.empty(); }
+  [[nodiscard]] std::array<Index, 2>   shape() const { return {nrows(), ncols()}; }
+  [[nodiscard]] std::span<const Run>   runs() const { return run_data; }
+  [[nodiscard]] StokvecConstVectorView values() const { return StokvecConstVectorView{value_data}; }
+  [[nodiscard]] StokvecVectorView      values() { return StokvecVectorView{value_data}; }
 
-  void resize(Size rows, Size cols, Size size);
+  //! Room for nruns runs and nvalues weights, so that push_back does not reallocate before
+  void reserve(Size nruns, Size nvalues);
+
+  /** Appends the weight v at row i and column j
+   *
+   *  It must come after all weights so far in the order of row and then
+   *  column.  It extends the last run if it is at the next column of its row.
+   */
+  void push_back(Size i, Size j, const Stokvec& v);
 
   Stokvec& operator[](Size i, Size j);
   Stokvec  operator[](Size i, Size j) const;
 
-  [[nodiscard]] std::vector<SparseStokvec>::iterator       begin();
-  [[nodiscard]] std::vector<SparseStokvec>::iterator       end();
-  [[nodiscard]] std::vector<SparseStokvec>::const_iterator begin() const;
-  [[nodiscard]] std::vector<SparseStokvec>::const_iterator end() const;
+  //! Every weight with its row and column, in the order of row and then column
+  [[nodiscard]] std::vector<SparseStokvec> entries() const;
 
   explicit operator StokvecMatrix() const;
 
   friend SparseStokvecMatrix embed(
       SparseStokvecMatrix&& w, Size nrows, Size ncols, Size row_offset, std::span<const Size> col_map);
+};
+
+/** Runs of weights of a matrix, with all values of the matrix, which the runs index
+ *
+ * The values are a span, not a matpack view, so that runs can be assigned: assigning a matpack view assigns its
+ * elements.
+ */
+struct WeightRuns {
+  std::span<const SparseStokvecMatrix::Run> runs;
+  std::span<const Stokvec>                  values;
+
+  [[nodiscard]] bool empty() const { return runs.empty(); }
 };
 
 /** The weights are scaled by one common factor.
@@ -114,14 +162,24 @@ void normalize(SparseStokvecMatrix& w, Stokvec pol = {1., 0., 0., 0.});
 //! The weights of geometry ip dotted with the spectral radiance i, summed
 [[nodiscard]] Numeric sumup(const SparseStokvecMatrix& w, const StokvecConstVectorView& i, Size ip);
 
-//! Adds the weights of geometry ip dotted with each row of the spectral radiance Jacobian j to out
+//! Adds the weights of geometry ip dotted with the spectral radiance Jacobian j [nf, nx] to out [nx]
 void sumup(VectorView out, const SparseStokvecMatrix& w, const StokvecConstMatrixView& j, Size ip);
 
 //! The weights w, all of one geometry, dotted with the spectral radiance i, summed
-[[nodiscard]] Numeric sumup(std::span<const SparseStokvec> w, const StokvecConstVectorView& i);
+[[nodiscard]] Numeric sumup(const WeightRuns& w, const StokvecConstVectorView& i);
 
-//! Adds the weights w, all of one geometry, dotted with each row of the spectral radiance Jacobian j to out
-void sumup(VectorView out, std::span<const SparseStokvec> w, const StokvecConstMatrixView& j);
+//! Adds the weights w, all of one geometry, dotted with the spectral radiance Jacobian j [nf, nx] to out [nx]
+void sumup(VectorView out, const WeightRuns& w, const StokvecConstMatrixView& j);
+
+/** As sumup above, but each value of out is summed over the weights first and then added atomically
+ *
+ * For threads that add to the same out without a lock or a copy of out.  It reads the rows of j with a stride, so
+ * it is slower than sumup above when only one thread adds.
+ */
+void atomic_sumup(VectorView out, const WeightRuns& w, const StokvecConstMatrixView& j);
+
+//! The runs of geometry ip, which are contiguous as the runs are sorted by row and then column
+[[nodiscard]] WeightRuns geometry_weights(const SparseStokvecMatrix& w, Size ip);
 
 /** The weights placed in a larger matrix of nrows by ncols
  *
@@ -191,7 +249,7 @@ template <> struct std::formatter<sensor::SparseStokvecMatrix> {
     const auto sep = tags.sep();
 
     tags.add_if_bracket(ctx, "["sv);
-    for (auto& w : v) tags.format(ctx, w, sep);
+    for (auto& w : v.entries()) tags.format(ctx, w, sep);
     tags.add_if_bracket(ctx, "]"sv);
     return ctx.out();
   }

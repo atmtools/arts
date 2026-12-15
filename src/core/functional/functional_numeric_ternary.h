@@ -3,6 +3,7 @@
 #include <xml.h>
 #include <xml_io_stream_functional.h>
 
+#include "functional_altitude_profile.h"
 #include "functional_atm_field.h"
 #include "functional_atm_mag_field.h"
 #include "functional_atm_pressure_field.h"
@@ -58,7 +59,8 @@ template <> struct xml_io_stream_functional<NumericTernary> {
                                  Atm::HydrostaticPressure,
                                  Atm::MagnitudeField,
                                  Atm::RigidPlanetRotation,
-                                 EllipsoidGravity>;
+                                 EllipsoidGravity,
+                                 AltitudeProfile>;
   static constexpr std::array<func_t*, 0> funcs{};
 };
 
@@ -86,7 +88,8 @@ template <> struct xml_io_stream_functional<Geodetic3Functional> {
                                  Atm::HydrostaticPressure,
                                  Atm::MagnitudeField,
                                  Atm::RigidPlanetRotation,
-                                 EllipsoidGravity>;
+                                 EllipsoidGravity,
+                                 AltitudeProfile>;
   static constexpr std::array<func_t*, 0> funcs{};
 };
 

@@ -205,18 +205,21 @@ but the side of the scan of a bare line of sight is not known.  Build the sensor
   out.elements.reserve(nobs * nelem);
   for (Size iobs = 0; iobs < nobs; ++iobs) {
     for (Size ielem = 0; ielem < nelem; ++ielem) {
-      Size nnz = 0;
-      for (Size k = 0; k < samples; ++k) nnz += placed[iobs * samples + k].elements[ielem].size();
-
-      auto& element = out.elements.emplace_back();
-      element.resize(ngeom, nfreq, nnz);
-      auto it = element.begin();
+      Size nruns = 0, nvalues = 0;
       for (Size k = 0; k < samples; ++k) {
-        const Size iplace = iobs * samples + k;
-        for (SparseStokvec v : placed[iplace].elements[ielem]) {
-          v.irow += geometry_offsets[iplace];
-          v.data *= weight;
-          *it++   = v;
+        nruns   += placed[iobs * samples + k].elements[ielem].runs().size();
+        nvalues += placed[iobs * samples + k].elements[ielem].size();
+      }
+
+      auto& element = out.elements.emplace_back(ngeom, nfreq);
+      element.reserve(nruns, nvalues);
+      for (Size k = 0; k < samples; ++k) {
+        const Size  iplace = iobs * samples + k;
+        const auto& w      = placed[iplace].elements[ielem];
+        const auto  values = w.values();
+        for (const auto& r : w.runs()) {
+          for (Size i = 0; i < r.n; i++)
+            element.push_back(r.ip + geometry_offsets[iplace], r.f0 + i, weight * values[r.start + i]);
         }
       }
     }

@@ -53,7 +53,7 @@ std::pair<Coefficients, Coefficients> coefficients(const Time& time) {
       h.data[k] = h0.data[k] + dt * dh.data[k];
     }
   } else {
-    const Size    e      = static_cast<Size>(std::ranges::upper_bound(epochs, year) - epochs.begin()) - 1;
+    const Size    e      = static_cast<Size>(stdr::upper_bound(epochs, year) - epochs.begin()) - 1;
     const Numeric w      = (year - epochs[e]) / (epochs[e + 1] - epochs[e]);
     const auto& [g0, h0] = Data::coefficients(e);
     const auto& [g1, h1] = Data::coefficients(e + 1);

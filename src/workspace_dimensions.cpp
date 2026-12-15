@@ -202,7 +202,7 @@ std::string join(const std::vector<std::string>& v, std::string_view sep, std::s
 template <typename T> void keep_first(std::vector<T>& v) {
   std::vector<T> out;
   for (auto& x : v) {
-    if (std::ranges::find(out, x) == out.end()) out.push_back(std::move(x));
+    if (stdr::find(out, x) == out.end()) out.push_back(std::move(x));
   }
   v = std::move(out);
 }
@@ -282,14 +282,14 @@ The whole shape of an element is compared at once, so every one of its dimension
   check.test = arts::format("matpack::all_same_shape({{{}}}, {})", join(shape, ", ", ", "), access(name));
 
   const auto shape_text = arts::format("every element of *{}* has the shape ({})", name, join(syms, ", ", ", "));
-  check.constraint = ref_vars.empty() ? shape_text + ", the same for all of them."
-                                      : arts::format("{}, matching {}.",
-                                                     shape_text,
-                                                     join(ref_vars | std::views::transform([](const std::string& v) {
+  check.constraint      = ref_vars.empty() ? shape_text + ", the same for all of them."
+                                           : arts::format("{}, matching {}.",
+                                                          shape_text,
+                                                          join(ref_vars | stdv::transform([](const std::string& v) {
                                                             return arts::format("*{}*", v);
-                                                          }) | std::ranges::to<std::vector<std::string>>(),
-                                                          ", ",
-                                                          " and "));
+                                                               }) | stdr::to<std::vector<std::string>>(),
+                                                               ", ",
+                                                               " and "));
 
   for (const auto& sym : needed) declare_ref(check, refs.at(sym), declared);
 
@@ -487,9 +487,9 @@ std::vector<SizeCheck> size_checks(const std::vector<std::vector<std::string>>& 
     keep_first(ref_vars);
     keep_first(printables);
 
-    const auto refs_text = join(ref_vars | std::views::transform([](const std::string& v) {
+    const auto refs_text = join(ref_vars | stdv::transform([](const std::string& v) {
                                   return arts::format("*{}*", v);
-                                }) | std::ranges::to<std::vector<std::string>>(),
+                                }) | stdr::to<std::vector<std::string>>(),
                                 ", ",
                                 " and ");
 
@@ -521,13 +521,11 @@ std::vector<SizeCheck> size_checks(const std::vector<std::vector<std::string>>& 
       printables.emplace_back("expected", tuple(ref_exprs));
       printables.emplace_back(arts::format("{}.shape()", name), tuple(actual));
     } else {
-      check.constraint =
-          arts::format("*{}* matches {} in {}.",
-                       name,
-                       refs_text,
-                       join(syms | std::views::transform(dim_with_desc) | std::ranges::to<std::vector<std::string>>(),
-                            ", ",
-                            " and "));
+      check.constraint = arts::format(
+          "*{}* matches {} in {}.",
+          name,
+          refs_text,
+          join(syms | stdv::transform(dim_with_desc) | stdr::to<std::vector<std::string>>(), ", ", " and "));
     }
 
     check.printables = std::move(printables);
@@ -553,7 +551,7 @@ std::vector<SizeCheck> agenda_output_size_checks(const WorkspaceAgendaInternalRe
   // Prefer checking against what the agenda was given over what it produced
   std::vector<std::string> pure_input;
   for (const auto& name : ag.input) {
-    if (std::ranges::find(ag.output, name) == ag.output.end()) pure_input.push_back(name);
+    if (stdr::find(ag.output, name) == ag.output.end()) pure_input.push_back(name);
   }
 
   auto out = size_checks({pure_input, ag.input, ag.output}, ag.output);
@@ -568,7 +566,7 @@ std::vector<SizeCheck> method_input_size_checks(const WorkspaceMethodInternalRec
   // a buffer it accumulates into, so that is what gets checked against them.
   std::vector<std::string> pure_input;
   for (const auto& name : wsmr.in) {
-    if (std::ranges::find(wsmr.out, name) == wsmr.out.end()) pure_input.push_back(name);
+    if (stdr::find(wsmr.out, name) == wsmr.out.end()) pure_input.push_back(name);
   }
 
   auto out = size_checks({pure_input, wsmr.in}, wsmr.in, access);
@@ -594,7 +592,7 @@ std::vector<SizeCheck> method_input_invariants(const WorkspaceMethodInternalReco
     // A method that also writes the variable is building it.  Only a group that
     // is inconsistent until it is complete gets to be seen part-built; the rest
     // hold at every step, so they are asked here as well.
-    const bool building = std::ranges::find(wsmr.out, name) != wsmr.out.end();
+    const bool building = stdr::find(wsmr.out, name) != wsmr.out.end();
     if (building and rec.invariant_needs_complete) continue;
 
     SizeCheck check;
@@ -616,7 +614,7 @@ std::vector<SizeCheck> method_output_size_checks(const WorkspaceMethodInternalRe
   // The outputs that were also inputs have been checked before the method ran
   std::vector<std::string> created;
   for (const auto& name : wsmr.out) {
-    if (std::ranges::find(wsmr.in, name) == wsmr.in.end()) created.push_back(name);
+    if (stdr::find(wsmr.in, name) == wsmr.in.end()) created.push_back(name);
   }
 
   auto out = size_checks({wsmr.in, wsmr.out}, created, access);
@@ -692,9 +690,8 @@ std::string variable_dimension_docs(const std::string& name) {
   auto all = wsv->dims;
   all.insert(all.end(), wsv->inner_dims.begin(), wsv->inner_dims.end());
 
-  return arts::format(
-      "\n.. rubric:: Effective local shape\n\n[{}]\n",
-      join(all | std::views::transform(dimension_link) | std::ranges::to<std::vector<std::string>>(), ", ", ", "));
+  return arts::format("\n.. rubric:: Effective local shape\n\n[{}]\n",
+                      join(all | stdv::transform(dimension_link) | stdr::to<std::vector<std::string>>(), ", ", ", "));
 }
 
 std::string group_invariant_docs(const std::string& group) {
@@ -719,8 +716,8 @@ std::string group_dimension_docs(const std::string& group) {
   // Written against a variable called "x", since the expressions are templates
   // that a variable's own name is substituted into
   auto reads = sizes |
-               std::views::transform([](const std::string& expr) { return arts::format("``{}``", subst(expr, "x")); }) |
-               std::ranges::to<std::vector<std::string>>();
+               stdv::transform([](const std::string& expr) { return arts::format("``{}``", subst(expr, "x")); }) |
+               stdr::to<std::vector<std::string>>();
 
   return arts::format("\n.. rubric:: Sizes\n\nA variable ``x`` of this group may name {} dimension{}, read as {}.\n",
                       sizes.size(),

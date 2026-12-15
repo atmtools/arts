@@ -35,32 +35,33 @@
 
 #include "matpack_sparse_eigen.h"
 
-// Simple member Functions
-// ----------------
-
-//! Returns true if variable size is zero.
-bool Sparse::empty() const { return (nr == 0 || nc == 0); }
-
-//! Returns the number of rows.
-Index Sparse::nrows() const { return nr; }
-
-//! Returns the number of columns.
-Index Sparse::ncols() const { return nc; }
-
-//! Returns the number of nonzero elements.
-Index Sparse::nnz() const { return static_cast<Index>(vals.size()); }
-
-std::span<const int>     Sparse::row_starts() const { return row_start; }
-std::span<const int>     Sparse::column_indices() const { return col_index; }
-std::span<const Numeric> Sparse::values() const { return vals; }
-std::span<Numeric>       Sparse::values() { return vals; }
-
 namespace {
 //! The position of column c in row r, and whether the element is stored there
 std::pair<Index, bool> find_element(std::span<const int> row_start, std::span<const int> col_index, Index r, Index c) {
   const auto first = col_index.begin() + row_start[r], last = col_index.begin() + row_start[r + 1];
   const auto it = std::lower_bound(first, last, static_cast<int>(c));
   return {it - col_index.begin(), it != last and *it == c};
+}
+
+/** Makes out = alpha * product + beta * out
+ *
+ * The product is evaluated directly into out (noalias), so out may not share data with its operands.  With beta zero,
+ * out is only written.
+ */
+void scaled_add(auto&& out, const auto& product, Numeric alpha, Numeric beta) {
+  if (beta == 0.0) {
+    if (alpha == 1.0)
+      out.noalias() = product;
+    else
+      out.noalias() = alpha * product;
+    return;
+  }
+
+  if (beta != 1.0) out *= beta;
+  if (alpha == 1.0)
+    out.noalias() += product;
+  else
+    out.noalias() += alpha * product;
 }
 }  // namespace
 
@@ -280,10 +281,6 @@ void Sparse::list_elements(Vector& element_values, ArrayOfIndex& row_indices, Ar
   }
 }
 
-Numeric* Sparse::get_element_pointer() { return vals.data(); }
-int*     Sparse::get_column_index_pointer() { return col_index.data(); }
-int*     Sparse::get_row_start_pointer() { return row_start.data(); }
-
 //! Reduce matrix to the row range [offset, offset + nrows]
 void Sparse::split(Index offset, Index nrows_block) {
   assert(0 <= offset and offset + nrows_block <= nr);
@@ -357,26 +354,39 @@ void Sparse::insert_elements(Index                  nelems,
                              const ArrayOfIndex&    colind,
                              StridedConstVectorView data) {
   // As Eigen's setFromTriplets: replaces the elements, and sums duplicates in their order
-  std::vector<Index> order(nelems);
-  std::iota(order.begin(), order.end(), Index{0});
-  std::ranges::stable_sort(
-      order, [&](Index a, Index b) { return std::pair{rowind[a], colind[a]} < std::pair{rowind[b], colind[b]}; });
 
+  // The elements by row, in their order within each row (a counting sort)
+  std::vector<Index> row_first(nr + 1, 0);
+  for (Index n = 0; n < nelems; n++) {
+    assert(0 <= rowind[n] and rowind[n] < nr and 0 <= colind[n] and colind[n] < nc);
+    row_first[rowind[n] + 1]++;
+  }
+  std::partial_sum(row_first.begin(), row_first.end(), row_first.begin());
+  std::vector<Index> order(nelems);
+  std::vector<Index> next(row_first.begin(), row_first.end() - 1);
+  for (Index n = 0; n < nelems; n++) order[next[rowind[n]]++] = n;
+
+  // The elements of each row by column, the duplicates summed
   row_start.assign(nr + 1, 0);
   col_index.clear();
   vals.clear();
-  for (Index n = 0; n < nelems; n++) {
-    const Index i = order[n];
-    assert(0 <= rowind[i] and rowind[i] < nr and 0 <= colind[i] and colind[i] < nc);
-    if (n > 0 and rowind[order[n - 1]] == rowind[i] and colind[order[n - 1]] == colind[i]) {
-      vals.back() += data[i];
-    } else {
-      col_index.push_back(static_cast<int>(colind[i]));
-      vals.push_back(data[i]);
-      row_start[rowind[i] + 1]++;
+  col_index.reserve(nelems);
+  vals.reserve(nelems);
+  for (Index r = 0; r < nr; r++) {
+    const auto row = std::span{order}.subspan(row_first[r], row_first[r + 1] - row_first[r]);
+    stdr::stable_sort(row, {}, [&colind](Index i) { return colind[i]; });
+
+    const Size first = col_index.size();
+    for (const Index i : row) {
+      if (col_index.size() > first and col_index.back() == colind[i]) {
+        vals.back() += data[i];
+      } else {
+        col_index.push_back(static_cast<int>(colind[i]));
+        vals.push_back(data[i]);
+      }
     }
+    row_start[r + 1] = static_cast<int>(col_index.size());
   }
-  std::partial_sum(row_start.begin(), row_start.end(), row_start.begin());
 }
 
 //! Resize function.
@@ -439,7 +449,7 @@ void abs(Sparse& A, const Sparse& B) {
 /*!
   This calculates the product
 
-  y = M*x, where M is sparse.
+  y = alpha*M*x + beta*y, where M is sparse.
 
   Output comes first!
 
@@ -449,8 +459,10 @@ void abs(Sparse& A, const Sparse& B) {
   \param y Output: The multiplication result.
   \param M Matrix for multiplication (sparse).
   \param x Vector for multiplication.
+  \param alpha Factor of the product.
+  \param beta Factor of y before; with zero, y is only written.
 */
-void mult(StridedVectorView y, const Sparse& M, StridedConstVectorView x) {
+void mult(StridedVectorView y, const Sparse& M, StridedConstVectorView x, Numeric alpha, Numeric beta) {
   // Check dimensions:
   assert(y.size() == static_cast<Size>(M.nrows()));
   assert(static_cast<Size>(M.ncols()) == x.size());
@@ -466,14 +478,14 @@ void mult(StridedVectorView y, const Sparse& M, StridedConstVectorView x) {
   data = const_cast<Numeric*>(y.data_handle());
   ColumnMap y_map(data, y.size(), Stride(1, y.stride(0)));
 
-  y_map = matpack::eigen_map(M) * x_map;
+  scaled_add(y_map, matpack::eigen_map(M) * x_map, alpha, beta);
 }
 
-//! Sparse matrix - Vector multiplication.
+//! Transposed sparse matrix - Vector multiplication.
 /*!
   This calculates the product
 
-  y = M*x, where M is sparse.
+  y = alpha*M^T*x + beta*y, where M is sparse.
 
   Output comes first!
 
@@ -483,8 +495,10 @@ void mult(StridedVectorView y, const Sparse& M, StridedConstVectorView x) {
   \param y Output: The multiplication result.
   \param M Matrix for multiplication (sparse).
   \param x Vector for multiplication.
+  \param alpha Factor of the product.
+  \param beta Factor of y before; with zero, y is only written.
 */
-void transpose_mult(StridedVectorView y, const Sparse& M, StridedConstVectorView x) {
+void transpose_mult(StridedVectorView y, const Sparse& M, StridedConstVectorView x, Numeric alpha, Numeric beta) {
   // Check dimensions:
   assert(y.size() == static_cast<Size>(M.ncols()));
   assert(static_cast<Size>(M.nrows()) == x.size());
@@ -500,14 +514,14 @@ void transpose_mult(StridedVectorView y, const Sparse& M, StridedConstVectorView
   data = const_cast<Numeric*>(y.data_handle());
   ColumnMap y_map(data, y.size(), Stride(1, y.stride(0)));
 
-  y_map = x_map * matpack::eigen_map(M);
+  scaled_add(y_map, x_map * matpack::eigen_map(M), alpha, beta);
 }
 
 //! SparseMatrix - Matrix multiplication.
 /*!
   Calculates the matrix product:
 
-  A = B*C, where B is sparse.
+  A = alpha*B*C + beta*A, where B is sparse.
 
   Output comes first!
 
@@ -517,11 +531,13 @@ void transpose_mult(StridedVectorView y, const Sparse& M, StridedConstVectorView
   \param A Output: Result matrix (full).
   \param B First matrix to multiply (sparse).
   \param C Second matrix to multiply (full).
+  \param alpha Factor of the product.
+  \param beta Factor of A before; with zero, A is only written.
 
   \author Stefan Buehler <sbuehler@ltu.se>
   \date   Tue Jul 15 15:05:40 2003
 */
-void mult(StridedMatrixView A, const Sparse& B, const StridedConstMatrixView& C) {
+void mult(StridedMatrixView A, const Sparse& B, const StridedConstMatrixView& C, Numeric alpha, Numeric beta) {
   // Check dimensions:
   assert(A.nrows() == B.nrows());
   assert(A.ncols() == C.ncols());
@@ -547,14 +563,14 @@ void mult(StridedMatrixView A, const Sparse& B, const StridedConstMatrixView& C)
   Stride    a_stride(row_stride, column_stride);
   MatrixMap A_map(data, A.nrows(), A.ncols(), a_stride);
 
-  A_map = matpack::eigen_map(B) * C_map;
+  scaled_add(A_map, matpack::eigen_map(B) * C_map, alpha, beta);
 }
 
 //! Matrix - SparseMatrix multiplication.
 /*!
   Calculates the matrix product:
 
-  A = B*C, where C is sparse.
+  A = alpha*B*C + beta*A, where C is sparse.
 
   Output comes first!
 
@@ -562,13 +578,15 @@ void mult(StridedMatrixView A, const Sparse& B, const StridedConstMatrixView& C)
   place, only the data is copied.
 
   \param A Output: Result matrix (full).
-  \param B First matrix to multiply (sparse).
-  \param C Second matrix to multiply (full).
+  \param B First matrix to multiply (full).
+  \param C Second matrix to multiply (sparse).
+  \param alpha Factor of the product.
+  \param beta Factor of A before; with zero, A is only written.
 
   \author Stefan Buehler <sbuehler@ltu.se>
   \date   Tue Jul 15 15:05:40 2003
 */
-void mult(StridedMatrixView A, const StridedConstMatrixView& B, const Sparse& C) {
+void mult(StridedMatrixView A, const StridedConstMatrixView& B, const Sparse& C, Numeric alpha, Numeric beta) {
   // Check dimensions:
   assert(A.nrows() == B.nrows());
   assert(A.ncols() == C.ncols());
@@ -594,7 +612,7 @@ void mult(StridedMatrixView A, const StridedConstMatrixView& B, const Sparse& C)
   Stride    a_stride(row_stride, column_stride);
   MatrixMap A_map(data, A.nrows(), A.ncols(), a_stride);
 
-  A_map = B_map * matpack::eigen_map(C);
+  scaled_add(A_map, B_map * matpack::eigen_map(C), alpha, beta);
 }
 
 //! Transpose of sparse matrix

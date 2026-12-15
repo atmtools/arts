@@ -42,6 +42,32 @@ static_assert(not view_t<Numeric, 10>::is_const);
 static_assert(view_t<const Numeric, 10>::is_const);
 static_assert(view_t<Numeric, 10>::is_exhaustive);
 static_assert(view_t<Numeric, 10>::is_unique);
+
+// Const views and const data give const views only, also by explicit construction
+static_assert(not std::is_constructible_v<view_t<Numeric, 2>, const view_t<Numeric, 2>&>);
+static_assert(not std::is_constructible_v<view_t<Numeric, 2>, const data_t<Numeric, 2>&>);
+static_assert(not std::is_constructible_v<strided_view_t<Numeric, 2>, const strided_view_t<Numeric, 2>&>);
+static_assert(not std::is_constructible_v<strided_view_t<Numeric, 2>, const view_t<Numeric, 2>&>);
+static_assert(not std::is_constructible_v<strided_view_t<Numeric, 2>, const data_t<Numeric, 2>&>);
+static_assert(std::is_convertible_v<const view_t<Numeric, 2>&, view_t<const Numeric, 2>>);
+static_assert(std::is_convertible_v<const data_t<Numeric, 2>&, view_t<const Numeric, 2>>);
+static_assert(std::is_convertible_v<const strided_view_t<Numeric, 2>&, strided_view_t<const Numeric, 2>>);
+static_assert(std::is_convertible_v<const view_t<Numeric, 2>&, strided_view_t<const Numeric, 2>>);
+
+// Mutable views and data give mutable views
+static_assert(std::is_convertible_v<view_t<Numeric, 2>&, view_t<Numeric, 2>>);
+static_assert(std::is_convertible_v<data_t<Numeric, 2>&, view_t<Numeric, 2>>);
+static_assert(std::is_convertible_v<strided_view_t<Numeric, 2>&, strided_view_t<Numeric, 2>>);
+static_assert(std::is_convertible_v<view_t<Numeric, 2>&, strided_view_t<Numeric, 2>>);
+static_assert(std::is_convertible_v<data_t<Numeric, 2>&, strided_view_t<Numeric, 2>>);
+
+// Views copy and move trivially, like std::span
+static_assert(std::is_trivially_constructible_v<view_t<Numeric, 2>, view_t<Numeric, 2>&>);
+static_assert(std::is_trivially_move_constructible_v<view_t<Numeric, 2>>);
+static_assert(std::is_trivially_copy_constructible_v<view_t<const Numeric, 2>>);
+static_assert(std::is_trivially_constructible_v<strided_view_t<Numeric, 2>, strided_view_t<Numeric, 2>&>);
+static_assert(std::is_trivially_move_constructible_v<strided_view_t<Numeric, 2>>);
+static_assert(std::is_trivially_copy_constructible_v<strided_view_t<const Numeric, 2>>);
 }  // namespace matpack
 namespace {
 void test_type_access() {

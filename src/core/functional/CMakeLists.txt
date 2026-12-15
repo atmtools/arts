@@ -1,4 +1,5 @@
 add_library(functional_numeric_ternary STATIC
+  functional_altitude_profile.cpp
   functional_gravity.cpp
   functional_atm_field_interp.cpp
   functional_atm_mag_field.cpp

@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <exception>
 #include <functional>
+#include <ranges>
 #include <span>
 
 void spectral_rad_jacEmpty(StokvecMatrix         &spectral_rad_jac,
@@ -22,7 +23,7 @@ void spectral_rad_jacEmpty(StokvecMatrix         &spectral_rad_jac,
                            const JacobianTargets &jac_targets) try {
   ARTS_TIME_REPORT
 
-  spectral_rad_jac.resize(jac_targets.x_size(), freq_grid.size());
+  spectral_rad_jac.resize(freq_grid.size(), jac_targets.x_size());
   spectral_rad_jac = Stokvec{0.0, 0.0, 0.0, 0.0};
 }
 ARTS_METHOD_ERROR_CATCH
@@ -42,14 +43,31 @@ void spectral_rad_jacFromBackground(StokvecMatrix             &spectral_rad_jac,
   const auto &&background_transmittance = spectral_tramat.P[joker, np - 1];
 
   //! Set the background radiance derivative as that which is seen after "this" swath
-  for (Index i = 0; i < spectral_rad_jac.nrows(); i++) {
-    const auto b = spectral_rad_bkg_jac[i];
-    auto       s = spectral_rad_jac[i];
-    std::transform(
-        background_transmittance.begin(), background_transmittance.end(), b.begin(), s.begin(), std::multiplies<>());
+  for (Index iv = 0; iv < spectral_rad_jac.nrows(); iv++) {
+    const auto b = spectral_rad_bkg_jac[iv];
+    auto       s = spectral_rad_jac[iv];
+    for (Index ix = 0; ix < spectral_rad_jac.ncols(); ix++) s[ix] = background_transmittance[iv] * b[ix];
   }
 }
 ARTS_METHOD_ERROR_CATCH
+
+namespace {
+/** Adds A J to spectral_rad_jac, one frequency at a time
+ *
+ * @param[inout] spectral_rad_jac [nf, nx]
+ * @param spectral_rad_jac_path [nf, np, nt]
+ * @param A [nx, np * nt], the derivative of the value of target it at path point ip by element x of the state
+ */
+void add_path_propagation(StokvecMatrix        &spectral_rad_jac,
+                          const StokvecTensor3 &spectral_rad_jac_path,
+                          const Sparse         &A) {
+  if (A.nnz() == 0) return;
+
+  const auto [nf, np, nt] = spectral_rad_jac_path.shape();
+  const auto path         = spectral_rad_jac_path.view_as(nf, np * nt);
+  for (Index iv = 0; iv < nf; iv++) mult(spectral_rad_jac[iv], A, path[iv], 1.0, 1.0);
+}
+}  // namespace
 
 void spectral_rad_jacAddPathPropagation(StokvecMatrix                     &spectral_rad_jac,
                                         const StokvecTensor3              &spectral_rad_jac_path,
@@ -63,29 +81,53 @@ void spectral_rad_jacAddPathPropagation(StokvecMatrix                     &spect
 
   if (nt == 0) return;
 
-  //! The derivative part from the atmosphere, by the weights of all points of the path at once
+  //! The derivative part from the atmosphere, by the weights of all points of the path at once, as the elements
+  //! [x, ip * nt + it] of the derivative of the value of target it at point ip by element x of the state
   const auto [alt, lat, lon] = path::coordinates(ray_path);
   std::vector<FlatWeights> path_weights;
+  ArrayOfIndex             state, point_target;
+  std::vector<Numeric>     weights;
   for (auto &atm_block : jac_targets.atm) {
     if (not atm_field.contains(atm_block.type))
       arts::user_error("No {} in atm_field but in jac_targets", atm_block.type);
     atm_field[atm_block.type].flat_weight(path_weights, alt, lat, lon);
     for (Size ip = 0; ip < np; ip++) {
-      const auto local = spectral_rad_jac_path[joker, ip, atm_block.target_pos];
-
-      for (auto &w : path_weights[ip]) {
-        if (w.second != 0.0) {
-          const auto i  = w.first + atm_block.x_start;
-          auto       sr = spectral_rad_jac[i];
-          std::transform(local.begin(),
-                         local.end(),
-                         sr.begin(),
-                         sr.begin(),
-                         [x = w.second](const Stokvec &a, const Stokvec &b) -> Stokvec { return fma(x, a, b); });
-        }
+      for (const auto &[index, weight] : path_weights[ip]) {
+        if (weight == 0.0) continue;
+        state.push_back(atm_block.x_start + index);
+        point_target.push_back(ip * nt + atm_block.target_pos);
+        weights.push_back(weight);
       }
     }
   }
+
+  Sparse A(spectral_rad_jac.ncols(), np * nt);
+  A.insert_elements(weights.size(), state, point_target, Vector{std::move(weights)});
+  add_path_propagation(spectral_rad_jac, spectral_rad_jac_path, A);
+}
+ARTS_METHOD_ERROR_CATCH
+
+void spectral_rad_jacAddPathPropagationFromDerivatives(StokvecMatrix        &spectral_rad_jac,
+                                                       const StokvecTensor3 &spectral_rad_jac_path,
+                                                       const Sparse         &atm_path_derivatives) try {
+  ARTS_TIME_REPORT
+
+  const auto [nf, np, nt] = spectral_rad_jac_path.shape();
+
+  if (atm_path_derivatives.nrows() != spectral_rad_jac.ncols() or atm_path_derivatives.ncols() != np * nt)
+    arts::user_error(
+        R"(*atm_path_derivatives* is {} x {}, but the state has {} elements and the path {} points of {} targets.
+
+Keep the derivatives of the path by *atm_pathFromPathWithDerivatives*, as
+*spectral_radClearskyEmissionModelDerivatives* does.
+)",
+        atm_path_derivatives.nrows(),
+        atm_path_derivatives.ncols(),
+        spectral_rad_jac.ncols(),
+        np,
+        nt);
+
+  add_path_propagation(spectral_rad_jac, spectral_rad_jac_path, atm_path_derivatives);
 }
 ARTS_METHOD_ERROR_CATCH
 
@@ -106,7 +148,7 @@ void spectral_radApplyForwardUnit(StokvecVector                  &spectral_rad,
                                   const SpectralRadianceUnitType &spectral_rad_transform_operator) try {
   ARTS_TIME_REPORT
 
-  StokvecMatrix spectral_rad_jac(0, freq_grid.size());
+  StokvecMatrix spectral_rad_jac(freq_grid.size(), 0);
 
   spectral_radApplyUnit(spectral_rad, spectral_rad_jac, freq_grid, ray_point, spectral_rad_transform_operator);
 }
@@ -193,6 +235,10 @@ void low_memory(Vector              &measurement_vec,
     Workspace  lws{WorkspaceInitialization::Empty};
     Workspace *local = keep_local ? &lws : nullptr;
     Size       start = 0;
+
+    //! The threads of a team add their geometries to the same elements, each value atomically
+    const bool atomic = arts_omp_get_num_threads() > 1;
+
     for (Size isensor = 0; isensor < measurement_sensors.size(); isensor++) {
       const auto &sensor = measurement_sensors[isensor];
 
@@ -205,11 +251,20 @@ void low_memory(Vector              &measurement_vec,
 
           simulation(local, spectral_rad, spectral_rad_jac, isensor, ip);
 
-#pragma omp critical
           for (Size ie = 0; ie < sensor.elements.size(); ++ie) {
-            measurement_vec[start + ie] += sensor::sumup(sensor.elements[ie], spectral_rad, ip);
+            const auto weights = sensor::geometry_weights(sensor.elements[ie], ip);
+            if (weights.empty()) continue;
 
-            sensor::sumup(measurement_jac[start + ie], sensor.elements[ie], spectral_rad_jac, ip);
+            const Numeric y  = sensor::sumup(weights, spectral_rad);
+            Numeric      &yi = measurement_vec[start + ie];
+            if (atomic) {
+#pragma omp atomic
+              yi += y;
+              sensor::atomic_sumup(measurement_jac[start + ie], weights, spectral_rad_jac);
+            } else {
+              yi += y;
+              sensor::sumup(measurement_jac[start + ie], weights, spectral_rad_jac);
+            }
           }
         } catch (const std::exception &e) {
 #pragma omp critical
@@ -289,17 +344,20 @@ void high_performance(Vector              &measurement_vec,
       for (Size ie = 0; ie < sensor.elements.size(); ++ie) {
         const Size iv = start + ie;
 
-        for (auto &sparse_weights : sensor.elements[ie]) {
-          const Size ip    = sparse_weights.irow;
-          const Size ifreq = sparse_weights.icol;
+        const auto values = sensor.elements[ie].values();
+        for (const auto &r : sensor.elements[ie].runs()) {
+          const auto &[spectral_rad, spectral_rad_jac] = data[r.ip];
 
-          const auto &[spectral_rad, spectral_rad_jac] = data[ip];
+          for (Size k = 0; k < r.n; k++) {
+            const Size     ifreq = r.f0 + k;
+            const Stokvec &w     = values[r.start + k];
 
-          measurement_vec[iv] += dot(sparse_weights.data, spectral_rad[ifreq]);
+            measurement_vec[iv] += dot(w, spectral_rad[ifreq]);
 
-          auto jac   = measurement_jac[iv];
-          auto srjac = spectral_rad_jac[joker, ifreq];
-          for (Size ij = 0; ij < J; ij++) { jac[ij] += dot(sparse_weights.data, srjac[ij]); }
+            auto jac   = measurement_jac[iv];
+            auto srjac = spectral_rad_jac[ifreq];
+            for (Size ij = 0; ij < J; ij++) { jac[ij] += dot(w, srjac[ij]); }
+          }
         }
       }
 
@@ -486,28 +544,28 @@ void check_ray_paths(const ArrayOfSensor                                &measure
   }
 }
 
-//! As simulate, but along a copy of a given path by spectral_rad_path_agenda, which may add points to it
-void simulate_path(const Workspace                &ws,
-                   Workspace                      *lws,
-                   StokvecVector                  &spectral_rad,
-                   StokvecMatrix                  &spectral_rad_jac,
-                   const Sensor                   &sensor,
-                   ArrayOfPropagationPathPoint     ray_path,
-                   const JacobianTargets          &jac_targets,
-                   const AtmField                 &atm_field,
-                   const SurfaceField             &surf_field,
-                   const SubsurfaceField          &subsurf_field,
-                   const AtmSpectralField         &atm_spectral_field,
-                   const SurfaceSpectralField     &surf_spectral_field,
-                   const SubsurfaceSpectralField  &subsurf_spectral_field,
-                   const SpectralRadianceUnitType &spectral_rad_transform_operator,
-                   const Agenda                   &spectral_rad_path_agenda) {
+//! As simulate, but along a given path by spectral_rad_path_agenda
+void simulate_path(const Workspace                   &ws,
+                   Workspace                         *lws,
+                   StokvecVector                     &spectral_rad,
+                   StokvecMatrix                     &spectral_rad_jac,
+                   const Sensor                      &sensor,
+                   const ArrayOfPropagationPathPoint &ray_path,
+                   const JacobianTargets             &jac_targets,
+                   const AtmField                    &atm_field,
+                   const SurfaceField                &surf_field,
+                   const SubsurfaceField             &subsurf_field,
+                   const AtmSpectralField            &atm_spectral_field,
+                   const SurfaceSpectralField        &surf_spectral_field,
+                   const SubsurfaceSpectralField     &subsurf_spectral_field,
+                   const SpectralRadianceUnitType    &spectral_rad_transform_operator,
+                   const Agenda                      &spectral_rad_path_agenda) {
   Workspace used = spectral_rad_path_agendaExecute(ws,
                                                    spectral_rad,
                                                    spectral_rad_jac,
-                                                   ray_path,
                                                    sensor.freq_grid,
                                                    jac_targets,
+                                                   ray_path,
                                                    atm_field,
                                                    surf_field,
                                                    subsurf_field,
@@ -729,7 +787,7 @@ template <typename Target, typename Field> void perturb_field(Matrix            
       const Size    k      = elements[ie].second;
 
       try {
-        std::vector<VectorView> data{perturbed[target.type].flat_view()};
+        std::vector<VectorView> data(std::from_range, stdv::single(perturbed[target.type].flat_view()));
         if constexpr (requires { target.overlap_key; }) {
           for (const Target &other : targets) {
             if (other.overlap and other.overlap_key == target.type) data.push_back(perturbed[other.type].flat_view());

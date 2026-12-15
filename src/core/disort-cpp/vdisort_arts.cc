@@ -354,14 +354,8 @@ main_data main_data_from_path(const ArrayOfPropagationPathPoint& ray_path,
   const auto [alt, lat, lon] = path::coordinates(ray_path);
   const auto spectral        = atm_spectral_field.at(Matrix(nlev, 1, frequency), alt, lat, lon);
   for (Index i = 0; i < nlev; i++) {
-    level.push_back(scattering_optics(scattering_species,
-                                      atm_path[i],
-                                      spectral[i],
-                                      frequency,
-                                      mu,
-                                      mu_in,
-                                      NF,
-                                      settings.normalisation_tolerance));
+    level.push_back(scattering_optics(
+        scattering_species, atm_path[i], spectral[i], frequency, mu, mu_in, NF, settings.normalisation_tolerance));
   }
 
   Vector                   tau(nlay), omega(nlay);

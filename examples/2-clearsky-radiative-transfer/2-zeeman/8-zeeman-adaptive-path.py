@@ -51,8 +51,14 @@ ws.spectral_radApplyUnitFromSpectralRadiance()
 srad0 = copy(ws.spectral_rad)
 path0 = copy(ws.ray_path)
 
-ws.spectral_propmat_pathAddAdaptiveHalfPath(
-    max_stepsize=100., max_tau=0.05, cutoff_tau=3.0)
+ws.alt_grid = np.linspace(0, 100e3, 101)
+ws.lat = pos[1]
+ws.lon = pos[2]
+ws.absorption_estimate_operatorFromAltitude()
+ws.ray_pathFillGeometricByAbsorption(max_tau=0.05, cutoff_tau=3.0, min_stepsize=100.)
+ws.atm_pathFromPath()
+ws.freq_grid_pathFromPath()
+ws.spectral_propmat_pathFromPath()
 ws.spectral_radSetToBackground()
 ws.spectral_radSinglePathEmissionFrequencyLoop()
 ws.spectral_radApplyUnitFromSpectralRadiance()

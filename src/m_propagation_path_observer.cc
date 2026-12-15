@@ -90,14 +90,15 @@ void ray_path_observersFromSensor(ArrayOfPropagationPathPoint& ray_path_observer
   ray_path_observers_weights.reserve(n);
 
   // The lines of sight that the element weights; the weights are sorted by line of sight
-  for (auto it = weights.begin(); it != weights.end();) {
-    const Size i = it->irow;
+  const auto runs = weights.runs();
+  for (auto it = runs.begin(); it != runs.end();) {
+    const Size i = it->ip;
 
     const auto& pl = poslos[i];
     ray_path_observers.push_back({.pos = pl.pos, .los = pl.los});
     ray_path_observers_weights.push_back(sensor::sumup(weights, pol, i));
 
-    it = std::find_if(it, weights.end(), [i](const sensor::SparseStokvec& w) { return w.irow != i; });
+    it = std::find_if(it, runs.end(), [i](const sensor::SparseStokvecMatrix::Run& r) { return r.ip != i; });
   }
 
   ray_path_observers_weights /= sum(ray_path_observers_weights);

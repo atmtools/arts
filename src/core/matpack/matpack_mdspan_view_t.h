@@ -54,8 +54,12 @@ template <class T, Size N> struct view_t final : public mdview_t<T, N> {
   static constexpr bool is_unique     = is_always_unique();
 
   constexpr view_t() : base() {};
-  constexpr view_t(const view_t& x) : base(x) {};
-  constexpr view_t(view_t&& x) noexcept : base(std::move(x)) {};
+
+  //! A mutable view copies only from a mutable view, so a const view never gives write access
+  constexpr view_t(const view_t&) requires(is_const)     = default;
+  constexpr view_t(view_t&) requires(not is_const)       = default;
+  constexpr view_t(const view_t&) requires(not is_const) = delete;
+  constexpr view_t(view_t&&) noexcept                    = default;
 
   //! Create from ANY mdspan - it is your responsibility to ensure that this is runtime valid
   template <class OtherElementType, class OtherExtents, class OtherLayoutPolicy, class OtherAccessor>
@@ -64,7 +68,9 @@ template <class T, Size N> struct view_t final : public mdview_t<T, N> {
 
   constexpr view_t(const data_t<value_type, N>& x) requires(is_const) : base(x.base_md()) {}
 
-  constexpr view_t(const view_t<value_type, N>& x) requires(is_const) : base(x.base_md()) {}
+  //! A template, as it would otherwise have the signature of the copy constructor of mutable views
+  template <std::same_as<value_type> U> constexpr view_t(const view_t<U, N>& x) requires(is_const)
+      : base(x.base_md()) {}
 
   explicit constexpr view_t(T& v) : base(&v, std::array<Index, 1>{1}) {}
   explicit constexpr view_t(const T& v) requires(is_const) : base(&v, std::array<Index, 1>{1}) {}
@@ -329,7 +335,7 @@ template <typename T, Size N> struct std::formatter<matpack::view_t<T, N>> {
       for (Size i = N - 2; i < N; i--) nl[i] *= nl[i + 1];
       tags.format(ctx, to_string(mat_view, tags, nl));
     } else {
-      std::formatter<matpack::strided_view_t<T, N>> fmt;
+      std::formatter<matpack::strided_view_t<const T, N>> fmt;
       fmt.tags = tags;
       fmt.format(md, ctx);
     }

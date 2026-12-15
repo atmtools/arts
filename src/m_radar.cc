@@ -99,9 +99,14 @@ std::vector<PreparedSimulation> prepare_simulations(const Workspace&     ws,
 
 void geometry_weights(VectorView out, const sensor::SparseStokvecMatrix& weights, Size iposlos) {
   assert(out.size() == static_cast<Size>(weights.ncols()));
-  out = 0.0;
-  for (const auto& w : weights)
-    if (w.irow == iposlos) out[w.icol] = std::max(std::abs(w.data.I()), std::hypot(w.data.Q(), w.data.U(), w.data.V()));
+  out           = 0.0;
+  const auto ws = ::sensor::geometry_weights(weights, iposlos);
+  for (const auto& r : ws.runs) {
+    for (Size k = 0; k < r.n; k++) {
+      const Stokvec& w = ws.values[r.start + k];
+      out[r.f0 + k]    = std::max(std::abs(w.I()), std::hypot(w.Q(), w.U(), w.V()));
+    }
+  }
 }
 
 struct RadarResult {
@@ -613,7 +618,7 @@ void model_state_vecFromRadarOnionPeeling(const Workspace&                ws,
   // continuous-grid counterpart of ARTS2's layer-by-layer peeling and recover
   // mutual consistency without replacing the analytical Jacobian by a table.
   auto fit_is_converged = [&]() {
-    return std::ranges::all_of(gate_state, [&](const auto& pair) {
+    return stdr::all_of(gate_state, [&](const auto& pair) {
       const Size    iy       = pair.first;
       const Numeric residual = measurement_vec[iy] - measurement_vec_fit[iy];
       return std::abs(residual) <= tolerance * std::max(Numeric{1e-30}, std::abs(measurement_vec[iy]));

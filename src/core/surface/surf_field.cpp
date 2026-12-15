@@ -186,7 +186,10 @@ const GeodeticField2 &checked(const GeodeticField2 &field) {
 }
 
 //! The points at which the data has values, with their coordinates extrapolated as the data wants them
-const field_interp::points<2> &valid_points(const Data &d, const GeodeticField2 &field, ConstVectorView lat, ConstVectorView lon) {
+const field_interp::points<2> &valid_points(const Data            &d,
+                                            const GeodeticField2  &field,
+                                            const ConstVectorView &lat,
+                                            const ConstVectorView &lon) {
   return field_interp::valid_points<2>(lat.size(), [&](Size i) -> std::optional<Vector2> {
     // All coordinates are extrapolated first, so that None throws even where another coordinate gives zero
     const auto a = extrapolate(field.grid<0>(), lat[i], d.lat_low, d.lat_upp, "latitude"sv);
@@ -211,7 +214,7 @@ void values_(auto &&value, const Data &d, const GeodeticField2 &x, ConstVectorVi
   const GeodeticField2 &field = checked(x);
   const auto           &p     = valid_points(d, field, lat, lon);
 
-  const VectorView v = field_interp::value_buffer(p.index.size());
+  VectorView v = field_interp::value_buffer(p.index.size());
   std::apply([&](const auto &...l) { field_interp::values(v, field.data, false, l...); }, lags(field, p));
 
   for (Size i = 0; i < lat.size(); i++) value(i) = 0.0;
@@ -448,7 +451,8 @@ void weights_(auto &&weights, const Data &, const Numeric &, ConstVectorView lat
   for (Size i = 0; i < lat.size(); i++) weights(i).emplace_back(0, 1.0);
 }
 
-void weights_(auto &&weights, const Data &, const IrregularSphericalData2 &x, ConstVectorView lat, ConstVectorView lon) {
+void weights_(
+    auto &&weights, const Data &, const IrregularSphericalData2 &x, ConstVectorView lat, ConstVectorView lon) {
   x.check();
   for (Size i = 0; i < lat.size(); i++) {
     const auto   w   = std::get<0>(x.grids).weights({lat[i], lon[i]});

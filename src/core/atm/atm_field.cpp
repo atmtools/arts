@@ -693,10 +693,10 @@ const IrregularSphericalData3 &checked(const IrregularSphericalData3 &f) {
 }
 
 //! The points at which the data has values, with their coordinates extrapolated as the data wants them
-const field_interp::points<3> &valid_points(const Data     &d,
-                                            ConstVectorView alt,
-                                            ConstVectorView lat,
-                                            ConstVectorView lon) {
+const field_interp::points<3> &valid_points(const Data            &d,
+                                            const ConstVectorView &alt,
+                                            const ConstVectorView &lat,
+                                            const ConstVectorView &lon) {
   if (alt.size() != lat.size() or alt.size() != lon.size())
     arts::user_error("The coordinates of the points have different sizes: {} altitudes, {} latitudes, {} longitudes",
                      alt.size(),
@@ -736,7 +736,7 @@ void values_(VectorView            value,
   const GeodeticField3 &gf3 = checked(x);
   const auto           &p   = valid_points(d, alt, lat, lon);
 
-  const VectorView v = field_interp::value_buffer(p.index.size());
+  VectorView v = field_interp::value_buffer(p.index.size());
   std::apply([&](const auto &...l) { field_interp::values(v, gf3.data, d.log_interpolation, l...); }, lags(gf3, p));
 
   for (Size i = 0; i < alt.size(); i++) value[i] = 0.0;
@@ -984,27 +984,83 @@ bool operator==(const ScatteringSpeciesProperty &key, const AtmKeyVal &keyval) {
 
 namespace Atm {
 
+Vector ModelField::operator()(ConstVectorView, ConstVectorView, ConstVectorView) const {
+  arts::user_error("The data of a model is evaluated by its atmospheric field only, as the model reads its data");
+}
+
 namespace {
-//! The values of the data of the key at the positions, into values, with the key in the error
+//! The model of the data, if it is the data of a model
+const ModelField *model_of(const Data &data) {
+  const auto *f = data.get_if<FunctionalData>();
+  return f == nullptr ? nullptr : ternary::target<ModelField>(f->f);
+}
+
+//! The values of the data of the key of the field at the positions, into values, with the key in the error
 void values_at(VectorView      values,
+               const Field    &field,
                const Data     &data,
                ConstVectorView alt,
                ConstVectorView lat,
                ConstVectorView lon,
                const auto     &key) try {
-  data.at(values, alt, lat, lon);
+  if (const ModelField *model = model_of(data)) {
+    values = list_values(model->model(alt, lat, lon, field, false).values, alt.size());
+  } else {
+    data.at(values, alt, lat, lon);
+  }
 } catch (std::exception &e) {
   throw std::runtime_error(arts::format("Error while getting value for key {}: {}", key, e.what()));
 }
-}  // namespace
 
-Array<Point> Field::at(ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const try {
+/** As values_at, and the derivatives of the values with respect to the stored values of the field, into derivatives
+ *
+ * The derivatives of the data of a model are those that the model gives with its values, in the same call; those of
+ * other data are its flat weights, with weights as their buffer.
+ */
+void derivatives_at(VectorView                     values,
+                    std::vector<KeyedFlatWeights> &derivatives,
+                    std::vector<FlatWeights>      &weights,
+                    const Field                   &field,
+                    const Data                    &data,
+                    ConstVectorView                alt,
+                    ConstVectorView                lat,
+                    ConstVectorView                lon,
+                    const auto                    &key) try {
+  const Size n = alt.size();
+
+  if (const ModelField *model = model_of(data)) {
+    ModelValues x = model->model(alt, lat, lon, field, true);
+    values        = list_values(std::move(x.values), n);
+    if (x.derivatives.size() != n)
+      arts::user_error("The model gave the derivatives at {} points, but there are {} points", x.derivatives.size(), n);
+    derivatives = std::move(x.derivatives);
+    return;
+  }
+
+  data.at(values, alt, lat, lon);
+  data.flat_weight(weights, alt, lat, lon);
+  derivatives.resize(n);
+  for (Size i = 0; i < n; i++) {
+    derivatives[i].clear();
+    for (const auto &[j, w] : weights[i]) derivatives[i].emplace_back(KeyVal{key}, j, w);
+  }
+} catch (std::exception &e) {
+  throw std::runtime_error(arts::format("Error while getting the derivatives of key {}: {}", key, e.what()));
+}
+
+//! The points of Field::at, and, unless derivatives is nullptr, the derivatives of the values of the keys
+Array<Point> points_at(const Field                                &field,
+                       ConstVectorView                             alt,
+                       ConstVectorView                             lat,
+                       ConstVectorView                             lon,
+                       std::vector<std::vector<KeyedFlatWeights>> *derivatives,
+                       std::span<const KeyVal>                     keys) {
   for (const Numeric a : alt) {
-    if (a > top_of_atmosphere)
+    if (a > field.top_of_atmosphere)
       arts::user_error(
           "Cannot get values above the top of the atmosphere, which is at: {}"
           " m.\nYour max input altitude is: {} m.",
-          top_of_atmosphere,
+          field.top_of_atmosphere,
           a);
   }
 
@@ -1012,30 +1068,58 @@ Array<Point> Field::at(ConstVectorView alt, ConstVectorView lat, ConstVectorView
       sizeof(AtmField) == sizeof(std::unordered_map<AtmKey, Data>) * 5 + sizeof(Numeric),
       "The loops below must be over all keys, a size change of AtmField indicates that the number of keys have changed");
 
+  if (derivatives != nullptr) {
+    for (const KeyVal &key : keys) {
+      if (not field.contains(key))
+        arts::user_error("The derivatives of {} are asked for, but it is not in the atmospheric field", key);
+    }
+    derivatives->resize(keys.size());
+  }
+
   // The isotopologue ratios of the points are those of the field only, see atm_fieldInit
   Array<Point> out(alt.size(), Point{IsoRatioOption::None});
   for (auto &point : out) {
-    point.specs.reserve(specs.size());
-    point.isots.reserve(isots.size());
-    point.nlte.reserve(nlte.size());
-    point.ssprops.reserve(ssprops.size());
+    point.specs.reserve(field.specs.size());
+    point.isots.reserve(field.isots.size());
+    point.nlte.reserve(field.nlte.size());
+    point.ssprops.reserve(field.ssprops.size());
   }
 
-  Vector     values(alt.size());
-  const auto fill = [&](const auto &map) {
+  Vector                   values(alt.size());
+  std::vector<FlatWeights> weights;
+  const auto               fill = [&](const auto &map) {
     for (auto &[key, data] : map) {
-      values_at(values, data, alt, lat, lon, key);
+      const auto k = derivatives == nullptr ? keys.end() : stdr::find(keys, KeyVal{key});
+      if (k == keys.end()) {
+        values_at(values, field, data, alt, lat, lon, key);
+      } else {
+        derivatives_at(values, (*derivatives)[k - keys.begin()], weights, field, data, alt, lat, lon, key);
+      }
       for (Size i = 0; i < alt.size(); i++) out[i][key] = values[i];
     }
   };
 
-  fill(other);
-  fill(specs);
-  fill(isots);
-  fill(nlte);
-  fill(ssprops);
+  fill(field.other);
+  fill(field.specs);
+  fill(field.isots);
+  fill(field.nlte);
+  fill(field.ssprops);
 
   return out;
+}
+}  // namespace
+
+Array<Point> Field::at(ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const try {
+  return points_at(*this, alt, lat, lon, nullptr, {});
+}
+ARTS_METHOD_ERROR_CATCH
+
+Array<Point> Field::at(ConstVectorView                             alt,
+                       ConstVectorView                             lat,
+                       ConstVectorView                             lon,
+                       std::vector<std::vector<KeyedFlatWeights>> &derivatives,
+                       std::span<const KeyVal>                     keys) const try {
+  return points_at(*this, alt, lat, lon, &derivatives, keys);
 }
 ARTS_METHOD_ERROR_CATCH
 

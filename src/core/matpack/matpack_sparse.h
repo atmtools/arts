@@ -75,10 +75,17 @@ struct Sparse {
   void resize(Index r, Index c);
 
   // Member functions:
-  [[nodiscard]] bool  empty() const;
-  [[nodiscard]] Index nrows() const;
-  [[nodiscard]] Index ncols() const;
-  [[nodiscard]] Index nnz() const;
+  //! Returns true if variable size is zero.
+  [[nodiscard]] bool empty() const { return nr == 0 or nc == 0; }
+
+  //! Returns the number of rows.
+  [[nodiscard]] Index nrows() const { return nr; }
+
+  //! Returns the number of columns.
+  [[nodiscard]] Index ncols() const { return nc; }
+
+  //! Returns the number of nonzero elements.
+  [[nodiscard]] Index nnz() const { return static_cast<Index>(vals.size()); }
 
   /** Create a sparse matrix from a vector.
      *
@@ -116,19 +123,19 @@ struct Sparse {
   // Matrix data access
   void list_elements(Vector& element_values, ArrayOfIndex& row_indices, ArrayOfIndex& column_indices) const;
 
-  Numeric* get_element_pointer();
-  int*     get_column_index_pointer();
-  int*     get_row_start_pointer();
+  Numeric* get_element_pointer() { return vals.data(); }
+  int*     get_column_index_pointer() { return col_index.data(); }
+  int*     get_row_start_pointer() { return row_start.data(); }
 
   //! The start of each row in column_indices() and values(), and their size last
-  [[nodiscard]] std::span<const int> row_starts() const;
+  [[nodiscard]] std::span<const int> row_starts() const { return row_start; }
 
   //! The ascending and unique columns of the elements of each row
-  [[nodiscard]] std::span<const int> column_indices() const;
+  [[nodiscard]] std::span<const int> column_indices() const { return col_index; }
 
   //! The values of the elements
-  [[nodiscard]] std::span<const Numeric> values() const;
-  [[nodiscard]] std::span<Numeric>       values();
+  [[nodiscard]] std::span<const Numeric> values() const { return vals; }
+  [[nodiscard]] std::span<Numeric>       values() { return vals; }
 
   // Friends:
   friend std::ostream& operator<<(std::ostream& os, const Sparse& v);
@@ -144,13 +151,48 @@ struct Sparse {
 // Functions for general matrix operations
 void abs(Sparse& A, const Sparse& B);
 
-void mult(StridedVectorView y, const Sparse& M, StridedConstVectorView x);
+/** Makes y = alpha * M * x + beta * y
+ *
+ * With beta zero, y is only written, so its earlier values may be anything.
+ *
+ * @param[out] y May not point at the same data as x
+ * @param M Any sparse matrix
+ * @param x Any vector
+ */
+void mult(StridedVectorView y, const Sparse& M, StridedConstVectorView x, Numeric alpha = 1.0, Numeric beta = 0.0);
 
-void transpose_mult(StridedVectorView y, const Sparse& M, StridedConstVectorView x);
+/** Makes y = alpha * M^T * x + beta * y
+ *
+ * With beta zero, y is only written, so its earlier values may be anything.
+ *
+ * @param[out] y May not point at the same data as x
+ * @param M Any sparse matrix
+ * @param x Any vector
+ */
+void transpose_mult(
+    StridedVectorView y, const Sparse& M, StridedConstVectorView x, Numeric alpha = 1.0, Numeric beta = 0.0);
 
-void mult(StridedMatrixView A, const Sparse& B, const StridedConstMatrixView& C);
+/** Makes A = alpha * B * C + beta * A
+ *
+ * With beta zero, A is only written, so its earlier values may be anything.
+ *
+ * @param[out] A May not point at the same data as C
+ * @param B Any sparse matrix
+ * @param C Any matrix
+ */
+void mult(
+    StridedMatrixView A, const Sparse& B, const StridedConstMatrixView& C, Numeric alpha = 1.0, Numeric beta = 0.0);
 
-void mult(StridedMatrixView A, const StridedConstMatrixView& B, const Sparse& C);
+/** Makes A = alpha * B * C + beta * A
+ *
+ * With beta zero, A is only written, so its earlier values may be anything.
+ *
+ * @param[out] A May not point at the same data as B
+ * @param B Any matrix
+ * @param C Any sparse matrix
+ */
+void mult(
+    StridedMatrixView A, const StridedConstMatrixView& B, const Sparse& C, Numeric alpha = 1.0, Numeric beta = 0.0);
 
 void mult(Sparse& A, const Sparse& B, const Sparse& C);
 
@@ -182,7 +224,7 @@ std::ostream& operator<<(std::ostream& os, const ArrayOfSparse& a);
 // Stored entries only, including explicit zeros. Structural changes invalidate
 // iterators; changing an existing value through the range is allowed.
 namespace matpack {
-template <bool Const> class sparse_element_range : public std::ranges::view_interface<sparse_element_range<Const>> {
+template <bool Const> class sparse_element_range : public stdr::view_interface<sparse_element_range<Const>> {
   using source_type = std::conditional_t<Const, const Sparse, Sparse>;
   source_type* source;
 

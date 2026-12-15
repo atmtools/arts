@@ -62,7 +62,7 @@ for i in range(NP):
     ws.atm_path[i]["t"] = T[i]
 ws.ray_path[-1].los_type = "surface"
 ws.spectral_rad_bkg = pyarts.arts.StokvecVector(rng.uniform(0, 1e-15, (NF, 4)))
-ws.spectral_rad_bkg_jac = pyarts.arts.StokvecMatrix(rng.uniform(-1e-17, 1e-17, (NX, NF, 4)))
+ws.spectral_rad_bkg_jac = pyarts.arts.StokvecMatrix(rng.uniform(-1e-17, 1e-17, (NF, NX, 4)))
 
 
 def worst(new, ref):

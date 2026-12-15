@@ -73,7 +73,7 @@ for i in range(3):
 
     x2 = 1.0 * np.array(ws.spectral_rad)
     dx2.append((x2 - x1) / DX)
-dx2 = np.array(dx2)
+dx2 = np.stack(dx2, axis=1)  # [f, x], as spectral_rad_jac
 
 # Does this large discrepancy mean we need better code?
 assert np.allclose(dx1 / dx2 - 1, 0, atol=0.05), "Should be within 5%"

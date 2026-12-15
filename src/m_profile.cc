@@ -249,6 +249,61 @@ void Profile2Path(ArrayOfSpectralPropmat&            spectral_propmat_path,
 }
 ARTS_METHOD_ERROR_CATCH
 
+void absorption_estimate_operatorFromAltitude(const Workspace&     ws,
+                                              Geodetic3Operator&   absorption_estimate_operator,
+                                              const Agenda&        spectral_propmat_agenda,
+                                              const AscendingGrid& alt_grid,
+                                              const AtmField&      atm_field,
+                                              const AscendingGrid& freq_grid,
+                                              const Numeric&       lat,
+                                              const Numeric&       lon) try {
+  ARTS_TIME_REPORT
+
+  if (alt_grid.empty()) arts::user_error("alt_grid is empty, so there is no profile");
+  if (freq_grid.empty()) arts::user_error("freq_grid is empty, so there is no absorption");
+
+  // The atmosphere at all altitudes at once, so that the data of a model are computed in one call
+  const Vector          lats(alt_grid.size(), lat);
+  const Vector          lons(alt_grid.size(), lon);
+  const ArrayOfAtmPoint atm_points = atm_field.at(alt_grid, lats, lons);
+
+  // The largest absorption coefficient of the frequencies, at each altitude, of a still atmosphere
+  Vector value(alt_grid.size());
+  String error{};
+
+#pragma omp parallel for if (not arts_omp_in_parallel())
+  for (Size i = 0; i < alt_grid.size(); i++) {
+    try {
+      // spectral_propmat_agenda needs a ray_point; at a point of a profile, it looks straight up
+      const PropagationPathPoint ray_point{.pos_type = PathPositionType::atm,
+                                           .los_type = PathPositionType::atm,
+                                           .pos      = {alt_grid[i], lat, lon},
+                                           .los      = {0.0, 0.0}};
+
+      SpectralPropmat spectral_propmat;
+      spectral_propmat_agendaExecute(ws,
+                                     spectral_propmat,
+                                     freq_grid,
+                                     Vector3{0.0, 0.0, 0.0},
+                                     JacobianTargets{},
+                                     {},
+                                     ray_point,
+                                     atm_points[i],
+                                     spectral_propmat_agenda);
+
+      value[i] = stdr::max(spectral_propmat.K | stdv::transform([](const Propmat& k) { return k.A(); }));
+    } catch (const std::exception& e) {
+#pragma omp critical
+      if (error.empty()) error = e.what();
+    }
+  }
+
+  if (not error.empty()) throw std::runtime_error(error);
+
+  absorption_estimate_operator = Geodetic3Operator{AltitudeProfile{.alt = alt_grid, .value = std::move(value)}};
+}
+ARTS_METHOD_ERROR_CATCH
+
 void ProfileFromAltitude(const Workspace&        ws,
                          ArrayOfAtmPoint&        atm_profile,
                          AscendingGrid&          freq_grid_profile,

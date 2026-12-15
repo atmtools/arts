@@ -54,8 +54,12 @@ template <class T, Size N> struct strided_view_t final : public mdstrided_t<T, N
 
   // Basic copy/move/default
   constexpr strided_view_t() : base() {};
-  constexpr strided_view_t(const strided_view_t& x) : base(x) {};
-  constexpr strided_view_t(strided_view_t&& x) noexcept : base(std::move(x)) {};
+
+  //! A mutable view copies only from a mutable view, so a const view never gives write access
+  constexpr strided_view_t(const strided_view_t&) requires(is_const)     = default;
+  constexpr strided_view_t(strided_view_t&) requires(not is_const)       = default;
+  constexpr strided_view_t(const strided_view_t&) requires(not is_const) = delete;
+  constexpr strided_view_t(strided_view_t&&) noexcept                    = default;
 
   //! Create from ANY mdspan - it is your responsibility to ensure that this is runtime valid
   template <class OtherElementType, class OtherExtents, class OtherLayoutPolicy, class OtherAccessor>
@@ -65,12 +69,15 @@ template <class T, Size N> struct strided_view_t final : public mdstrided_t<T, N
 
   // From potentially non-const data holders
   constexpr strided_view_t(data_t<value_type, N>& x) : base(x.base_md()) {}
-  constexpr strided_view_t(const view_t<T, N>& x) : base(x.base_md()) {}
+  //! By value, so that the copy rules of view_t decide if a const view may give a mutable one
+  constexpr strided_view_t(view_t<T, N> x) : base(x.base_md()) {}
 
   // From other const data
   constexpr strided_view_t(const data_t<value_type, N>& x) requires(is_const) : base(x.base_md()) {}
   constexpr strided_view_t(const view_t<value_type, N>& x) requires(is_const) : base(x.base_md()) {}
-  constexpr strided_view_t(const strided_view_t<value_type, N>& x) requires(is_const) : base(x.base_md()) {}
+  //! A template, as it would otherwise have the signature of the copy constructor of mutable views
+  template <std::same_as<value_type> U> constexpr strided_view_t(const strided_view_t<U, N>& x) requires(is_const)
+      : base(x.base_md()) {}
 
   explicit constexpr strided_view_t(T& v) : base(&v, std::array<Index, 1>{1}) {}
 

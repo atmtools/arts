@@ -395,15 +395,6 @@ This keeps three things:
 )--",
   };
 
-  wsg_data["Sparse"] = {
-      .file     = "matpack_sparse.h",
-      .desc     = R"(A sparse version of *Matrix*
-
-This maps to :class:`scipy.sparse.csr_matrix`.
-)",
-      .dim_size = {"{}.nrows()", "{}.ncols()"},
-  };
-
   wsg_data["ScatteringMetaData"] = {
       .file = "optproperties.h",
       .desc = "Holds meta data about the scattering\n",
@@ -585,6 +576,18 @@ It holds essentially two things:
 
     #. *Geodetic3Operator* - The data field has functional form.
        Cannot consider the extrapolation rules as there is no grid.
+)--",
+  };
+
+  wsg_data["AtmModelField"] = {
+      .file = "atm.h",
+      .desc = R"--(Data that a model gives from the data of other keys of an *AtmField*.
+
+Such as a temperature from the densities and conductivities that a thermal model takes.
+Only the field evaluates it, as the model reads the data of its inputs from the field.
+If asked for, the model gives the derivatives of its values with respect to the stored values
+of its inputs in the same call, so that a retrieval of the inputs includes their effect through
+this data, see *spectral_radClearskyEmissionModelDerivatives*.
 )--",
   };
 

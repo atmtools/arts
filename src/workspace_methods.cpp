@@ -383,6 +383,19 @@ extension.
            R"--(Equalize the widths of all numbers by padding with zeros as necessary. 0 means no padding (default).)--"},
   };
 
+  wsm_data["Sleep"] = {
+      .desc      = R"--(Sleeps for a number of seconds.
+
+This method is handy in agendas, to stand in for work that takes time,
+such as when timing how the methods that call the agenda scale.
+)--",
+      .author    = {"Richard Larsson"},
+      .gin       = {"seconds"},
+      .gin_type  = {"Numeric"},
+      .gin_value = {std::nullopt},
+      .gin_desc  = {R"--(The time to sleep [s].)--"},
+  };
+
   wsm_data["Touch"] = {
       .desc      = R"--(As *Ignore* but for agenda output.
 
@@ -1138,6 +1151,22 @@ in your own control-flow.
       .in     = {"ray_path", "atm_field"},
   };
 
+  wsm_data["atm_pathFromPathWithDerivatives"] = {
+      .desc   = R"--(Gets the atmospheric points along the path, and their derivatives with respect to *atm_field*.
+
+As *atm_pathFromPath*, and *atm_path_derivatives* holds the derivatives of the values
+of the atmospheric Jacobian targets at the points with respect to the state, the stored
+values of *atm_field* that are retrieved.  For an *AtmModelField*, the model is called once,
+for both its values and their derivatives with respect to the stored values of its inputs.
+
+Use it with *spectral_rad_jacAddPathPropagationFromDerivatives* where the targets
+include the inputs of an *AtmModelField*.
+)--",
+      .author = {"Richard Larsson"},
+      .out    = {"atm_path", "atm_path_derivatives"},
+      .in     = {"ray_path", "atm_field", "jac_targets"},
+  };
+
   wsm_data["spectral_propmat_pathFromPath"] = {
       .desc =
           R"--(Gets the propagation matrix and non-LTE source term along the path.
@@ -1155,53 +1184,6 @@ Also outputs the *freq_grid_path* as a side effect (of wind).
                          "ray_path",
                          "atm_path"},
       .pass_workspace = true,
-  };
-
-  wsm_data["spectral_propmat_pathAddAdaptiveHalfPath"] = {
-      .desc =
-          R"--(Same as *spectral_propmat_pathFromPath* but with adaptive path.
-
-The path is filled with extra points if a single frequency point has an optical
-thickness larger than ``max_tau`` in a single step.  The step size is halved until
-the optical thickness is below the limit, and additional points are added to
-the path parameters.
-
-As a bailout, the step size is not allowed to be smaller than *max_stepsize*,
-albeit at least 3 points are added if any point is added.
-
-Note that the input 
-)--",
-      .author         = {"Richard Larsson"},
-      .out            = {"spectral_propmat_path", "freq_grid_path", "freq_wind_shift_jac_path", "ray_path", "atm_path"},
-      .in             = {"spectral_propmat_path",
-                         "freq_grid_path",
-                         "freq_wind_shift_jac_path",
-                         "ray_path",
-                         "atm_path",
-                         "spectral_propmat_agenda",
-                         "jac_targets",
-                         "freq_grid",
-                         "atm_field",
-                         "surf_field",
-                         "max_stepsize"},
-      .gin            = {"max_tau", "cutoff_tau"},
-      .gin_type       = {"Numeric", "Numeric"},
-      .gin_value      = {Numeric{0.1}, Numeric{3.0}},
-      .gin_desc       = {R"--(Maximum allowed optical thickness per step)--",
-                         R"--(Cutoff optical thickness for stopping the adaptive stepping)--"},
-      .pass_workspace = true,
-  };
-
-  wsm_data["spectral_propmat_and_atm_path_agendaSetAdaptive"] = {
-      .desc =
-          R"--(Sets the *spectral_propmat_and_atm_path_agenda* to adaptive mode with the provided parameters.
-)--",
-      .author    = {"Richard Larsson"},
-      .out       = {"spectral_propmat_and_atm_path_agenda"},
-      .gin       = wsm_data.at("spectral_propmat_pathAddAdaptiveHalfPath").gin,
-      .gin_type  = wsm_data.at("spectral_propmat_pathAddAdaptiveHalfPath").gin_type,
-      .gin_value = wsm_data.at("spectral_propmat_pathAddAdaptiveHalfPath").gin_value,
-      .gin_desc  = wsm_data.at("spectral_propmat_pathAddAdaptiveHalfPath").gin_desc,
   };
 
   wsm_data["freq_grid_pathFromPath"] = {
@@ -2131,6 +2113,8 @@ but built on-the-fly, allowing per-frequency refraction.
     wsm_data["spectral_radClearskyEmissionFrequencyDependentPropagation"] = {
         .desc =
             R"--(Wraps *single_radClearskyEmissionPropagation* for a vector of frequencies.
+
+It adds no derivatives through an *AtmModelField*.
 )--",
         .author         = {"Richard Larsson"},
         .out            = {"spectral_rad", "spectral_rad_jac"},
@@ -2223,6 +2207,8 @@ The Jacobian variable is all 0s, the background is [1 0 0 0] everywhere
   wsm_data["spectral_radSinglePathEmissionFrequencyLoop"] = {
       .desc =
           R"--(Computes the spectral radiance by looping over frequencies for a single path.
+
+It adds no derivatives through an *AtmModelField*.
 )--",
       .author    = {"Richard Larsson"},
       .out       = {"spectral_rad", "spectral_rad_jac"},
@@ -2337,10 +2323,26 @@ Size : (*jac_targets*, *freq_grid*)
   wsm_data["spectral_rad_jacAddPathPropagation"] = {
       .desc =
           R"--(Adds the propagation variables to *spectral_rad_jac*.
+
+It adds no derivatives through an *AtmModelField*, see
+*spectral_rad_jacAddPathPropagationFromDerivatives*.
 )--",
       .author = {"Richard Larsson"},
       .out    = {"spectral_rad_jac"},
       .in     = {"spectral_rad_jac", "spectral_rad_jac_path", "jac_targets", "atm_field", "ray_path"},
+  };
+
+  wsm_data["spectral_rad_jacAddPathPropagationFromDerivatives"] = {
+      .desc   = R"--(Adds the propagation variables to *spectral_rad_jac* by *atm_path_derivatives*.
+
+As *spectral_rad_jacAddPathPropagation*, but the derivatives of the atmosphere at the points
+with respect to *atm_field* are those of *atm_path_derivatives*, as kept when the path was
+extracted, so they are not computed again.  The derivatives of a key that an *AtmModelField*
+gives are added to the targets of its inputs, through the derivatives of the model.
+)--",
+      .author = {"Richard Larsson"},
+      .out    = {"spectral_rad_jac"},
+      .in     = {"spectral_rad_jac", "spectral_rad_jac_path", "atm_path_derivatives"},
   };
 
   wsm_data["spectral_radApplyUnit"] = {
@@ -3848,6 +3850,32 @@ This process is repeated until there are no more neighboring points for which th
       .in     = {"ray_path", "surf_field", "max_stepsize"},
   };
 
+  wsm_data["ray_pathFillGeometricByAbsorption"] = {
+      .desc =
+          R"--(Fill the path with geometric points where a step is optically too thick.
+
+The optical thickness of a step is its length times the larger of the absorption
+coefficients of *absorption_estimate_operator* at its two points.  Where it is larger
+than ``max_tau``, the step is halved, as by *ray_pathFillGeometricHalfStep*, until
+the steps are at most ``max_tau`` thick, but not shorter than ``min_stepsize``.
+At least 3 points are added to a step that is filled.
+
+The optical thicknesses are summed from the first point of the path.  Steps after
+the sum reaches ``cutoff_tau`` are not filled, as the path is opaque there.
+
+The absorption at the added points is not used, so each step is filled once.
+)--",
+      .author    = {"Richard Larsson"},
+      .out       = {"ray_path"},
+      .in        = {"ray_path", "surf_field", "absorption_estimate_operator"},
+      .gin       = {"max_tau", "cutoff_tau", "min_stepsize"},
+      .gin_type  = {"Numeric", "Numeric", "Numeric"},
+      .gin_value = {Numeric{0.1}, Numeric{3.0}, Numeric{100.0}},
+      .gin_desc  = {"The largest optical thickness of a step",
+                    "The optical thickness from the first point after which steps are not filled",
+                    "The shortest step [m]"},
+  };
+
   wsm_data["ray_pathFillGeometricStepwise"] = {
       .desc =
           R"--(Fill the path with geometric step points.
@@ -3980,22 +4008,39 @@ Options:
 - ``fix_updown_azi``: Fix the azimuth angle when looking at 0 or 180 degrees.
 - ``add_limb``: Add the limb point.
 - ``remove_non_atm``: Remove points in space or in the subsurface.
+- ``max_tau``, ``cutoff_tau`` and ``min_stepsize``: Fill optically thick steps by *ray_pathFillGeometricByAbsorption*,
+  after the removal of non-crossings.  Ignored if ``max_tau`` is 0 or less.
 )--",
-      .author = {"Richard Larsson"},
-      .out    = {"ray_path_observer_agenda"},
-      .gin    = {"max_step_option",
-                 "surf_search_accuracy",
-                 "remove_nearby",
-                 "atm_key",
-                 "surf_safe_search",
-                 "remove_nearby_first",
-                 "add_crossings",
-                 "remove_non_crossings",
-                 "fix_updown_azi",
-                 "add_limb",
-                 "remove_non_atm"},
-      .gin_type =
-          {"String", "Numeric", "Numeric", "AtmKey", "Index", "Index", "Index", "Index", "Index", "Index", "Index"},
+      .author    = {"Richard Larsson"},
+      .out       = {"ray_path_observer_agenda"},
+      .gin       = {"max_step_option",
+                    "surf_search_accuracy",
+                    "remove_nearby",
+                    "atm_key",
+                    "surf_safe_search",
+                    "remove_nearby_first",
+                    "add_crossings",
+                    "remove_non_crossings",
+                    "fix_updown_azi",
+                    "add_limb",
+                    "remove_non_atm",
+                    "max_tau",
+                    "cutoff_tau",
+                    "min_stepsize"},
+      .gin_type  = {"String",
+                    "Numeric",
+                    "Numeric",
+                    "AtmKey",
+                    "Index",
+                    "Index",
+                    "Index",
+                    "Index",
+                    "Index",
+                    "Index",
+                    "Index",
+                    "Numeric",
+                    "Numeric",
+                    "Numeric"},
       .gin_value = {String{"step"},
                     Numeric{0.1},
                     Numeric{0.0},
@@ -4006,7 +4051,10 @@ Options:
                     Index{0},
                     Index{1},
                     Index{0},
-                    Index{1}},
+                    Index{1},
+                    Numeric{0.0},
+                    Numeric{3.0},
+                    Numeric{100.0}},
       .gin_desc  = {"Option for max stepping.  See *ray_path_observer_agendaSetGeometricMaxStep*",
                     "The accuracy to search for surface intersections",
                     "The minimum distance between points, ignored if 0 or less",
@@ -4017,7 +4065,10 @@ Options:
                     "Remove non-crossings",
                     "Fix the azimuth angle when looking at 0 or 180 degrees",
                     "Add the limb point",
-                    "Remove non-atmospheric points"},
+                    "Remove non-atmospheric points",
+                    "The largest optical thickness of a step, ignored if 0 or less",
+                    "The optical thickness from the first point after which steps are not filled",
+                    "The shortest step of the filling by absorption [m]"},
   };
 
   wsm_data["ray_pathGeometricUplooking"] = {
@@ -5347,7 +5398,7 @@ Hence, a temperature of 0 means 0s the edges of the *freq_grid*.
                     "freq_grid",
                     "atm_field",
                     "surf_field",
-                    "spectral_propmat_and_atm_path_agenda",
+                    "spectral_propmat_agenda",
                     "rte_option"},
       .gin       = {"depolarization_factor", "hse_derivative"},
       .gin_type  = {"Numeric", "Index"},
@@ -5375,7 +5426,7 @@ supports gas, particulate, and mixed scattering species.
                          "atm_spectral_field",
                          "surf_field",
                          "atm_scat_species",
-                         "spectral_propmat_and_atm_path_agenda",
+                         "spectral_propmat_agenda",
                          "rte_option"},
       .gin            = {"hse_derivative"},
       .gin_type       = {"Index"},
@@ -7529,6 +7580,23 @@ respective internal altitude grids will contain the surface elevation as a grid 
       .pass_workspace = true,
   };
 
+  wsm_data["absorption_estimate_operatorFromAltitude"] = {
+      .desc =
+          R"--(Sets *absorption_estimate_operator* from the absorption of a profile.
+
+The profile is that of *atm_field* at the altitudes of *alt_grid*, at *lat* and *lon*.
+*spectral_propmat_agenda* computes its propagation matrices at *freq_grid*, without
+Jacobian targets.  The estimate at each altitude is the largest absorption coefficient
+of the frequencies.  The operator is linear in altitude between the altitudes of
+*alt_grid*, and that of the nearest altitude outside them.  It is the same at all
+latitudes and longitudes.
+)--",
+      .author         = {"Richard Larsson"},
+      .out            = {"absorption_estimate_operator"},
+      .in             = {"spectral_propmat_agenda", "alt_grid", "atm_field", "freq_grid", "lat", "lon"},
+      .pass_workspace = true,
+  };
+
   wsm_data["ProfileFromAltitude"] = {
       .desc =
           R"(Computes the propagation matrices of a profile, once per altitude of *alt_grid*.
@@ -7728,6 +7796,7 @@ scale-aware default is selected when it is zero.  Gas propagation derivatives
 come from *spectral_propmat_agenda*, scattering derivatives come from
 *atm_scat_species*, and their ordered two-way transmission product is propagated
 analytically through rtepack.  There is no production finite-difference loop.
+Derivatives through an *AtmModelField* are not added.
 
 The auxiliary quantities are listed by *RadarAuxiliary*.  They are returned
 as rows of *radar_aux* in the requested order.  Extinction and background are

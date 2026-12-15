@@ -2,6 +2,7 @@
 
 #include <physics_funcs.h>
 
+#include <cassert>
 #include <utility>
 
 namespace rtepack {
@@ -48,5 +49,32 @@ std::function<stokvec(const stokvec, const stokvec, const Numeric)> dunit_conver
   }
 
   std::unreachable();
+}
+
+void mult(stokvec_vector_view y, const Sparse &A, const stokvec_vector_const_view &x, Numeric alpha, Numeric beta) {
+  assert(static_cast<Index>(y.size()) == A.nrows());
+  assert(static_cast<Index>(x.size()) == A.ncols());
+
+  const Index nr     = A.nrows();
+  const auto  starts = A.row_starts();
+  const auto  cols   = A.column_indices();
+  const auto  vals   = A.values();
+
+  //! The sum of each row into y by update, chosen once, as the scaling costs as much as a sparse row
+  const auto rows = [&](auto &&update) {
+    for (Index r = 0; r < nr; r++) {
+      stokvec sum{0.0, 0.0, 0.0, 0.0};
+      for (int k = starts[r]; k < starts[r + 1]; k++) sum = fma(vals[k], x[cols[k]], sum);
+      update(y[r], sum);
+    }
+  };
+
+  if (alpha == 1.0 and beta == 1.0) {
+    rows([](stokvec &yr, const stokvec &sum) { yr += sum; });
+  } else if (beta == 0.0) {
+    rows([alpha](stokvec &yr, const stokvec &sum) { yr = alpha * sum; });
+  } else {
+    rows([alpha, beta](stokvec &yr, const stokvec &sum) { yr = alpha * sum + beta * yr; });
+  }
 }
 }  // namespace rtepack

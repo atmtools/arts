@@ -207,13 +207,37 @@ This method simply is a convenience wrapper for that use case.
       .author  = {"Richard Larsson"},
       .methods = {"ray_pointBackground",
                   "spectral_rad_bkgAgendasAtEndOfPath",
-                  "spectral_propmat_and_atm_path_agendaExecute",
+                  "atm_pathFromPath",
+                  "freq_grid_pathFromPath",
+                  "spectral_propmat_pathFromPath",
                   "spectral_tramat_pathFromPath",
                   "spectral_rad_srcvec_pathFromPropmat",
                   "spectral_radStepByStepEmission",
                   "spectral_rad_jacFromBackground",
                   "spectral_rad_jacAddPathPropagation"},
-      .out     = {"spectral_rad", "spectral_rad_jac", "ray_path"},
+      .out     = {"spectral_rad", "spectral_rad_jac"},
+  });
+
+  wsm_meta.push_back(WorkspaceMethodInternalMetaRecord{
+      .name    = "spectral_radClearskyEmissionModelDerivatives",
+      .desc    = R"(Computes clearsky emission of spectral radiances, with the derivatives of the path kept
+
+As *spectral_radClearskyEmission*, but the atmosphere of the path is extracted by
+*atm_pathFromPathWithDerivatives*, and the Jacobian is added by its *atm_path_derivatives*.
+Use it where the atmospheric Jacobian targets include the inputs of an *AtmModelField*.
+)",
+      .author  = {"Richard Larsson"},
+      .methods = {"ray_pointBackground",
+                  "spectral_rad_bkgAgendasAtEndOfPath",
+                  "atm_pathFromPathWithDerivatives",
+                  "freq_grid_pathFromPath",
+                  "spectral_propmat_pathFromPath",
+                  "spectral_tramat_pathFromPath",
+                  "spectral_rad_srcvec_pathFromPropmat",
+                  "spectral_radStepByStepEmission",
+                  "spectral_rad_jacFromBackground",
+                  "spectral_rad_jacAddPathPropagationFromDerivatives"},
+      .out     = {"spectral_rad", "spectral_rad_jac"},
   });
 
   wsm_meta.push_back(WorkspaceMethodInternalMetaRecord{
@@ -222,10 +246,12 @@ This method simply is a convenience wrapper for that use case.
       .author  = {"Richard Larsson"},
       .methods = {"ray_pointBackground",
                   "spectral_rad_bkgAgendasAtEndOfPath",
-                  "spectral_propmat_and_atm_path_agendaExecute",
+                  "atm_pathFromPath",
+                  "freq_grid_pathFromPath",
+                  "spectral_propmat_pathFromPath",
                   "spectral_radSetToBackground",
                   "spectral_radSinglePathEmissionFrequencyLoop"},
-      .out     = {"spectral_rad", "spectral_rad_jac", "ray_path"},
+      .out     = {"spectral_rad", "spectral_rad_jac"},
   });
 
   wsm_meta.push_back(WorkspaceMethodInternalMetaRecord{
@@ -234,7 +260,9 @@ This method simply is a convenience wrapper for that use case.
       .author  = {"Richard Larsson"},
       .methods = {"ray_pointBackground",
                   "spectral_rad_bkgAgendasAtEndOfPath",
-                  "spectral_propmat_and_atm_path_agendaExecute",
+                  "atm_pathFromPath",
+                  "freq_grid_pathFromPath",
+                  "spectral_propmat_pathFromPath",
                   "spectral_propmat_scat_pathFromPath",
                   "spectral_propmat_pathAddScattering",
                   "spectral_tramat_pathFromPath",
@@ -244,7 +272,7 @@ This method simply is a convenience wrapper for that use case.
                   "spectral_radStepByStepEmission",
                   "spectral_rad_jacFromBackground",
                   "spectral_rad_jacAddPathPropagation"},
-      .out     = {"spectral_rad", "spectral_rad_jac", "ray_path"},
+      .out     = {"spectral_rad", "spectral_rad_jac"},
   });
 
   wsm_meta.push_back(WorkspaceMethodInternalMetaRecord{
@@ -253,7 +281,9 @@ This method simply is a convenience wrapper for that use case.
       .author  = {"Richard Larsson"},
       .methods = {"ray_pointBackground",
                   "spectral_rad_bkgAgendasAtEndOfPath",
-                  "spectral_propmat_and_atm_path_agendaExecute",
+                  "atm_pathFromPath",
+                  "freq_grid_pathFromPath",
+                  "spectral_propmat_pathFromPath",
                   "spectral_propmat_scat_pathFromSpectralAgenda",
                   "spectral_propmat_pathAddScattering",
                   "spectral_tramat_pathFromPath",
@@ -264,7 +294,7 @@ This method simply is a convenience wrapper for that use case.
                   "spectral_radStepByStepEmission",
                   "spectral_rad_jacFromBackground",
                   "spectral_rad_jacAddPathPropagation"},
-      .out     = {"spectral_rad", "spectral_rad_jac", "ray_path"},
+      .out     = {"spectral_rad", "spectral_rad_jac"},
   });
 
   wsm_meta.push_back(WorkspaceMethodInternalMetaRecord{
@@ -273,12 +303,14 @@ This method simply is a convenience wrapper for that use case.
       .author  = {"Richard Larsson"},
       .methods = {"ray_pointBackground",
                   "spectral_rad_bkgAgendasAtEndOfPath",
-                  "spectral_propmat_and_atm_path_agendaExecute",
+                  "atm_pathFromPath",
+                  "freq_grid_pathFromPath",
+                  "spectral_propmat_pathFromPath",
                   "spectral_tramat_pathFromPath",
                   "spectral_radCumulativeTransmission",
                   "spectral_rad_jacFromBackground",
                   "spectral_rad_jacAddPathPropagation"},
-      .out     = {"spectral_rad", "spectral_rad_jac", "ray_path"},
+      .out     = {"spectral_rad", "spectral_rad_jac"},
   });
 
   wsm_meta.push_back(WorkspaceMethodInternalMetaRecord{
@@ -296,12 +328,14 @@ This method simply is a convenience wrapper for that use case.
       .desc    = "Computes clearsky transmission of spectral radiances",
       .author  = {"Richard Larsson"},
       .methods = {"ray_pointBackground",
-                  "spectral_propmat_and_atm_path_agendaExecute",
+                  "atm_pathFromPath",
+                  "freq_grid_pathFromPath",
+                  "spectral_propmat_pathFromPath",
                   "spectral_tramat_pathFromPath",
                   "spectral_radCumulativeTransmission",
                   "spectral_rad_jacFromBackground",
                   "spectral_rad_jacAddPathPropagation"},
-      .out     = {"spectral_rad", "spectral_rad_jac", "ray_path"},
+      .out     = {"spectral_rad", "spectral_rad_jac"},
   });
 
   wsm_meta.push_back(WorkspaceMethodInternalMetaRecord{

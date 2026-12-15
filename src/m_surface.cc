@@ -188,10 +188,10 @@ void spectral_radSurfaceReflectance(const Workspace&               ws,
                                      spectral_rad_closed_surface_agenda);
 
 #pragma omp parallel for collapse(2) if (not arts_omp_in_parallel())
-  for (Size j = 0; j < NX; j++) {
-    for (Size i = 0; i < NF; i++) {
-      spectral_rad_jac[j, i] =
-          rtepack::reflection(spectral_rad_jac[j, i], spectral_surf_refl[i], spectral_rad_jac_surface[j, i]);
+  for (Size i = 0; i < NF; i++) {
+    for (Size j = 0; j < NX; j++) {
+      spectral_rad_jac[i, j] =
+          rtepack::reflection(spectral_rad_jac[i, j], spectral_surf_refl[i], spectral_rad_jac_surface[i, j]);
     }
   }
 
@@ -202,7 +202,7 @@ void spectral_radSurfaceReflectance(const Workspace&               ws,
 #pragma omp parallel for if (not arts_omp_in_parallel())
     for (Size i = 0; i < NF; i++) {
       for (const auto& [j, w] : weights) {
-        spectral_rad_jac[j + target.x_start, i] +=
+        spectral_rad_jac[i, j + target.x_start] +=
             w * rtepack::dreflection(
                     spectral_rad[i], spectral_surf_refl_jac[target.target_pos, i], spectral_rad_surface[i]);
       }
@@ -228,8 +228,8 @@ void spectral_radSurfaceDepolarization(StokvecVector&              spectral_rad,
 
   const Size nf = freq_grid.size();
   const Size nx = jac_targets.x_size();
-  if (spectral_rad.size() != nf or spectral_rad_jac.nrows() != static_cast<Index>(nx) or
-      spectral_rad_jac.ncols() != static_cast<Index>(nf))
+  if (spectral_rad.size() != nf or spectral_rad_jac.nrows() != static_cast<Index>(nf) or
+      spectral_rad_jac.ncols() != static_cast<Index>(nx))
     arts::user_error(
         "*spectral_rad* has {} and *spectral_rad_jac* {:B,} values, but there are {} frequencies and {} "
         "model state elements",
@@ -247,8 +247,8 @@ void spectral_radSurfaceDepolarization(StokvecVector&              spectral_rad,
   for (Size iv = 0; iv < nf; iv++) {
     const Numeric scale = 1.0 - depolarized[iv];
     for (Size ix = 0; ix < nx; ix++) {
-      spectral_rad_jac[ix, iv].Q() *= scale;
-      spectral_rad_jac[ix, iv].U() *= scale;
+      spectral_rad_jac[iv, ix].Q() *= scale;
+      spectral_rad_jac[iv, ix].U() *= scale;
     }
   }
 
@@ -259,7 +259,7 @@ void spectral_radSurfaceDepolarization(StokvecVector&              spectral_rad,
     for (Size iv = 0; iv < nf; iv++) {
       data.flat_weight(weights, freq_grid[iv], lat, lon);
       for (const auto& [j, w] : weights)
-        spectral_rad_jac[target.x_start + j, iv] += w * Stokvec{0.0, -spectral_rad[iv].Q(), -spectral_rad[iv].U(), 0.0};
+        spectral_rad_jac[iv, target.x_start + j] += w * Stokvec{0.0, -spectral_rad[iv].Q(), -spectral_rad[iv].U(), 0.0};
     }
   }
 

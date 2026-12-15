@@ -442,7 +442,7 @@ void spectral_radMonteCarlo(const Workspace&                ws,
   if (ray_path.empty()) arts::user_error("The ray-path agenda returned an empty path");
 
   spectral_rad.resize(freq_grid.size());
-  spectral_rad_jac.resize(jac_targets.x_size(), freq_grid.size());
+  spectral_rad_jac.resize(freq_grid.size(), jac_targets.x_size());
   spectral_rad_jac = 0.0;
 
   MCAntenna pencil;
@@ -522,7 +522,7 @@ void spectral_radMonteCarlo(const Workspace&                ws,
         } else {
           run(value, freq_grid[i], seed, atm_field, atm_spectral_field, surf_field, perturbed);
         }
-        spectral_rad_jac[target.x_start + j, i] = (value - spectral_rad[i]) / target.d;
+        spectral_rad_jac[i, target.x_start + j] = (value - spectral_rad[i]) / target.d;
       }
     }
   };
@@ -550,7 +550,7 @@ void spectral_radMonteCarlo(const Workspace&                ws,
           subsurf_field,
           static_cast<Index>(target.target_pos),
           target.d);
-      spectral_rad_jac[target.x_start, i] = (value - spectral_rad[i]) / target.d;
+      spectral_rad_jac[i, target.x_start] = (value - spectral_rad[i]) / target.d;
     }
   }
 }

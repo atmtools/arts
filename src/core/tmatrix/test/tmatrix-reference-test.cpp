@@ -111,7 +111,7 @@ void published_fixed(const std::string& path, EquivalentRadius equivalent) {
   }
   require(elements == 4, name + ": four amplitudes printed");
   const auto all = lines(text);
-  const auto at  = std::ranges::find(all, "PHASE MATRIX");
+  const auto at  = stdr::find(all, "PHASE MATRIX");
   require(std::distance(at, all.end()) > 4, name + ": the phase matrix printed");
   for (Index a = 0; a < 4 and std::distance(at, all.end()) > 4; ++a) {
     std::istringstream row(*(at + 1 + a));

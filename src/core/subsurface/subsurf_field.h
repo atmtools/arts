@@ -1,8 +1,8 @@
 #pragma once
 
 #include <enumsInterpolationExtrapolation.h>
-#include <field_concepts.h>
 #include <enumsSubsurfaceKey.h>
+#include <field_concepts.h>
 #include <irregular_spherical_grid.h>
 #include <matpack.h>
 #include <operators.h>
@@ -87,7 +87,7 @@ struct Point {
 
 using FunctionalDataNumeric = ternary::Geodetic3FunctionalNumeric;
 using FunctionalData        = Geodetic3Operator;
-using FieldData      = std::variant<GeodeticField3, IrregularSphericalData3, Numeric, FunctionalData>;
+using FieldData             = std::variant<GeodeticField3, IrregularSphericalData3, Numeric, FunctionalData>;
 
 template <typename T>
 concept isGeodeticField3 = std::is_same_v<std::remove_cvref_t<T>, GeodeticField3>;
@@ -164,7 +164,10 @@ struct Data {
    *
    * weights is resized to the points, and each list cleared first, so a caller reuses its allocations.
    */
-  void flat_weight(std::vector<FlatWeights> &weights, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const;
+  void flat_weight(std::vector<FlatWeights> &weights,
+                   ConstVectorView           alt,
+                   ConstVectorView           lat,
+                   ConstVectorView           lon) const;
 
   //! Flat weights for the positions in the subsurface, into weights, which is cleared first to reuse its allocation
   void flat_weight(FlatWeights &weights, const Numeric alt, const Numeric lat, const Numeric lon) const;

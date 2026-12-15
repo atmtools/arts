@@ -86,7 +86,7 @@ struct Point {
 
 using FunctionalDataNumeric = binary::Geodetic2FunctionalNumeric;
 using FunctionalData        = Geodetic2Operator;
-using FieldData      = std::variant<GeodeticField2, IrregularSphericalData2, Numeric, FunctionalData>;
+using FieldData             = std::variant<GeodeticField2, IrregularSphericalData2, Numeric, FunctionalData>;
 
 //! Hold all atmospheric data
 struct Data {

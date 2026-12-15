@@ -38,9 +38,9 @@ def check_kernel(option):
             raise RuntimeError("deliberate value-only failure")
         radiance = np.zeros((nf, 4))
         radiance[:, 0] = temperature**2
-        derivative = np.zeros((nx, nf, 4))
+        derivative = np.zeros((nf, nx, 4))
         if nx:
-            derivative[0, :, 0] = 2 * temperature
+            derivative[:, 0, 0] = 2 * temperature
         return (arts.StokvecVector(radiance), arts.StokvecMatrix(derivative),
                 arts.ArrayOfPropagationPathPoint([arts.PropagationPathPoint()]))
 

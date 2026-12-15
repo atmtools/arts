@@ -135,18 +135,18 @@ GeometryIndex::GeometryIndex(const Sensor& sensor)
   const Size ngeom = sensor.geometry.size();
   const Size nfreq = sensor.freq_grid.size();
 
-  //! Count the elements at each geometry: one for every run of an element's weights at one geometry
+  //! Count the elements at each geometry: one for the runs of an element at one geometry
   for (Size ie = 0; ie < sensor.elements.size(); ie++) {
-    const auto& w = sensor.elements[ie].vector();
-    for (Size i = 0; i < w.size(); i++) {
-      if (w[i].irow >= ngeom or w[i].icol >= nfreq)
+    const auto runs = sensor.elements[ie].runs();
+    for (Size i = 0; i < runs.size(); i++) {
+      if (runs[i].ip >= ngeom or runs[i].f0 + runs[i].n > nfreq)
         arts::user_error(R"(Sensor "{}": every weight must be at one of its {} geometries and {} frequencies)",
                          sensor.name(),
                          ngeom,
                          nfreq);
 
-      if (i == 0 or w[i].irow != w[i - 1].irow) {
-        starts[w[i].irow + 1]++;
+      if (i == 0 or runs[i].ip != runs[i - 1].ip) {
+        starts[runs[i].ip + 1]++;
         counts[ie]++;
       }
     }
@@ -158,12 +158,13 @@ GeometryIndex::GeometryIndex(const Sensor& sensor)
   entries.resize(starts.back());
   std::vector<Size> next(starts.begin(), starts.end() - 1);
   for (Size ie = 0; ie < sensor.elements.size(); ie++) {
-    const std::span<const SparseStokvec> w{sensor.elements[ie].vector()};
-    for (Size i = 0; i < w.size();) {
+    const auto runs   = sensor.elements[ie].runs();
+    const auto values = sensor.elements[ie].values();
+    for (Size i = 0; i < runs.size();) {
       Size n = 1;
-      while (i + n < w.size() and w[i + n].irow == w[i].irow) n++;
-      entries[next[w[i].irow]++]  = {.element = ie, .weights = w.subspan(i, n)};
-      i                          += n;
+      while (i + n < runs.size() and runs[i + n].ip == runs[i].ip) n++;
+      entries[next[runs[i].ip]++]  = {.element = ie, .weights = {.runs = runs.subspan(i, n), .values = values}};
+      i                           += n;
     }
   }
 }

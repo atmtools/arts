@@ -167,7 +167,7 @@ Numeric frequency_value(const lags<grid_identity> &f, const auto &value, const b
   return std::visit(
       [&value, log](const auto &l) {
         Numeric out = 0.0;
-        for (Size j = 0; j < l.size(); j++) {
+        for (Index j = 0; j < l.size(); j++) {
           // The term is its own expression, so that it is not contracted with the sum
           const Numeric term  = l.data[j] * (log ? std::log(value(l.indx[j])) : value(l.indx[j]));
           out                += term;
@@ -187,8 +187,10 @@ void log_scale(FlatWeights &weights, const ConstVectorView x) {
 
 void check_sizes(const Size n, ConstVectorView lat, ConstVectorView lon) {
   if (lat.size() != n or lon.size() != n)
-    arts::user_error(
-        "The coordinates of the {} points have different sizes: {} latitudes, {} longitudes", n, lat.size(), lon.size());
+    arts::user_error("The coordinates of the {} points have different sizes: {} latitudes, {} longitudes",
+                     n,
+                     lat.size(),
+                     lon.size());
 }
 
 /** The points (i, j) of the frequency freq(i, j) of point i at which the gridded data has values, j of nf, with
@@ -197,11 +199,11 @@ void check_sizes(const Size n, ConstVectorView lat, ConstVectorView lon) {
  * All coordinates are extrapolated first, so that None throws even where another coordinate gives zero.
  */
 const field_interp::points<3> &valid_points(const SpectralData           &d,
-                                     const SpectralGeodeticField3 &field,
-                                     const Size                    nf,
-                                     const auto                   &freq,
-                                     ConstVectorView               lat,
-                                     ConstVectorView               lon) {
+                                            const SpectralGeodeticField3 &field,
+                                            const Size                    nf,
+                                            const auto                   &freq,
+                                            const ConstVectorView        &lat,
+                                            const ConstVectorView        &lon) {
   return field_interp::valid_points<3>(lat.size() * nf, [&](Size ij) -> std::optional<std::array<Numeric, 3>> {
     const Size i = ij / nf, j = ij % nf;
     const auto f = extrapolate(field.grid<0>(), freq(i, j), d.frq_low, d.frq_upp, "frequency"sv);
@@ -225,7 +227,8 @@ auto flat_lags(const SpectralGeodeticField3 &field, const field_interp::points<3
  * and then to the frequencies of each point, by flat interpolation over the pairs of point and frequency.  Irregular
  * data finds the horizontal weights of a point once for all its frequencies.
  */
-void values_(auto &&value, const SpectralData &d, const Size nf, const auto &freq, ConstVectorView lat, ConstVectorView lon) {
+void values_(
+    auto &&value, const SpectralData &d, const Size nf, const auto &freq, ConstVectorView lat, ConstVectorView lon) {
   const Size n = lat.size();
   check_sizes(n, lat, lon);
 
@@ -251,8 +254,8 @@ void values_(auto &&value, const SpectralData &d, const Size nf, const auto &fre
             for (Size j = 0; j < nf; j++) value(i, j) = 0.0;
 
           // The data at each of its frequencies and each point, spatial[k, ip]
-          const Size  nk = field.grid<0>().size();
-          auto       &sb = field_interp::buffer<Numeric, 1>();
+          const Size nk = field.grid<0>().size();
+          auto      &sb = field_interp::buffer<Numeric, 1>();
           sb.resize(nk * p.index.size());
           MatrixView spatial = VectorView{sb}.view_as(nk, p.index.size());
           const auto la      = field_interp::lags<grid_identity, 1>(field.grid<1>(), p.coordinate(0));
@@ -282,10 +285,11 @@ void values_(auto &&value, const SpectralData &d, const Size nf, const auto &fre
             const auto w = std::get<1>(field.grids).weights({lat[i], lon[i]});
             for (Size j = 0; j < nf; j++) {
               const auto f = frequency(d, std::get<0>(field.grids), freq(i, j));
-              value(i, j) =
-                  f ? frequency_value(
-                          *f, [&](Index k) { return spatial_value(field, k, w, d.log_interpolation); }, d.log_interpolation)
-                    : 0.0;
+              value(i, j)  = f ? frequency_value(
+                                     *f,
+                                     [&](Index k) { return spatial_value(field, k, w, d.log_interpolation); },
+                                     d.log_interpolation)
+                               : 0.0;
             }
           }
         } else if constexpr (std::same_as<T, Numeric>) {
@@ -321,7 +325,8 @@ void weights_(auto &&weights, const SpectralData &d, ConstVectorView frq, ConstV
       [&]<typename T>(const T &x) {
         if constexpr (std::same_as<T, SpectralGeodeticField3>) {
           const SpectralGeodeticField3 &field = checked(x);
-          const auto &p = valid_points(d, field, 1, [&](Size i, Size) { return frq[i]; }, lat, lon);
+          const auto                    freq  = [&](Size i, Size) { return frq[i]; };
+          const auto                   &p     = valid_points(d, field, 1, freq, lat, lon);
 
           const auto point = [&](Size k) -> FlatWeights & { return weights(p.index[k]); };
           std::apply([&](const auto &...l) { field_interp::weights<3>(point, field.data.shape(), l...); },
@@ -511,7 +516,8 @@ Array<SpectralPoint> SpectralField::at(ConstMatrixView freqs, ConstVectorView la
 }
 
 SpectralPoint SpectralField::at(const AscendingGrid &freq_grid, const Numeric lat, const Numeric lon) const {
-  return std::move(at(freq_grid.vec().view_as(1, freq_grid.size()), ConstVectorView{lat}, ConstVectorView{lon}).front());
+  return std::move(
+      at(freq_grid.vec().view_as(1, freq_grid.size()), ConstVectorView{lat}, ConstVectorView{lon}).front());
 }
 }  // namespace Surf
 

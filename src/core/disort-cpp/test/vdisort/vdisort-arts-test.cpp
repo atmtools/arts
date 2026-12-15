@@ -667,7 +667,7 @@ void test_aro_data() {
         ParticleHabit{std::vector<ARO>{ssd}}, scattering::PSD{scattering::MonodispersePSD{prop}}, 1.0, 3.0});
     auto a  = atm;
     a[prop] = 1.0;
-    return std::pair{species, a};
+    return std::pair{std::move(species), std::move(a)};
   };
 
   const auto [species, a] = aro_species(with_streams(0.0, 180.0), 0.0);

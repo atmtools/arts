@@ -256,7 +256,7 @@ void disort_spectral_rad_fieldApplyUnit(DisortRadiance&                 disort_s
   ARTS_TIME_REPORT
 
   StokvecVector spectral_rad(disort_spectral_rad_field.freq_grid.size());
-  StokvecMatrix spectral_rad_jac(0, disort_spectral_rad_field.freq_grid.size());
+  StokvecMatrix spectral_rad_jac(disort_spectral_rad_field.freq_grid.size(), 0);
 
   const Index nv = disort_spectral_rad_field.data.nbooks();
   const Index np = disort_spectral_rad_field.data.npages();

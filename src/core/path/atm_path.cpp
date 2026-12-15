@@ -15,15 +15,36 @@ ArrayOfAtmPoint &atm_path_resize(ArrayOfAtmPoint &atm_path, const ArrayOfPropaga
   return atm_path;
 }
 
-void forward_atm_path(ArrayOfAtmPoint &atm_path, const ArrayOfPropagationPathPoint &rad_path, const AtmField &atm) {
-  // A point that is not in the atmosphere takes the atmosphere at its top
+namespace {
+//! The coordinates of the atmosphere of the points, where a point that is not in the atmosphere takes its top
+std::array<Vector, 3> atm_coordinates(const ArrayOfPropagationPathPoint &rad_path, const AtmField &atm) {
   auto [alt, lat, lon] = path::coordinates(rad_path);
   for (Size i = 0; i < rad_path.size(); i++) {
     if (not rad_path[i].has(PathPositionType::atm)) alt[i] = atm.top_of_atmosphere;
   }
+  return {std::move(alt), std::move(lat), std::move(lon)};
+}
+}  // namespace
+
+void forward_atm_path(ArrayOfAtmPoint &atm_path, const ArrayOfPropagationPathPoint &rad_path, const AtmField &atm) {
+  const auto [alt, lat, lon] = atm_coordinates(rad_path, atm);
 
   try {
     atm_path = atm.at(alt, lat, lon);
+  } catch (const std::exception &e) {
+    arts::user_error("Error extracting the atmospheric points of a path of {} points:\n{}", rad_path.size(), e.what());
+  }
+}
+
+void forward_atm_path(ArrayOfAtmPoint                   &atm_path,
+                      ArrayOfArrayOfAtmKeyedFlatWeights &derivatives,
+                      const ArrayOfPropagationPathPoint &rad_path,
+                      const AtmField                    &atm,
+                      std::span<const AtmKeyVal>         keys) {
+  const auto [alt, lat, lon] = atm_coordinates(rad_path, atm);
+
+  try {
+    atm_path = atm.at(alt, lat, lon, derivatives, keys);
   } catch (const std::exception &e) {
     arts::user_error("Error extracting the atmospheric points of a path of {} points:\n{}", rad_path.size(), e.what());
   }

@@ -320,6 +320,15 @@ The python mapping allows treating this as a same rank :class:`~numpy.ndarray` i
       .dim_size = {"{}.nrows()", "{}.ncols()"},
   };
 
+  wsg_data["Sparse"] = {
+      .file     = "matpack_sparse.h",
+      .desc     = R"(A sparse version of *Matrix*
+
+This maps to :class:`scipy.sparse.csr_matrix`.
+)",
+      .dim_size = {"{}.nrows()", "{}.ncols()"},
+  };
+
   wsg_data["MCAntenna"] = {
       .file = "mc_antenna.h",
       .desc = R"(Transmit/receive antenna pattern used by Monte Carlo radiative-transfer methods.)",

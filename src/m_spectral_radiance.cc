@@ -122,15 +122,10 @@ void spectral_radStepByStepEmissionFromPropmat(StokvecVector&                   
     //! The background derivatives as seen through the path, as by spectral_rad_jacFromBackground
     if (nq != 0) {
       const auto background_transmittance = tramat.P[joker, np - 1];
-      for (Index i = 0; i < spectral_rad_jac.nrows(); i++) {
-        const auto b = spectral_rad_bkg_jac[i, fs];
-        auto       s = spectral_rad_jac[i, fs];
-        std::transform(background_transmittance.begin(),
-                       background_transmittance.end(),
-                       b.begin(),
-                       s.begin(),
-                       std::multiplies<>());
-      }
+      const auto b                        = spectral_rad_bkg_jac[fs];
+      auto       s                        = spectral_rad_jac[fs];
+      for (Index iv = 0; iv < s.nrows(); iv++)
+        for (Index ix = 0; ix < s.ncols(); ix++) s[iv, ix] = background_transmittance[iv] * b[iv, ix];
     }
   }
 }
@@ -474,7 +469,7 @@ void spectral_radSinglePathEmissionFrequencyLoop(StokvecVector&                 
         single_nlte_srcvec_jac_path[i] = spectral_propmat_path[i].dnlte[joker, f];
       }
 
-      single_rad_jac = spectral_rad_jac[joker, f];
+      single_rad_jac = spectral_rad_jac[f];
 
       single_radFromPropagation(single_rad,
                                 single_rad_jac,
@@ -496,7 +491,7 @@ void spectral_radSinglePathEmissionFrequencyLoop(StokvecVector&                 
                                 atm_field,
                                 hse_derivative);
 
-      spectral_rad_jac[joker, f] = single_rad_jac;
+      spectral_rad_jac[f] = single_rad_jac;
     } catch (std::exception& e) {
 #pragma omp critical
       if (error.empty()) error = e.what();
@@ -712,7 +707,7 @@ void spectral_radClearskyEmissionFrequencyDependentPropagation(const Workspace& 
 
   const Size nf = freq_grid.size();
   spectral_rad.resize(nf);
-  spectral_rad_jac.resize(jac_targets.x_size(), nf);
+  spectral_rad_jac.resize(nf, jac_targets.x_size());
   spectral_rad = 0.0;
   spectral_ray_path.clear();
   spectral_ray_path.resize(nf);
@@ -745,7 +740,7 @@ void spectral_radClearskyEmissionFrequencyDependentPropagation(const Workspace& 
                                             hse_derivative,
                                             N);
 
-      spectral_rad_jac[joker, f] = single_rad_jac;
+      spectral_rad_jac[f] = single_rad_jac;
     } catch (std::exception& e) {
 #pragma omp critical
       if (error.empty()) { error = arts::format("Fail at index {}:\n{}", f, e.what()); }
@@ -770,15 +765,14 @@ void single_radFromVector(Stokvec&             single_rad,
                           const Index&         f) try {
   ARTS_TIME_REPORT
 
-  if (spectral_rad.ncols() < f or spectral_rad_jac.ncols() < f)
+  if (spectral_rad.ncols() < f or spectral_rad_jac.nrows() < f)
     arts::user_error(
         R"(Index f={} is out of bounds for spectral_rad with shape {:B,} and spectral_rad_jac with shape {:B,})",
         f,
         spectral_rad.shape(),
         spectral_rad_jac.shape());
 
-  single_rad = spectral_rad[f];
-  single_rad_jac.resize(spectral_rad_jac.nrows());
-  single_rad_jac = spectral_rad_jac[joker, f];
+  single_rad     = spectral_rad[f];
+  single_rad_jac = spectral_rad_jac[f];
 }
 ARTS_METHOD_ERROR_CATCH

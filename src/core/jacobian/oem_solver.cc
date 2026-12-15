@@ -35,7 +35,7 @@ Vector matrix_multiply(const StridedConstMatrixView& A, const Vector& v) {
 }
 
 bool finite(const Vector& v) {
-  return std::ranges::all_of(v, [](Numeric value) { return std::isfinite(value); });
+  return stdr::all_of(v, [](Numeric value) { return std::isfinite(value); });
 }
 
 ConjugateGradient make_cg(const LinearSolverSettings& settings) {
@@ -334,7 +334,7 @@ Vector StateSystem::solve(const Vector& b, Numeric lambda) {
   }
 
   converged = true;
-  if (std::ranges::all_of(b, [](Numeric value) { return value == 0.0; })) return b;
+  if (stdr::all_of(b, [](Numeric value) { return value == 0.0; })) return b;
 
   // H and H + lambda D are symmetric positive definite: Cholesky factors use the lower triangle.
   if (not dense_hessian) dense_hessian = normal_equations_matrix(K, Se, Sa);
@@ -477,7 +477,7 @@ Vector LevenbergMarquardt::step(const Vector& x, const Vector& g, StepSystem& B,
   }
 
   Vector zero(x.size(), 0.0);
-  if (std::ranges::all_of(g, [](Numeric value) { return value == 0.0; })) {
+  if (stdr::all_of(g, [](Numeric value) { return value == 0.0; })) {
     lambda = 0.0;
     stop   = LMStopReason::Stationary;
     ++step_count;

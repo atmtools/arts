@@ -28,23 +28,6 @@ calculations that are happening deep in your ARTS method calls.
           {R"--(No absorption.  The propagation matrix, the non-LTE source vector, and their derivatives are all zero.)--"},
   };
 
-  wsa_data["spectral_propmat_and_atm_path_agenda"] = {
-      .desc =
-          R"--(Computes several path parameters along the path.
-
-The main use of this agenda is to allow adapting the path points
-based on spectral parameters.
-)--",
-      .output       = {"spectral_propmat_path", "freq_grid_path", "freq_wind_shift_jac_path", "atm_path", "ray_path"},
-      .input        = {"ray_path", "jac_targets", "freq_grid", "atm_field", "surf_field"},
-      .enum_options = {"Default", "AdaptiveHalfPath", "Profile2Path"},
-      .enum_desc =
-          {R"--(The atmosphere of each point of *ray_path* is that of *atm_field*, and its frequencies are *freq_grid* shifted by the wind there.  *spectral_propmat_agenda* computes the propagation matrices of every point.  *ray_path* is kept as it is.)--",
-           R"--(As ``Default``, but points are added to *ray_path* where a step is optically too thick, see *spectral_propmat_pathAddAdaptiveHalfPath*.)--",
-           R"--(The path data are taken from a profile computed beforehand by *ProfileFromAltitude*, see *Profile2Path*.  *ray_path* is kept as it is.)--"},
-      .enum_default = "Default",
-  };
-
   wsa_data["single_propmat_agenda"] = {
       .desc =
           R"--(Computes the propagation matrix, the non-LTE source vector, the dispersion, and their derivatives.
@@ -179,10 +162,10 @@ agenda; *measurement_vecFromRayPaths* calls it for the paths of
 *measurement_ray_paths*.  Rays that start within the calculation, such as the
 sky that a surface reflects, are computed by *spectral_rad_observer_agenda*.
 
-It may add points to *ray_path*, e.g., where a step is optically too thick,
-so it returns the path along which it computed the radiance.
+*ray_path* is used as it is.  Points where a step is optically too thick are
+added when the path is made, see *ray_pathFillGeometricByAbsorption*.
 )--",
-      .output       = {"spectral_rad", "spectral_rad_jac", "ray_path"},
+      .output       = {"spectral_rad", "spectral_rad_jac"},
       .input        = {"freq_grid",
                        "jac_targets",
                        "ray_path",
@@ -192,10 +175,10 @@ so it returns the path along which it computed the radiance.
                        "atm_spectral_field",
                        "surf_spectral_field",
                        "subsurf_spectral_field"},
-      .enum_options = {"Emission", "EmissionAdaptiveHalfsteps", "EmissionProfile2Path"},
+      .enum_options = {"Emission", "EmissionModelDerivatives", "EmissionProfile2Path"},
       .enum_desc =
-          {R"--(Clear-sky emission along *ray_path*, see *spectral_radClearskyEmission*.  *spectral_propmat_and_atm_path_agenda* gives the path data.)--",
-           R"--(Clear-sky emission along *ray_path*, with points added where a step is optically too thick, see *spectral_propmat_pathAddAdaptiveHalfPath*.  The radiance is computed one frequency at a time, see *spectral_radSinglePathEmissionFrequencyLoop*.)--",
+          {R"--(Clear-sky emission along *ray_path*, see *spectral_radClearskyEmission*.)--",
+           R"--(Clear-sky emission along *ray_path*, with the derivatives of the atmosphere of the path kept, see *spectral_radClearskyEmissionModelDerivatives*.  Use it where the atmospheric Jacobian targets include the inputs of an *AtmModelField*.)--",
            R"--(Clear-sky emission along *ray_path*, with the path data taken from a profile computed beforehand by *ProfileFromAltitude*, see *Profile2Path*.  Points of the path between the altitudes of *alt_grid*, such as the tangent points of limb paths, are computed by *spectral_propmat_agenda*.  The radiance is computed a few frequencies at a time, see *spectral_radStepByStepEmissionFromPropmat*.)--"},
       .enum_default = "Emission",
   };

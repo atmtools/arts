@@ -52,8 +52,18 @@ def by_paths():
     return np.array(ws.measurement_vec), np.array(ws.measurement_jac)
 
 
-for option in ("Emission", "EmissionAdaptiveHalfsteps"):
-    ws.spectral_rad_path_agendaSet(option=option)
+# The paths filled where a step is optically too thick are cached with their added points, so both routes use them
+ws.freq_grid = f
+ws.alt_grid = np.linspace(0, 100e3, 101)
+ws.lat = 0.0
+ws.lon = 0.0
+ws.absorption_estimate_operatorFromAltitude()
+
+npoints = []
+for option in (0.0, 0.1):
+    ws.ray_path_observer_agendaSetGeometric(max_tau=option, min_stepsize=10.0)
+    ws.measurement_ray_pathsFromSensor()
+    npoints.append(sum(len(path) for paths in ws.measurement_ray_paths for path in paths))
     for kernel_case in range(2):
         if kernel_case == 1:
             # The cached paths are those of the atmosphere before; a temperature does not move a geometric path
@@ -63,3 +73,5 @@ for option in ("Emission", "EmissionAdaptiveHalfsteps"):
         assert np.any(J_agenda != 0)
         assert np.allclose(y_paths, y_agenda, rtol=1e-12, atol=0), (option, np.abs(y_paths - y_agenda).max())
         assert np.allclose(J_paths, J_agenda, rtol=1e-10, atol=1e-14), (option, np.abs(J_paths - J_agenda).max())
+
+assert npoints[1] > npoints[0], f"The filling by absorption must add points, the paths have {npoints} points"

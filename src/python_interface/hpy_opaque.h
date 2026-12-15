@@ -9,6 +9,8 @@ NB_MAKE_OPAQUE(Array<SpecmatMatrix>);
 NB_MAKE_OPAQUE(Array<lagrange_interp::lag_t<-1, lagrange_interp::loncross>>);
 NB_MAKE_OPAQUE(std::unordered_map<std::string, Wsv>);
 NB_MAKE_OPAQUE(QuantumLevel);
+NB_MAKE_OPAQUE(AtmKeyedFlatWeights);
+NB_MAKE_OPAQUE(ArrayOfAtmKeyedFlatWeights);
 NB_MAKE_OPAQUE(QuantumState);
 NB_MAKE_OPAQUE(FileType);
 NB_MAKE_OPAQUE(std::vector<Jacobian::AtmTarget>);

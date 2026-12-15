@@ -269,7 +269,7 @@ void spectral_rad_scat_pathSunsFirstOrderRayleigh(const Workspace& ws,
                                                   const AscendingGrid&       freq_grid,
                                                   const AtmField&            atm_field,
                                                   const SurfaceField&        surf_field,
-                                                  const Agenda&              spectral_propmat_and_atm_path_agenda,
+                                                  const Agenda&              spectral_propmat_agenda,
                                                   const TransmittanceOption& rte_option,
                                                   const Numeric&             depolarization_factor,
                                                   const Index&               hse_derivative) try {
@@ -289,7 +289,7 @@ void spectral_rad_scat_pathSunsFirstOrderRayleigh(const Workspace& ws,
   StokvecVector       spectral_rad{};
   StokvecMatrix       spectral_rad_jac{};
   StokvecVector       spectral_rad_bkg{};
-  const StokvecMatrix spectral_rad_bkg_jac(0, nf);
+  const StokvecMatrix spectral_rad_bkg_jac(nf, 0);
 
   spectral_rad_scat_path.resize(np);
   for (auto& p : spectral_rad_scat_path) {
@@ -310,7 +310,7 @@ void spectral_rad_scat_pathSunsFirstOrderRayleigh(const Workspace& ws,
       const auto& suns_path             = ray_path_suns_path[ip];
 
       for (Size isun = 0; isun < nsuns; isun++) {
-        auto        sun_path = suns_path[isun];
+        const auto& sun_path = suns_path[isun];
         const auto& sun      = suns[isun];
 
         spectral_radSunOrCosmicBackground(spectral_rad_bkg, freq_grid, sun_path, sun, surf_field);
@@ -318,12 +318,12 @@ void spectral_rad_scat_pathSunsFirstOrderRayleigh(const Workspace& ws,
         spectral_radClearskyBackgroundTransmission(ws,
                                                    spectral_rad,
                                                    spectral_rad_jac,
-                                                   sun_path,
                                                    atm_field,
                                                    freq_grid,
                                                    jac_targets,
+                                                   sun_path,
                                                    rte_option,
-                                                   spectral_propmat_and_atm_path_agenda,
+                                                   spectral_propmat_agenda,
                                                    spectral_rad_bkg,
                                                    spectral_rad_bkg_jac,
                                                    surf_field,
@@ -362,9 +362,9 @@ void spectral_rad_scat_pathSunsFirstOrder(const Workspace&                      
                                           const AtmSpectralField&                          atm_spectral_field,
                                           const SurfaceField&                              surf_field,
                                           const ArrayOfScatteringSpecies&                  scattering_species,
-                                          const Agenda&              spectral_propmat_and_atm_path_agenda,
-                                          const TransmittanceOption& rte_option,
-                                          const Index&               hse_derivative) try {
+                                          const Agenda&                                    spectral_propmat_agenda,
+                                          const TransmittanceOption&                       rte_option,
+                                          const Index&                                     hse_derivative) try {
   ARTS_TIME_REPORT
 
   if (jac_targets.x_size()) arts::user_error("Cannot have any Jacobian targets");
@@ -392,7 +392,7 @@ void spectral_rad_scat_pathSunsFirstOrder(const Workspace&                      
       StokvecVector       spectral_rad;
       StokvecMatrix       spectral_rad_jac;
       StokvecVector       spectral_rad_bkg;
-      const StokvecMatrix spectral_rad_bkg_jac(0, nf);
+      const StokvecMatrix spectral_rad_bkg_jac(nf, 0);
 
       const auto& ray_point = ray_path[ip];
       const auto  atm_point = atm_field.at(ray_point.pos);
@@ -400,19 +400,19 @@ void spectral_rad_scat_pathSunsFirstOrder(const Workspace&                      
           atm_spectral_field.at(freq_grid, ray_point.pos[0], ray_point.pos[1], ray_point.pos[2]);
 
       for (Size isun = 0; isun < nsuns; ++isun) {
-        auto        sun_path = ray_path_suns_path[ip][isun];
+        const auto& sun_path = ray_path_suns_path[ip][isun];
         const auto& sun      = suns[isun];
 
         spectral_radSunOrCosmicBackground(spectral_rad_bkg, freq_grid, sun_path, sun, surf_field);
         spectral_radClearskyBackgroundTransmission(ws,
                                                    spectral_rad,
                                                    spectral_rad_jac,
-                                                   sun_path,
                                                    atm_field,
                                                    freq_grid,
                                                    jac_targets,
+                                                   sun_path,
                                                    rte_option,
-                                                   spectral_propmat_and_atm_path_agenda,
+                                                   spectral_propmat_agenda,
                                                    spectral_rad_bkg,
                                                    spectral_rad_bkg_jac,
                                                    surf_field,

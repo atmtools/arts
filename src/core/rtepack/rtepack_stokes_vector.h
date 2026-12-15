@@ -124,6 +124,20 @@ using stokvec_vector            = matpack::data_t<stokvec, 1>;
 using stokvec_vector_view       = matpack::view_t<stokvec, 1>;
 using stokvec_vector_const_view = matpack::view_t<const stokvec, 1>;
 
+/** Makes y = alpha * A * x + beta * y, with A the same for all Stokes components
+ *
+ * With beta zero, y is only written, so its earlier values may be anything.
+ *
+ * @param[out] y May not point at the same data as x
+ * @param A Any sparse matrix
+ * @param x Any vector
+ */
+void mult(stokvec_vector_view              y,
+          const Sparse                    &A,
+          const stokvec_vector_const_view &x,
+          Numeric                          alpha = 1.0,
+          Numeric                          beta  = 0.0);
+
 using stokvec_matrix            = matpack::data_t<stokvec, 2>;
 using stokvec_matrix_view       = matpack::view_t<stokvec, 2>;
 using stokvec_matrix_const_view = matpack::view_t<const stokvec, 2>;

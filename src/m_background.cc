@@ -115,14 +115,14 @@ void spectral_radSurfaceBlackbody(StokvecVector&              spectral_rad,
 
       for (Size i = 0; i < freq_grid.size(); i++) {
         const Numeric dBdt = dplanck_dt(freq_grid[i], t);
-        for (const auto& w : weights) { spectral_rad_jac[w.first + target.x_start, i] += w.second * Stokvec{dBdt}; }
+        for (const auto& w : weights) { spectral_rad_jac[i, w.first + target.x_start] += w.second * Stokvec{dBdt}; }
       }
     }
   }
 }
 
 void spectral_radDefaultTransmission(StokvecVector&         spectral_rad,
-                                     StokvecMatrix&         spectral_rad_bkg,
+                                     StokvecMatrix&         spectral_rad_jac,
                                      const AscendingGrid&   freq_grid,
                                      const JacobianTargets& jac_targets) {
   ARTS_TIME_REPORT
@@ -130,8 +130,8 @@ void spectral_radDefaultTransmission(StokvecVector&         spectral_rad,
   const Index nf = freq_grid.size();
   const Index nq = jac_targets.x_size();
 
-  spectral_rad_bkg.resize(nq, nf);
-  spectral_rad_bkg = 0.0;
+  spectral_rad_jac.resize(nf, nq);
+  spectral_rad_jac = 0.0;
 
   spectral_rad.resize(nf);
   spectral_rad = 1;

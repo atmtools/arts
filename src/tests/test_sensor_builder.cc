@@ -20,7 +20,7 @@ void assert_close(Numeric actual, Numeric expected, Numeric tol, std::string_vie
 //! The rows and columns of the weights of an element
 std::pair<std::vector<Size>, std::vector<Size>> rows_and_cols(const sensor::SparseStokvecMatrix& w) {
   std::vector<Size> rows, cols;
-  for (const auto& e : w) {
+  for (const auto& e : w.entries()) {
     rows.push_back(e.irow);
     cols.push_back(e.icol);
   }
@@ -180,9 +180,13 @@ void test_geometry_index() try {
 
     for (Size k = 0; k < got.size(); k++) {
       const auto& [element, begin, end] = expected[ip][k];
-      const auto& all                   = sensor.elements[element].vector();
-      if (got[k].element != element or got[k].weights.data() != all.data() + begin or
-          got[k].weights.size() != end - begin)
+      const auto all                    = sensor.elements[element].runs();
+      const auto runs                   = got[k].weights.runs;
+      if (got[k].element != element or
+          got[k].weights.values.data() != sensor.elements[element].values().data_handle() or runs.empty() or
+          runs.data() < all.data() or runs.data() + runs.size() > all.data() + all.size() or
+          stdr::any_of(runs, [ip](const auto& r) { return r.ip != ip; }) or runs.front().start != begin or
+          runs.back().start + runs.back().n != end)
         arts::user_error(
             "Entry {} of geometry {} must be the weights {} to {} of element {}", k, ip, begin, end, element);
     }
@@ -403,9 +407,10 @@ void test_sensor_builder_moving_placement() try {
       for (Size k = 0; k < 3; k++) n += still.elements[2 * (3 * o + k) + c].size();
       if (w.size() != n) arts::user_error("Element {} must hold the weights of its 3 sub-placements", 2 * o + c);
 
-      auto it = w.begin();
+      const auto entries = w.entries();
+      auto       it      = entries.begin();
       for (Size k = 0; k < 3; k++) {
-        for (const auto& v : still.elements[2 * (3 * o + k) + c]) {
+        for (const auto& v : still.elements[2 * (3 * o + k) + c].entries()) {
           if (it->irow != v.irow or it->icol != v.icol)
             arts::user_error("Element {} must weight the sub-placements' lines of sight in order", 2 * o + c);
           for (Size s = 0; s < 4; s++) assert_close(it->data[s], v.data[s] / 3.0, 1e-15, "sub-placement weight");
@@ -464,9 +469,9 @@ void test_sensor_builder_moving_attitude() try {
   }
 
   std::vector<Stokvec> halfway, rolled;
-  for (const auto& w : rolling.elements[0])
+  for (const auto& w : rolling.elements[0].entries())
     if (w.irow >= n and w.irow < 2 * n) halfway.push_back(w.data);
-  for (const auto& w : still.elements[0]) rolled.push_back(w.data);
+  for (const auto& w : still.elements[0].entries()) rolled.push_back(w.data);
   if (halfway.size() != rolled.size()) arts::user_error("The halfway sub-placement must weight every line of sight");
   for (Size i = 0; i < rolled.size(); i++)
     for (Size s = 0; s < 4; s++)

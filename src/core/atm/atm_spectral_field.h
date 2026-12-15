@@ -92,14 +92,12 @@ struct SpectralData {
    *
    * Every point has its own frequencies, see field_concepts.h.
    */
-  void at(MatrixView      values,
-          ConstMatrixView freqs,
-          ConstVectorView alt,
-          ConstVectorView lat,
-          ConstVectorView lon) const;
+  void at(
+      MatrixView values, ConstMatrixView freqs, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const;
 
   //! Flat weights at a frequency and position, into weights, which is cleared first to reuse its allocation; zero weights are left out
-  void flat_weight(FlatWeights &weights, const Numeric frq, const Numeric alt, const Numeric lat, const Numeric lon) const;
+  void flat_weight(
+      FlatWeights &weights, const Numeric frq, const Numeric alt, const Numeric lat, const Numeric lon) const;
 
   //! Flat weights at the frequency frq[i] of each point i at (alt[i], lat[i], lon[i]), into weights[i]
   void flat_weight(std::vector<FlatWeights> &weights,

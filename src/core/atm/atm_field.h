@@ -14,7 +14,10 @@
 #include <quantum.h>
 #include <species.h>
 
+#include <span>
 #include <stdexcept>
+#include <tuple>
+#include <vector>
 
 AtmKey to_wind(const String &);
 AtmKey to_mag(const String &);
@@ -46,6 +49,36 @@ bool is_wind(const KeyVal &);
 
 //! returns whether the key is a temperature key
 bool is_temperature(const KeyVal &);
+
+//! The derivative of a value at a point with respect to stored values: their key, flat index into its flat_view(), and weight
+using KeyedFlatWeights = std::vector<std::tuple<KeyVal, Index, Numeric>>;
+
+//! The values of a model at points, and the derivatives of each value if asked for, see ModelField
+struct ModelValues {
+  //! The value at each point
+  Vector values;
+
+  //! The derivatives of the value at each point, with respect to the stored values of the data the model reads
+  std::vector<KeyedFlatWeights> derivatives;
+};
+
+/** Data that a model gives from the data of other keys of the field
+ *
+ * Such as a temperature from the densities and conductivities that a thermal model takes.  It is functional data,
+ * but only the field evaluates it, as the model reads the data of the inputs from the field: model(alt, lat, lon,
+ * field, derivatives) gives the values at the points and, if derivatives, the derivatives of each value with respect
+ * to the stored values of the inputs, so that a retrieval of the inputs includes their effect through this data.
+ */
+struct ModelField {
+  //! The keys of the field whose data the model reads
+  std::vector<KeyVal> inputs;
+
+  //! The model
+  AtmModelOperator model;
+
+  //! Throws, as only the field evaluates the model, see ModelField
+  Vector operator()(ConstVectorView, ConstVectorView, ConstVectorView) const;
+};
 
 template <typename T>
 concept ListKeyType = requires(T a) {
@@ -161,7 +194,7 @@ struct Point {
 //! reconsider...
 using FunctionalDataNumeric = ternary::Geodetic3FunctionalNumeric;
 using FunctionalData        = Geodetic3Operator;
-using FieldData      = std::variant<GeodeticField3, IrregularSphericalData3, Numeric, FunctionalData>;
+using FieldData             = std::variant<GeodeticField3, IrregularSphericalData3, Numeric, FunctionalData>;
 
 template <typename T>
 concept isGeodeticField3 = std::is_same_v<std::remove_cvref_t<T>, GeodeticField3>;
@@ -248,7 +281,10 @@ struct Data {
    *
    * weights is resized to the points, and each list cleared first, so a caller reuses its allocations.
    */
-  void flat_weight(std::vector<FlatWeights> &weights, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const;
+  void flat_weight(std::vector<FlatWeights> &weights,
+                   ConstVectorView           alt,
+                   ConstVectorView           lat,
+                   ConstVectorView           lon) const;
 
   [[nodiscard]] bool ok() const;
 
@@ -306,6 +342,18 @@ struct Field final {
   //! Compute the values at a single point
   //! The points, point i at (alt[i], lat[i], lon[i]), the values of each key at all points at once
   [[nodiscard]] Array<Point> at(ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const;
+
+  /** As at(alt, lat, lon), and the derivatives of the values of the keys at the points, into derivatives
+   *
+   * derivatives[k][i] is the derivative of the value of keys[k] at point i with respect to the stored values of the
+   * field: its own flat weights, or, for the data of a model, the derivatives with respect to the stored values of
+   * the inputs of the model, which the model gives with its values in the same call, see ModelField.
+   */
+  [[nodiscard]] Array<Point> at(ConstVectorView                             alt,
+                                ConstVectorView                             lat,
+                                ConstVectorView                             lon,
+                                std::vector<std::vector<KeyedFlatWeights>> &derivatives,
+                                std::span<const KeyVal>                     keys) const;
 
   [[nodiscard]] Point at(const Numeric alt, const Numeric lat, const Numeric lon) const;
 
@@ -388,6 +436,12 @@ using AtmPoint          = Atm::Point;
 using ArrayOfAtmPoint   = Array<AtmPoint>;
 using AtmFunctionalData = Atm::FunctionalData;
 using AtmData           = Atm::Data;
+using AtmModelField     = Atm::ModelField;
+using AtmModelValues    = Atm::ModelValues;
+
+using AtmKeyedFlatWeights               = Atm::KeyedFlatWeights;
+using ArrayOfAtmKeyedFlatWeights        = Array<AtmKeyedFlatWeights>;
+using ArrayOfArrayOfAtmKeyedFlatWeights = Array<ArrayOfAtmKeyedFlatWeights>;
 
 template <> struct xml_io_stream_name<AtmKeyVal> {
   static constexpr std::string_view name = "AtmKeyVal"sv;

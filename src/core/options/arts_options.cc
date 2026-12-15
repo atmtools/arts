@@ -491,9 +491,11 @@ of the estimates below.  It depends on the agenda, and often dominates.
 the geometry the core simulates: :math:`32(J+1)F` bytes per core.  Besides the
 agenda calls, it searches the weights of every element for every geometry,
 :math:`GE` searches per sensor, and it sums the weights, :math:`W(J+1)`
-products per sensor, one core at a time.  It uses the least memory, but its
-searches can dominate when a sensor has both many geometries and many
-elements, and the agenda calls are cheap.
+products per sensor.  Each core adds the sums of its geometry to
+*measurement_vec* and *measurement_jac* itself, with one atomic addition per
+value when more than one core runs, so it keeps nothing more.  It uses the
+least memory, but its searches can dominate when a sensor has both many
+geometries and many elements, and the agenda calls are cheap.
 
 "High Performance" keeps the spectral radiance and its Jacobian of every
 geometry of every sensor: :math:`32(J+1)GF` bytes per sensor.  It sums the
@@ -520,15 +522,17 @@ all sensors, :math:`F` in a per-core term is that of the sensor with the most
 frequencies, and :math:`E_g` is the most elements with weights at one
 geometry.
 
-- "Low Memory": memory :math:`32(J+1)FC` bytes, linear in :math:`C`.  Its
-  :math:`S` is its :math:`GE` searches and :math:`B`, so its time is about
-  :math:`\max((A + S)/C, S)`.  It stops gaining from more cores at about
-  :math:`C = A/S`.
+- "Low Memory": memory :math:`32(J+1)FC` bytes, linear in :math:`C`.  It has
+  no :math:`S`, as its searches and its summing run on all cores, so its time
+  is about :math:`(A + T + B')/C`, with :math:`T` the time of its :math:`GE`
+  searches and :math:`B'` that of summing with atomic additions.  :math:`B'` is
+  longer than :math:`B`, as each value is summed over the weights of its element
+  before it is added, which reads the Jacobian with a stride.
 - "Indexed": memory :math:`(32F + 8E_g)(J+1)C` bytes plus its lists, linear in
   :math:`C` and a little steeper than "Low Memory".  Its :math:`S` is its
   :math:`P(J+1)` additions, so its time is about :math:`\max((A + B + S)/C,
   S)`, plus reading every weight once for the lists.  It stops gaining at about
-  :math:`C = (A + B)/S`, later than "Low Memory", as its :math:`S` is smaller.
+  :math:`C = (A + B)/S`.
 - "High Performance": memory :math:`32(J+1)GF` bytes, constant in :math:`C`.
   It has no :math:`S`, so its time is about :math:`(A + B)/C`, and it keeps
   gaining from more cores.

@@ -374,16 +374,15 @@ Sensor GriddedAntennaPattern::operator()(std::span<const Channel> channels,
     const auto  nfreq = static_cast<Size>(stdr::count_if(channel_weights, [](Numeric w) { return w != 0.0; }));
 
     // In order of line of sight and then frequency, which keeps the weights sorted
-    auto& weight_matrix = elements.emplace_back();
-    weight_matrix.resize(antenna_geom.size(), q.freq_grid.size(), nbeam * nfreq);
-    auto weight = weight_matrix.begin();
+    auto& weight_matrix = elements.emplace_back(antenna_geom.size(), q.freq_grid.size());
+    weight_matrix.reserve(nbeam, nbeam * nfreq);
     for (Size i = 0; i < antenna_geom.size(); ++i) {
       if (beam[i] == 0.0) continue;
 
       const Stokvec sample_response = antenna_geom[i].basis_from_boresight * responses[ichan];
       for (Size j = 0; j < channel_weights.size(); j++) {
         if (channel_weights[j] == 0.0) continue;
-        *weight++ = {.irow = i, .icol = columns[j], .data = channel_weights[j] * beam[i] * sample_response};
+        weight_matrix.push_back(i, columns[j], channel_weights[j] * beam[i] * sample_response);
       }
     }
   }
@@ -507,16 +506,15 @@ Sensor GaussianRectangularAntenna::operator()(std::span<const Channel> channels,
     const auto  nfreq = static_cast<Size>(stdr::count_if(channel_weights, [](Numeric w) { return w != 0.0; }));
 
     // In order of line of sight and then frequency, which keeps the weights sorted
-    auto& weight_matrix = elements.emplace_back();
-    weight_matrix.resize(nlos, q.freq_grid.size(), nbeam * nfreq);
-    auto weight = weight_matrix.begin();
+    auto& weight_matrix = elements.emplace_back(nlos, q.freq_grid.size());
+    weight_matrix.reserve(nbeam, nbeam * nfreq);
     for (Size i = 0; i < nlos; ++i) {
       if (beam[i] == 0.0) continue;
 
       const Stokvec sample_response = basis[i] * responses[ichan];
       for (Size j = 0; j < channel_weights.size(); j++) {
         if (channel_weights[j] == 0.0) continue;
-        *weight++ = {.irow = i, .icol = columns[j], .data = channel_weights[j] * beam[i] * sample_response};
+        weight_matrix.push_back(i, columns[j], channel_weights[j] * beam[i] * sample_response);
       }
     }
   }
@@ -575,14 +573,13 @@ Sensor GaussianAiryAntenna::operator()(std::span<const Channel> channels,
     }
 
     // In order of line of sight and then frequency, which keeps the weights sorted
-    auto& weight_matrix = elements.emplace_back();
-    weight_matrix.resize(antenna_geom.size(), q.freq_grid.size(), count);
-    auto weight = weight_matrix.begin();
+    auto& weight_matrix = elements.emplace_back(antenna_geom.size(), q.freq_grid.size());
+    weight_matrix.reserve(antenna_geom.size(), count);
     for (Size i = 0; i < antenna_geom.size(); ++i) {
       const Stokvec sample_response = antenna_geom[i].basis_from_boresight * responses[ichan];
       for (Size j = 0; j < channel_weights.size(); j++) {
         if (channel_weights[j] == 0.0 or beam[j, i] == 0.0) continue;
-        *weight++ = {.irow = i, .icol = columns[j], .data = channel_weights[j] * beam[j, i] * sample_response};
+        weight_matrix.push_back(i, columns[j], channel_weights[j] * beam[j, i] * sample_response);
       }
     }
   }

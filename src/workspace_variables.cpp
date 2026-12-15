@@ -317,6 +317,22 @@ Usage: Output of radiative transfer methods.
       .dims = {"NPATH"},
   };
 
+  wsv_data["atm_path_derivatives"] = {
+      .desc = R"--(The derivatives of the atmospheric values along the propagation path.
+
+Element ``[x, ip * nt + it]`` is the derivative of the value of the Jacobian target at
+target position ``it`` at path point ``ip`` with respect to element ``x`` of the state, for
+the ``nt`` targets of *jac_targets*.  For a key that a model gives from other keys of
+*atm_field* (see *AtmModelField*), these are the derivatives the model gives with respect
+to the stored values of its inputs, from the same call that gives its values.
+
+The columns of the targets that are not atmospheric are empty.
+
+Usage: Output of *atm_pathFromPathWithDerivatives*.
+)--",
+      .type = "Sparse",
+  };
+
   wsv_data["atm_point"] = {
       .desc =
           R"--(An atmospheric point in ARTS.
@@ -561,9 +577,11 @@ will lead to undefined behavior with possibly bad values being computed.
 
   wsv_data["spectral_rad_bkg_jac"] = {
       .desc = R"--(Spectral radiance derivative from the background
+
+The same layout as *spectral_rad_jac*.
 )--",
       .type = "StokvecMatrix",
-      .dims = {"NSTATE", "NFREQ"},
+      .dims = {"NFREQ", "NSTATE"},
   };
 
   wsv_data["spectral_rad_field"] = {
@@ -579,11 +597,12 @@ will lead to undefined behavior with possibly bad values being computed.
       .desc =
           R"--(Jacobian of *spectral_rad* with respect to *jac_targets*.
 
-The size of this variable should be the local *jac_targets* as rows times the
-size of the local *spectral_rad* as columns.
+The size of this variable should be the size of the local *spectral_rad* as rows
+times the local *jac_targets* as columns.  Element ``[f, x]`` is the derivative
+of the spectral radiance at frequency ``f`` with respect to state element ``x``.
 )--",
       .type = "StokvecMatrix",
-      .dims = {"NSTATE", "NFREQ"},
+      .dims = {"NFREQ", "NSTATE"},
   };
 
   wsv_data["spectral_rad_jac_path"] = {
@@ -791,6 +810,28 @@ Parameters
 ----------
 gravity : Vector
     The gravity in :math:`\textrm{m/s}^2`, the output.
+alt : Vector
+    Altitude in meters.
+lat : Vector
+    Latitude in degrees.
+lon : Vector
+    Longitude in degrees.
+)--",
+      .type = "Geodetic3Operator",
+  };
+
+  wsv_data["absorption_estimate_operator"] = {
+      .desc = R"--(An estimate of the absorption coefficient, to make the steps of a path optically thin.
+
+Usage: absorption = *absorption_estimate_operator* ( *alt*, *lat*, *lon* ), all lists of the
+same length, one element per point.
+
+It is the same for all frequencies, so it should be the largest absorption
+coefficient of the frequencies of the calculation, in :math:`\textrm{m}^{-1}`.
+See *ray_pathFillGeometricByAbsorption*.
+
+Parameters
+----------
 alt : Vector
     Altitude in meters.
 lat : Vector

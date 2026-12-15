@@ -115,12 +115,8 @@ problem problem_from_path(const ArrayOfPropagationPathPoint& ray_path,
   const auto [alt, lat, lon] = path::coordinates(ray_path);
   const auto spectral        = atm_spectral_field.at(Matrix(nlev, 1, p.frequency), alt, lat, lon);
   for (Index i = 0; i < nlev; i++) {
-    level.push_back(scattering_optics(scattering_species,
-                                      atm_path[i],
-                                      spectral[i],
-                                      p.frequency,
-                                      degree,
-                                      settings.normalisation_tolerance));
+    level.push_back(scattering_optics(
+        scattering_species, atm_path[i], spectral[i], p.frequency, degree, settings.normalisation_tolerance));
   }
 
   for (Index l = 0; l < nlay; l++) {
