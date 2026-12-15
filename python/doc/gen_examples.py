@@ -241,7 +241,7 @@ def from_list(lst, path, save_path, with_plots):
     otherfiles = [
         item
         for item in lst
-        if item.endswith(".xml") or item.endswith(".bin") or item.endswith(".nc")
+        if item.endswith(".xml") or item.endswith(".bin") or item.endswith(".nc") or item.endswith(".txt")
     ]
 
     # E.g., if it is a test-data folder, we can have no files
