@@ -102,7 +102,7 @@ void spectral_rad_jacAddPathPropagation(StokvecMatrix                     &spect
   }
 
   Sparse A(spectral_rad_jac.ncols(), np * nt);
-  A.insert_elements(weights.size(), state, point_target, Vector{std::move(weights)});
+  A.insert_elements(weights.size(), state, point_target, ConstVectorView{weights});
   add_path_propagation(spectral_rad_jac, spectral_rad_jac_path, A);
 }
 ARTS_METHOD_ERROR_CATCH

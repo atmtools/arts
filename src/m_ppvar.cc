@@ -92,7 +92,7 @@ void atm_pathFromPathWithDerivatives(ArrayOfAtmPoint                   &atm_path
   }
 
   atm_path_derivatives = Sparse(jac_targets.x_size(), np * nt);
-  atm_path_derivatives.insert_elements(weights.size(), state, point_target, Vector{std::move(weights)});
+  atm_path_derivatives.insert_elements(weights.size(), state, point_target, ConstVectorView{weights});
 }
 ARTS_METHOD_ERROR_CATCH
 
