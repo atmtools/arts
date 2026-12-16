@@ -39,10 +39,21 @@ ws_copy = pa.Workspace.fromxml("workspace.xml")
 # %% netCDF via xarray
 ds = xr.Dataset({"tb": ("freq", np.asarray(ws.spectral_rad)[:, 0])}, coords={"freq": np.asarray(ws.freq_grid)})
 ds.to_netcdf("spectral_rad.nc")
-nc_copy = xr.open_dataset("spectral_rad.nc")
+with xr.open_dataset("spectral_rad.nc") as nc_copy:
+    nc_values = nc_copy.tb.values.copy()
 
-print("Original:  ", np.asarray(ws.spectral_rad)[:, 0])
-print("XML ascii: ", np.asarray(ascii_copy)[:, 0])
-print("XML binary:", np.asarray(binary_copy)[:, 0])
-print("Workspace: ", np.asarray(ws_copy.spectral_rad)[:, 0])
-print("netCDF:    ", nc_copy.tb.values)
+original = np.asarray(ws.spectral_rad)[:, 0]
+ascii_values = np.asarray(ascii_copy)[:, 0]
+binary_values = np.asarray(binary_copy)[:, 0]
+workspace_values = np.asarray(ws_copy.spectral_rad)[:, 0]
+
+print("Original:  ", original)
+print("XML ascii: ", ascii_values)
+print("XML binary:", binary_values)
+print("Workspace: ", workspace_values)
+print("netCDF:    ", nc_values)
+
+np.testing.assert_allclose(ascii_values, original)
+np.testing.assert_allclose(binary_values, original)
+np.testing.assert_allclose(workspace_values, original)
+np.testing.assert_allclose(nc_values, original)
