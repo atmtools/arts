@@ -1,12 +1,12 @@
 """
 Visualize the decomposed antenna and channel weights for different antenna patterns.
 
-An antenna at 15 Earth radii (altitude 49 R_earth above the surface at 0 km)
-looks nadir at the Earth.  This example compares GaussianProjectionSampler,
-GaussianAntenna, and GaussianRectangularAntenna by reporting the number of
-sampled lines of sight and plotting their pure (gain) weights, area (solid
-angle) weights, normalized beam weights, polarized weights, and channel
-frequency weights one by one.
+An antenna at 15 Earth radii from Earth's center (altitude 14 R_earth above
+the surface at 0 km) observes the nadir and the eastern limb.  This example
+compares GaussianProjectionSampler, GaussianAntenna, and
+GaussianRectangularAntenna by reporting the number of sampled lines of sight
+and plotting their pure (gain) weights, area (solid angle) weights, normalized
+beam weights, polarized weights, and channel frequency weights one by one.
 """
 
 import os
@@ -46,13 +46,16 @@ atm_y = float(np.degrees(np.arcsin((ell[1] + toa) / (ell[1] + pos[0]))))
 bore_los = [180.0 - limb_x, 90.0]
 roll = 30.0  # [deg]
 
-# Beam width [deg] (at 15 R_earth, the Earth's limb is ~1.15 deg from nadir)
+# Beam width [deg] (at 15 R_earth from Earth's center, the limb is ~3.8 deg
+# from nadir)
 std = 0.5
 max_std = 3.0 * std
 n = 36
 
-# Grids for GaussianProjectionSampler (full planetary disk)
-altitudes = np.append(-0.1, np.append(np.linspace(0.1, 99.9e3, 101), 100.1e3))
+# Grids for GaussianProjectionSampler (full planetary disk).  The endpoints are
+# padded slightly beyond the surface and TOA so the limb sampler includes both
+# boundary shells.
+altitudes = np.append(-0.1, np.append(np.linspace(0.1, toa - 0.1e3, 101), toa + 0.1e3))
 n_disk = n
 n_azi = n
 
@@ -94,12 +97,12 @@ chan_weights /= np.sum(chan_weights)
 print(f"Channel quadrature: {len(freq_grid)} frequency points")
 
 
-def to_tangent_xy(geometry, bore_za=180.0):
+def to_tangent_xy(geometry):
     """Project nadir-centered LOS angles onto local East/North offset [deg]."""
     arr = np.asarray(geometry)
     za = arr[:, 3]
     aa = arr[:, 4]
-    r = np.abs(bore_za - za)
+    r = np.abs(180.0 - za)
     x = r * np.sin(np.radians(aa))
     y = r * np.cos(np.radians(aa))
     return x, y
