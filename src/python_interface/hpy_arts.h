@@ -264,7 +264,7 @@ template <typename T, class... E> void boolean_compare(py::class_<T, E...>& c [[
   }
 }
 
-template <typename T, class... E> requires(WorkspaceGroup<T> or std::same_as<T, Size>)
+template <typename T, class... E> requires requires { PythonWorkspaceGroupInfo<T>::desc(); }
 void generic_interface(py::class_<ValueHolder<T>, E...>& c) {
   using U = ValueHolder<T>;
 
