@@ -22,7 +22,7 @@ ws.abs_speciesSet(species=["H2O-161"])
 ws.ReadCatalogData()
 ws.abs_bandsKeepID(id="H2O-161 ElecStateLabel X X v1 0 0 v2 0 0 v3 0 0", line=23)
 ws.abs_bandsSplitByLine()
-band = list(ws.abs_bands.values())[0]
+band = next(iter(ws.abs_bands.values()))
 
 # %% Atmosphere, surface, and a downlooking geometry
 ws.surf_fieldPlanet(option="Earth")

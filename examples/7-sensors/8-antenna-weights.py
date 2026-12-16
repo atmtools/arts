@@ -12,9 +12,9 @@ beam weights, polarized weights, and channel frequency weights one by one.
 import os
 
 import matplotlib.pyplot as plt
-from matplotlib.patches import Circle, Ellipse
 import numpy as np
 import pyarts3 as pa
+from matplotlib.patches import Circle, Ellipse
 
 sensors = pa.arts.sensors
 
@@ -59,7 +59,7 @@ altitudes = np.append(-0.1, np.append(np.linspace(0.1, toa - 0.1e3, 101), toa + 
 n_disk = n
 n_azi = n
 
-# Grids for GaussianAntenna (rings) 
+# Grids for GaussianAntenna (rings)
 zen_rings = np.linspace(0.0, max_std, n)
 azi_ring_size = n
 

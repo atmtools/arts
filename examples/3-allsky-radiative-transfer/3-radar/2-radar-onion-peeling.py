@@ -38,7 +38,7 @@ ws.ray_path_observer_agendaSetGeometric(max_step_option="step", add_crossings=1,
 ws.measurement_sensorsInit()
 ws.radar_range_limits = np.empty((0, 2))
 ws.measurement_sensorsAddSimpleRadar(pos=[10e3, 0, 0], los=[180, 0], range_bins=np.arange(250.0, 6e3, 500.0))
-radar = dict(transmitted_stokes=[1, 1, 0, 0], range_mode="Altitude", unit="Ze")
+radar = {"transmitted_stokes": [1, 1, 0, 0], "range_mode": "Altitude", "unit": "Ze"}
 z = np.arange(0.0, 10.001e3, 500.0)
 
 
