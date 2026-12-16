@@ -174,7 +174,7 @@ template <typename T> constexpr auto copycast(const ValueHolder<T>& x) {
     return py::float_(*x.val);
   } else if constexpr (std::same_as<String, T>) {
     return py::str(String{x}.c_str());
-  } else if constexpr (std::same_as<Index, T>) {
+  } else if constexpr (std::same_as<Index, T> or std::same_as<Size, T>) {
     return py::int_(*x.val);
   } else
     return py::object(*x.val);
@@ -264,7 +264,8 @@ template <typename T, class... E> void boolean_compare(py::class_<T, E...>& c [[
   }
 }
 
-template <WorkspaceGroup T, class... E> void generic_interface(py::class_<ValueHolder<T>, E...>& c) {
+template <typename T, class... E> requires(WorkspaceGroup<T> or std::same_as<T, Size>)
+void generic_interface(py::class_<ValueHolder<T>, E...>& c) {
   using U = ValueHolder<T>;
 
   c.def(py::init<>());

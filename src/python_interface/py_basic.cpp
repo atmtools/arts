@@ -75,6 +75,33 @@ void py_basic(py::module_& m) try {
           "A :class:`~numpy.ndarray` of the object.\n\n.. :class:`numpy.ndarray`");
   common_ndarray(ind);
 
+  py::class_<ValueHolder<Size>> siz(m, "Size");
+  value_holder_interface(siz);
+  generic_interface(siz);
+  using nd_size = py::ndarray<py::numpy, Size, py::ndim<0>, py::c_contig>;
+  siz.def(
+         "__array__",
+         [](ValueHolder<Size>& n, py::object dtype, py::object copy) -> std::variant<nd_size, py::object> {
+           std::array<size_t, 0> shape{};
+
+           auto np = py::module_::import_("numpy");
+           auto x  = nd_size(n.val.get(), 0, shape.data(), py::cast(&n));
+
+           if (not dtype.is_none()) { return np.attr("asarray")(x, "dtype"_a = dtype, "copy"_a = copy); }
+
+           if (copy.is_none() or not py::bool_(copy)) { return x.cast(py::rv_policy::automatic_reference); }
+           return x.cast(py::rv_policy::copy);
+         },
+         "dtype"_a.none() = py::none(),
+         "copy"_a.none()  = py::none(),
+         "Returns a :class:`~numpy.ndarray` of the object.")
+      .def_prop_rw(
+          "value",
+          [](py::object& x) { return x.attr("__array__")(); },
+          [](ValueHolder<Size>& a, const ValueHolder<Size>& b) { a = b; },
+          "A :class:`~numpy.ndarray` of the object.\n\n.. :class:`numpy.ndarray`");
+  common_ndarray(siz);
+
   auto aos = py::class_<ArrayOfString>(m, "ArrayOfString");
   value_holder_vector_interface(aos);
   generic_interface(aos);
