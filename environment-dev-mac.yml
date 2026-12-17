@@ -21,7 +21,7 @@ dependencies:
         - libmicrohttpd
         - llvm-openmp
         - matplotlib<3.12
-        - nanobind<=2.13
+        - nanobind=3.1.0
         - nbsphinx
         - netcdf4
         - ninja
