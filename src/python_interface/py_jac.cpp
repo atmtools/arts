@@ -175,7 +175,9 @@ void py_jac(py::module_& m) try {
           self.transform_state = {
               [callable = std::move(callable)](ConstVectorView state, const Context& context) -> Vector {
                 py::gil_scoped_acquire guard;
-                py::object             pycontext;
+                if (not guard.is_valid())
+                  arts::user_error("Cannot call Python transform callback: the Python interpreter is shutting down");
+                py::object pycontext;
                 if constexpr (std::same_as<Context, ConstVectorView>) {
                   pycontext = py::cast(Vector{context});
                 } else {
@@ -212,7 +214,9 @@ context is the complete field or data object that owns the target.
           self.inverse_state = {
               [callable = std::move(callable)](ConstVectorView state, const Context& context) -> Vector {
                 py::gil_scoped_acquire guard;
-                py::object             pycontext;
+                if (not guard.is_valid())
+                  arts::user_error("Cannot call Python transform callback: the Python interpreter is shutting down");
+                py::object pycontext;
                 if constexpr (std::same_as<Context, ConstVectorView>) {
                   pycontext = py::cast(Vector{context});
                 } else {
@@ -254,7 +258,9 @@ context is the complete field or data object that owns the target.
                                                                     ConstVectorView state,
                                                                     const Context&  context) -> Matrix {
             py::gil_scoped_acquire guard;
-            py::object             pycontext;
+            if (not guard.is_valid())
+              arts::user_error("Cannot call Python transform callback: the Python interpreter is shutting down");
+            py::object pycontext;
             if constexpr (std::same_as<Context, ConstVectorView>) {
               pycontext = py::cast(Vector{context});
             } else {

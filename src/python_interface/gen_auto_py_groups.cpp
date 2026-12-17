@@ -33,6 +33,7 @@ void implement_convert_const_py_object() try {
 namespace Python {{
 bool convert_ref(Wsv& wsv, const py::object * const x) {{
   py::gil_scoped_acquire gil{{}};
+  if (not gil.is_valid()) throw std::runtime_error("Python interpreter is shutting down");
   if (not x or x -> is_none()) throw std::runtime_error("Cannot convert None to workspace variable.");
 )--");
 
@@ -74,6 +75,7 @@ bool convert_ref(Wsv& wsv, const py::object * const x) {{
 
 bool convert_cast(Wsv& wsv, const py::object * const x) {{
   py::gil_scoped_acquire gil{{}};
+  if (not gil.is_valid()) throw std::runtime_error("Python interpreter is shutting down");
   if (not x or x -> is_none()) throw std::runtime_error("Cannot convert None to workspace variable.");
 )--");
 
@@ -103,6 +105,7 @@ bool convert_cast(Wsv& wsv, const py::object * const x) {{
   os << R"(
 Wsv from_allowed(const py::object* x, std::span<const std::size_t> allowed, bool output) {
   py::gil_scoped_acquire gil;
+  if (not gil.is_valid()) throw std::runtime_error("Python interpreter is shutting down");
   // Construct the accepted-type list only when conversion fails.
   const auto rejected = [&](std::string reason) {
     reason += " Accepted workspace types: ";
@@ -213,6 +216,7 @@ namespace Python {{
 
 Wsv from(py::object * const x) {{
   py::gil_scoped_acquire gil{{}};
+  if (not gil.is_valid()) throw std::runtime_error("Python interpreter is shutting down");
   if (not x or x -> is_none()) throw std::runtime_error("Cannot have None as workspace variable.");
 )--");
 
@@ -252,6 +256,7 @@ void implement_string_type() try {
 namespace Python {{
 std::string type(const py::object * const x) {{
   py::gil_scoped_acquire gil{{}};
+  if (not gil.is_valid()) throw std::runtime_error("Python interpreter is shutting down");
   if (not x or x -> is_none()) return "NoneType";
   return py::type_name(x->type()).c_str();
 }}
