@@ -25,5 +25,6 @@ Build configuration and implementation details are in :doc:`devs`.
    user.surface_scattering
    user.disort
    user.radiative_transfer
+   user.from_arts2
 
    concepts

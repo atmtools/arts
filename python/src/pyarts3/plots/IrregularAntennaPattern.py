@@ -5,7 +5,7 @@ import matplotlib
 import numpy as np
 import pyarts3 as pyarts
 
-from .common import default_fig_ax, select_flat_ax
+from .common import default_fig_ax, select_flat_ax, antenna_lines_of_sight
 from .IrregularSphericalGrid import triangulation
 
 __all__ = [
@@ -22,7 +22,7 @@ def _values(data: pyarts.arts.sensors.IrregularAntennaPattern, values: str, has_
         return weights / weights.sum(), "Weight (sum normalized)"
 
     if values != "gain":
-        raise ValueError("values must be 'gain' or 'weights'")
+        raise ValueError("values must be 'gain', 'weights' or 'samples'")
 
     # The solid angle each direction stands for: its share of the triangles, a third of each of its own
     area = np.array(pyarts.arts.sensors.IrregularAntennaPattern.from_gain(data.grid, np.ones(weights.size)).weights)
@@ -37,6 +37,7 @@ def plot(data: pyarts.arts.sensors.IrregularAntennaPattern,
          values: str = "gain",
          mesh: bool = True,
          colorbar: bool = True,
+         area_per_weight: float = 5000.0,
          **kwargs) -> tuple[matplotlib.figure.Figure, matplotlib.axes.Axes | list[matplotlib.axes.Axes] | numpy.ndarray[matplotlib.axes.Axes]]:
     """Plot the beam of an IrregularAntennaPattern on its directions around the boresight.
 
@@ -51,6 +52,9 @@ def plot(data: pyarts.arts.sensors.IrregularAntennaPattern,
     directions.  ``values="weights"`` colors by the weights themselves,
     normalized to sum to one, which is how much each line of sight counts.  A
     grid without triangles has no solid angles, so its weights are shown.
+    ``values="samples"`` draws each direction as a marker with an area by its
+    weight, normalized to sum to one, as the plots of the other antenna
+    patterns do, such as :func:`~pyarts3.plots.GaussianAntenna.plot`.
 
     .. rubric:: Example
 
@@ -91,14 +95,16 @@ def plot(data: pyarts.arts.sensors.IrregularAntennaPattern,
     ax : ~matplotlib.axes.Axes | list[~matplotlib.axes.Axes] | ~numpy.ndarray[~matplotlib.axes.Axes] | None, optional
         The matplotlib axes to draw on. Defaults to None for new axes.
     values : str, optional
-        ``"gain"`` or ``"weights"``, see above. Defaults to ``"gain"``.
+        ``"gain"``, ``"weights"`` or ``"samples"``, see above. Defaults to ``"gain"``.
     mesh : bool, optional
         If True, draw the triangles and the directions. Defaults to True.
     colorbar : bool, optional
         If True, add a colorbar. Defaults to True.
+    area_per_weight : float, optional
+        The area [pt²] of the marker of a direction of weight one, for ``values="samples"``.  Defaults to 5000.
     **kwargs : keyword arguments
         Additional keyword arguments to pass to :meth:`~matplotlib.axes.Axes.tripcolor`, or to
-        :meth:`~matplotlib.axes.Axes.scatter` for a grid without triangles.
+        :meth:`~matplotlib.axes.Axes.scatter` for ``values="samples"`` and a grid without triangles.
 
     Returns
     -------
@@ -107,10 +113,16 @@ def plot(data: pyarts.arts.sensors.IrregularAntennaPattern,
     ax : matplotlib.axes.Axes
         As input if input.  Otherwise the created Axes.
     """
+    latlon = np.array(data.grid.positions, dtype=float).reshape(-1, 2)
+
+    if values == "samples":
+        weights = np.array(data.weights, dtype=float)
+        return antenna_lines_of_sight(latlon[:, 0], latlon[:, 1], weights / weights.sum(),
+                                      fig=fig, ax=ax, area_per_weight=area_per_weight, **kwargs)
+
     fig, ax = default_fig_ax(fig, ax, fig_kwargs={'figsize': (8, 6)})
     a = select_flat_ax(ax, 0)
 
-    latlon = np.array(data.grid.positions, dtype=float).reshape(-1, 2)
     tri = triangulation(data.grid)
     v, label = _values(data, values, tri is not None)
 
