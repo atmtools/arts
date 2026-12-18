@@ -5,7 +5,7 @@ import matplotlib
 import numpy as np
 import pyarts3 as pyarts
 
-from .common import default_fig_ax, select_flat_ax, antenna_lines_of_sight
+from .common import default_fig_ax, select_flat_ax, antenna_lines_of_sight, std_circle
 from .IrregularSphericalGrid import triangulation
 
 __all__ = [
@@ -38,6 +38,7 @@ def plot(data: pyarts.arts.sensors.IrregularAntennaPattern,
          mesh: bool = True,
          colorbar: bool = True,
          area_per_weight: float = 5000.0,
+         std: float | None = None,
          **kwargs) -> tuple[matplotlib.figure.Figure, matplotlib.axes.Axes | list[matplotlib.axes.Axes] | numpy.ndarray[matplotlib.axes.Axes]]:
     """Plot the beam of an IrregularAntennaPattern on its directions around the boresight.
 
@@ -102,6 +103,9 @@ def plot(data: pyarts.arts.sensors.IrregularAntennaPattern,
         If True, add a colorbar. Defaults to True.
     area_per_weight : float, optional
         The area [pt²] of the marker of a direction of weight one, for ``values="samples"``.  Defaults to 5000.
+    std : float | None, optional
+        If given, draw a dashed circle at this angular distance [deg] from the boresight, such as the standard
+        deviation of the beam the pattern samples.  Defaults to None.
     **kwargs : keyword arguments
         Additional keyword arguments to pass to :meth:`~matplotlib.axes.Axes.tripcolor`, or to
         :meth:`~matplotlib.axes.Axes.scatter` for ``values="samples"`` and a grid without triangles.
@@ -118,7 +122,7 @@ def plot(data: pyarts.arts.sensors.IrregularAntennaPattern,
     if values == "samples":
         weights = np.array(data.weights, dtype=float)
         return antenna_lines_of_sight(latlon[:, 0], latlon[:, 1], weights / weights.sum(),
-                                      fig=fig, ax=ax, area_per_weight=area_per_weight, **kwargs)
+                                      fig=fig, ax=ax, area_per_weight=area_per_weight, std=std, **kwargs)
 
     fig, ax = default_fig_ax(fig, ax, fig_kwargs={'figsize': (8, 6)})
     a = select_flat_ax(ax, 0)
@@ -137,6 +141,9 @@ def plot(data: pyarts.arts.sensors.IrregularAntennaPattern,
 
     if colorbar:
         fig.colorbar(artist, ax=a, label=label)
+
+    if std is not None:
+        std_circle(a, std)
 
     a.set_xlabel("Azimuth offset [deg]")
     a.set_ylabel("Zenith offset [deg]")

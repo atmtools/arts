@@ -2,7 +2,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 
-__all__ = ["default_fig_ax", "select_flat_ax", "nonzero_line", "stream_radiance", "antenna_offsets", "antenna_lines_of_sight"]
+__all__ = ["default_fig_ax", "select_flat_ax", "nonzero_line", "stream_radiance", "antenna_offsets", "antenna_lines_of_sight", "std_circle"]
 
 
 def default_fig_ax(fig=None, ax=None, nrows=1, ncols=1, N=-1, fig_kwargs={}, ax_kwargs={}):
@@ -158,6 +158,11 @@ def stream_radiance(mu, up, down, *, fig=None, ax=None, stokes=None, **kwargs):
     return fig, ax
 
 
+def std_circle(ax, std):
+    """Draw a dashed circle at the angular distance ``std`` [deg] from the boresight."""
+    ax.add_patch(plt.Circle((0.0, 0.0), std, fill=False, linestyle="--", color="k", linewidth=0.8))
+
+
 def antenna_offsets(antenna, frequency):
     """The offsets [deg] and the weights of the lines of sight of an antenna pattern.
 
@@ -194,7 +199,7 @@ def antenna_offsets(antenna, frequency):
     return los[:, 0] - 90.0, (los[:, 1] + 180.0) % 360.0 - 180.0, weight
 
 
-def antenna_lines_of_sight(zen, azi, weight, *, fig=None, ax=None, area_per_weight=5000.0, **kwargs):
+def antenna_lines_of_sight(zen, azi, weight, *, fig=None, ax=None, area_per_weight=5000.0, std=None, **kwargs):
     """Draw the lines of sight of an antenna pattern at their offsets, each a marker with an area by its weight.
 
     The azimuth offset is along x and the zenith offset along y, with the
@@ -216,6 +221,9 @@ def antenna_lines_of_sight(zen, azi, weight, *, fig=None, ax=None, area_per_weig
     area_per_weight : float, optional
         The area [pt²] of the marker of a line of sight of weight one.
         Defaults to 5000.
+    std : float, optional
+        If given, draw a dashed circle at this angular distance [deg] from the
+        boresight, the standard deviation of a Gaussian beam.  Defaults to None.
     **kwargs
         Passed to :meth:`matplotlib.axes.Axes.scatter`.
 
@@ -230,6 +238,8 @@ def antenna_lines_of_sight(zen, azi, weight, *, fig=None, ax=None, area_per_weig
     a = select_flat_ax(ax, 0)
 
     a.scatter(azi, zen, s=area_per_weight * np.asarray(weight, dtype=float), **kwargs)
+    if std is not None:
+        std_circle(a, std)
     a.set_xlabel("Azimuth offset [deg]")
     a.set_ylabel("Zenith offset [deg]")
     a.set_aspect("equal")

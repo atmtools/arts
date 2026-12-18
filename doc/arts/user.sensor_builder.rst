@@ -201,7 +201,7 @@ so a point hidden behind terrain is not seen.  Here a Gaussian beam looks from
         pa.arts.IrregularSphericalGrid(latlon), np.exp(-0.5 * (offset / std) ** 2)
     )
 
-    pa.plot(antenna, values="samples")
+    pa.plot(antenna, values="samples", std=std)
 
 Place it with ``bore_los`` at ``pos``, without a roll, as the frame above is
 that of no roll.

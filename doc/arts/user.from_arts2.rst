@@ -32,8 +32,8 @@ lines of sight and rolls, see :ref:`Sec Sensor builder`, and
 samples.
 
 A Gaussian beam of 1° full width at half maximum, sampled on rings and on a
-rectangle, with each line of sight drawn at its offsets and the area of its
-marker by its weight:
+rectangle, with each line of sight drawn at its offsets, the area of its
+marker by its weight, and a dashed circle at the standard deviation:
 
 .. plot::
     :include-source:
@@ -142,7 +142,7 @@ The offsets of ``dlosGauss``, whose weights are all equal with
         pa.arts.IrregularSphericalGrid(dlos), np.full(len(dlos), 1.0 / len(dlos))
     )
 
-    pa.plot(antenna, values="samples")
+    pa.plot(antenna, values="samples", std=std)
 
 The offsets of ``dlosUniform``, without its cropping to a circle, and their
 solid angles are given by this port of it, with the gain to be multiplied in:
@@ -165,7 +165,7 @@ solid angles are given by this port of it, with the gain to be multiplied in:
 
     antenna = pa.arts.sensors.IrregularAntennaPattern(pa.arts.IrregularSphericalGrid(dlos), gain * solid_angle)
 
-    pa.plot(antenna, values="samples")
+    pa.plot(antenna, values="samples", std=std)
 
 Surface types averaged over an area
 ***********************************
