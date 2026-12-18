@@ -6,11 +6,11 @@
 #include <utility>
 
 int main() try {
-  const Numeric*                             returned_fit_data = nullptr;
-  const Numeric*                             returned_jac_data = nullptr;
-  const JacobianTargets                      targets;
-  const JacobianTargets                      state_targets;
-  const measurement_inversion_agendaOp       op{
+  const Numeric*                       returned_fit_data = nullptr;
+  const Numeric*                       returned_jac_data = nullptr;
+  const JacobianTargets                targets;
+  const JacobianTargets                state_targets;
+  const measurement_inversion_agendaOp op{
       [&returned_fit_data, &returned_jac_data, &targets, &state_targets](const JacobianTargets& input_state_targets,
                                                                          const JacobianTargets& input_targets) {
         if (&input_targets != &targets || &input_state_targets != &state_targets) {

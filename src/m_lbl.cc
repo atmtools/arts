@@ -892,9 +892,9 @@ void spectral_propmatMemoryIntensiveAddVoigtLTE(SpectralPropmat&            spec
 
   using namespace lbl::voigt::lte;
 
-  const bool no_negative_abs        = static_cast<bool>(no_negative_abs_);
-  const Size m                      = jac_targets.target_count();
-  const Size n                      = f_grid.size();
+  const bool no_negative_abs = static_cast<bool>(no_negative_abs_);
+  const Size m               = jac_targets.target_count();
+  const Size n               = f_grid.size();
 
   //! FIXME: these should be part of workspace once things work?
   spectral_dispersion.resize(n);

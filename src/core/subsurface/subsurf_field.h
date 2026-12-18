@@ -239,15 +239,15 @@ struct Field final {
 };
 }  // namespace Subsurface
 
-using SubsurfaceField        = Subsurface::Field;
-using SubsurfacePoint        = Subsurface::Point;
-using SubsurfaceData         = Subsurface::Data;
-using SubsurfaceKeyVal       = Subsurface::KeyVal;
-using SubsurfaceModelField   = Subsurface::ModelField;
+using SubsurfaceField      = Subsurface::Field;
+using SubsurfacePoint      = Subsurface::Point;
+using SubsurfaceData       = Subsurface::Data;
+using SubsurfaceKeyVal     = Subsurface::KeyVal;
+using SubsurfaceModelField = Subsurface::ModelField;
 
 using SubsurfaceKeyedFlatWeights        = Subsurface::KeyedFlatWeights;
 using ArrayOfSubsurfaceKeyedFlatWeights = Array<SubsurfaceKeyedFlatWeights>;
-using ArrayOfSubsurfacePoint = Array<SubsurfacePoint>;
+using ArrayOfSubsurfacePoint            = Array<SubsurfacePoint>;
 
 template <> struct std::formatter<SubsurfacePropertyTag> {
   format_tags tags;
