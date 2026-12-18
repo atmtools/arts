@@ -45,7 +45,7 @@ ws.abs_speciesSet(species=[])
 ws.abs_bands = {}
 ws.spectral_propmat_agendaAuto()
 ws.max_stepsize = 100.0
-ws.ray_path_observer_agendaSetGeometric(max_step_option="step", add_crossings=1, remove_non_atm=1)
+ws.ray_path_obs_agendaSetGeometric(max_step_option="step", add_crossings=1, remove_non_atm=1)
 
 extinction = "cloud extinction"
 truth = np.where(altitude <= 6e3, 2.5e-5 + 1.2e-5 * np.sin(np.pi * altitude / 6e3) ** 2, 0.0)

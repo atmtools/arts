@@ -186,7 +186,7 @@ void test_view() {
   for (Index i = 0; i < 3; i++)
     for (Index k = 0; k < 4; k++) s[i][k] = static_cast<Numeric>(10 * i + k);
 
-  const StokvecVectorView sv = s;
+  StokvecVectorView       sv = s;
   auto                    m  = view(sv);
   static_assert(std::same_as<decltype(m), MatrixView>);
   if (m.shape() != std::array<Index, 2>{3, 4}) arts::user_error("StokvecVector view shape {:B,}", m.shape());
@@ -226,7 +226,7 @@ void test_view() {
 
   // A compact type is viewed as its stored values, in the order of its accessors
   CompactPlanarMuelmatMatrix F(1, 2, rtepack::compact_planar_muelmat{1.0, -0.3, 0.8, 0.6, 0.2, 0.5});
-  const matpack::view_t<rtepack::compact_planar_muelmat, 2> Fv = F;
+  matpack::view_t<rtepack::compact_planar_muelmat, 2> Fv       = F;
   auto                                                      f  = view(Fv);
   static_assert(std::same_as<decltype(f), Tensor3View>);
   if (f.shape() != std::array<Index, 3>{1, 2, 6} or f[0, 1, 0] != F[0, 1].F11() or f[0, 1, 1] != F[0, 1].F12() or

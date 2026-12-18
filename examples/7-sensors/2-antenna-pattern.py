@@ -23,8 +23,8 @@ ws.ReadCatalogData()
 ws.spectral_propmat_agendaAuto()
 ws.surf_fieldPlanet(option="Earth")
 ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
-ws.ray_path_observer_agendaSetGeometric()
-ws.spectral_rad_transform_operator = "Tb"
+ws.ray_path_obs_agendaSetGeometric()
+ws.spectral_rad_transform_op = "Tb"
 
 # %% A coastline at longitude 0: sea at 280 K to the west, land at 300 K to the east
 ws.surf_field["t"] = pa.arts.GeodeticField2(data=[[280.0, 300.0]], grid_names=["lat", "lon"],

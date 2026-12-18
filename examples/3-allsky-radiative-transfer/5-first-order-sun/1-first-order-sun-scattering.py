@@ -38,8 +38,8 @@ ws.atm_spectral_field["haze g"] = 0.7
 ws.sunBlackbody(lat=30.0, lon=0.0)
 ws.suns = [ws.sun]
 ws.spectral_rad_space_agendaSet(option="SunOrCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
-ws.ray_path_observer_agendaSetGeometric()
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
+ws.ray_path_obs_agendaSetGeometric()
 ws.spectral_propmat_scat_spectral_agendaSet(option="FromSpeciesTRO")
 ws.legendre_degree = 32
 

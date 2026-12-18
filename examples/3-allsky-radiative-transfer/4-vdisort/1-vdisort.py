@@ -30,7 +30,7 @@ ws.sunBlackbody(lat=30.0, lon=0.0)
 
 # %% VDISORT with the sun, scattering species and a black surface
 ws.vdisort_settings_agendaSetup(
-    layer_emission_setting="None", scattering_setting="ScatteringSpecies",
+    layer_emission_setting="None", scat_setting="ScatteringSpecies",
     space_setting="None", sun_setting="Sun", surf_setting="None",
 )
 

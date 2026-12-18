@@ -21,10 +21,10 @@ ws.surf_fieldPlanet(option="Earth")
 ws.atm_fieldInit(toa=0.0)
 ws.abs_speciesSet(species=[])
 ws.spectral_propmat_agendaAuto()
-ws.ray_path_observer_agendaSetGeometric()
+ws.ray_path_obs_agendaSetGeometric()
 ws.ray_point.pos = [0, 0, 0]
 ws.ray_point.los = [0, 0]  # The upwelling radiation leaving the surface
-ws.spectral_rad_transform_operator = "Tb"
+ws.spectral_rad_transform_op = "Tb"
 
 # %% The subsurface temperature goes from 200 K at the top to 250 K at 2 m depth
 depth = np.r_[0, -np.geomspace(1e-4, 2, 40)]  # Thin layers at the top, where the emission escapes

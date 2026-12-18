@@ -21,10 +21,10 @@ ws.surf_fieldPlanet(option="Earth")
 ws.surf_field["t"] = 300.0
 ws.surf_field["scalar refractive index"] = 2.0
 ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
-ws.spectral_rad_surface_agendaSet(option="SurfaceReflectance")
+ws.spectral_rad_surf_agendaSet(option="SurfaceReflectance")
 ws.spectral_surf_refl_agendaSet(option="FlatRealFresnel")
-ws.ray_path_observer_agendaSetGeometric()
-ws.spectral_rad_transform_operator = "Tb"
+ws.ray_path_obs_agendaSetGeometric()
+ws.spectral_rad_transform_op = "Tb"
 
 # %% The channels: one pass band each at 23.8 and 31.4 GHz, two pass bands at 183.31 +- 7 GHz
 water = sensors.BoxChannel(23.6e9, 24.0e9, 5)

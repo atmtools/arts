@@ -25,9 +25,9 @@ ws.spectral_propmat_agendaAuto()
 ws.surf_fieldPlanet(option="Earth")
 ws.surf_field["t"] = 300.0
 ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
-ws.ray_path_observer_agendaSetGeometric()
+ws.ray_path_obs_agendaSetGeometric()
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_transform_operator = "Tb"
+ws.spectral_rad_transform_op = "Tb"
 
 # %% Seven channels of 230 MHz bandwidth between 22 and 32 GHz
 centres = [22.24e9, 23.04e9, 23.84e9, 25.44e9, 26.24e9, 27.84e9, 31.40e9]

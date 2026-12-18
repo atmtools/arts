@@ -27,8 +27,8 @@ ws.spectral_propmat_agendaAuto()
 ws.surf_fieldPlanet(option="Earth")
 ws.surf_field["t"] = 300.0
 ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
-ws.ray_path_observer_agendaSetGeometric()
-ws.spectral_rad_transform_operator = "Tb"
+ws.ray_path_obs_agendaSetGeometric()
+ws.spectral_rad_transform_op = "Tb"
 
 # %% Three IF channels, at 1, 3 and 7 GHz, behind the LO and a bandpass filter
 spectrometer = sensors.Spectrometer([sensors.BoxChannel(0.75e9, 1.25e9, 5),
@@ -44,7 +44,7 @@ ws.measurement_vecFromSensor()
 
 # %% Simulate the spectrum the receiver sees, for comparison
 ws.freq_grid = np.linspace(174e9, 193e9, 191)
-ws.spectral_rad_observer_agendaExecute(obs_pos=POS, obs_los=LOS)
+ws.spectral_rad_obs_agendaExecute(obs_pos=POS, obs_los=LOS)
 ws.spectral_radApplyUnitFromSpectralRadiance()
 
 # %% Plot each channel's value over both of its pass bands

@@ -39,7 +39,7 @@ ws.atm_scat_species = [
 # %% A nadir-looking radar at 20 km with 250 m range gates
 ws.freq_grid = [94e9]
 ws.max_stepsize = 100.0
-ws.ray_path_observer_agendaSetGeometric(max_step_option="step", add_crossings=1, remove_non_atm=1)
+ws.ray_path_obs_agendaSetGeometric(max_step_option="step", add_crossings=1, remove_non_atm=1)
 ws.measurement_sensorsInit()
 ws.radar_range_limits = np.empty((0, 2))
 bins = np.arange(0.0, 8.001e3, 250.0)

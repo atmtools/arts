@@ -23,9 +23,9 @@ ws.spectral_propmat_agendaAuto()
 ws.surf_fieldPlanet(option="Earth")
 ws.surf_field[pa.arts.SurfaceKey("t")] = 300.0
 ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
-ws.ray_path_observer_agendaSetGeometric()
-ws.spectral_rad_transform_operator = "Tb"
-ws.water_equivalent_pressure_operatorMK05()  # Saturation pressure for relative humidity
+ws.ray_path_obs_agendaSetGeometric()
+ws.spectral_rad_transform_op = "Tb"
+ws.water_equivalent_pressure_opMK05()  # Saturation pressure for relative humidity
 freqs = np.array([22.235, 23.8, 31.4]) * 1e9
 ws.measurement_sensorsSimple(freq_grid=freqs, pos=[300e3, 0, 0], los=[180, 0])
 

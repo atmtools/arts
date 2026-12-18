@@ -48,10 +48,10 @@ ws.surf_field[A.SurfaceKey("t")] = T0[0]
 ws.sunBlackbody()
 ws.suns = [ws.sun]
 ws.spectral_rad_space_agendaSet(option="SunOrCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
-ws.ray_path_observer_agendaSetGeometric()
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
+ws.ray_path_obs_agendaSetGeometric()
 ws.spectral_propmat_scat_agendaSet(option="AirSimple")
-ws.spectral_rad_observer_agendaSet(option="PathAndRadiance")
+ws.spectral_rad_obs_agendaSet(option="PathAndRadiance")
 
 
 @pyarts.arts_agenda(ws=ws, fix=True)

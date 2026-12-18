@@ -31,7 +31,7 @@ ws.ray_pathGeometricDownlooking(lat=0.0, lon=0.0, max_stepsize=5e3)
 ws.quadrature_dimension = 32
 ws.legendre_polynomial_dimension = 32
 ws.fourier_mode_dimension = 32  # The BRDFs need many azimuthal modes
-ws.disort_settings_agendaSetup(sun_setting="Sun", surf_setting="None", scattering_setting="ScatteringSpecies")
+ws.disort_settings_agendaSetup(sun_setting="Sun", surf_setting="None", scat_setting="ScatteringSpecies")
 
 # %% Solve for each surface; plot the top-of-atmosphere upwelling radiance in the sun's plane
 surfaces = {"Cox-Munk ocean, 5 m/s": lambda: ws.disort_settingsSurfaceCoxMunk(wind_speed=5.0),

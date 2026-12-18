@@ -1514,7 +1514,7 @@ void test_cdata_view() {
   for (Index i = 0; i < 3; i++)
     for (Index k = 0; k < 4; k++) a[i][k] = static_cast<Numeric>(10 * i + k);
 
-  const matpack::view_t<Vector4, 1> av = a;
+  matpack::view_t<Vector4, 1>       av = a;
   auto                              m  = view(av);
   static_assert(std::same_as<decltype(m), MatrixView>);
   if (m.shape() != std::array<Index, 2>{3, 4}) arts::user_error("Vector4 rank 1 shape {:B,}", m.shape());
@@ -1534,7 +1534,7 @@ void test_cdata_view() {
       for (Index k = 0; k < 4; k++)
         for (Index l = 0; l < 4; l++) b[i, j][k, l] = static_cast<Numeric>(1000 * i + 100 * j + 10 * k + l);
 
-  const matpack::view_t<Matrix44, 2> bv = b;
+  matpack::view_t<Matrix44, 2>       bv = b;
   auto                               t  = view(bv);
   static_assert(std::same_as<decltype(t), Tensor4View>);
   if (t.shape() != std::array<Index, 4>{2, 3, 4, 4}) arts::user_error("Matrix44 rank 2 shape {:B,}", t.shape());
@@ -1556,7 +1556,7 @@ void test_cdata_view() {
 
   // No elements
   matpack::data_t<Vector4, 1>       e(0);
-  const matpack::view_t<Vector4, 1> ev = e;
+  matpack::view_t<Vector4, 1>       ev = e;
   auto                              em = view(ev);
   if (em.shape() != std::array<Index, 2>{0, 4}) arts::user_error("Empty Vector4 view shape {:B,}", em.shape());
 }
