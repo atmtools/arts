@@ -10,8 +10,8 @@ py::object* checked(py::object fn) {
 //! Releases the Python object with the GIL held, as releasing it may run any Python code, or leaks it if the
 //! interpreter is already gone
 void release(py::object* ptr) {
-  if (py::is_alive()) {
-    py::gil_scoped_acquire gil{};
+  py::gil_scoped_acquire gil{};
+  if (gil.is_valid()) {
     delete ptr;
   } else {
     ptr->release();
