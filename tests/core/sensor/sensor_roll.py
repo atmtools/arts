@@ -8,10 +8,10 @@
    azimuth of the bore line of sight, so a placement at [180, aa] rolled by
    chi is the placement at [180, aa - chi] without a roll: the same lines of
    sight and the same weights, polarization included.  This holds for the
-   pattern of rings, the rectangular pattern and the camera (whose pixels and
-   beams turn), none with a sample exactly at nadir, where the azimuth of a
-   line of sight is only a label.  A polarization that turned the other way
-   from the pattern would fail it.
+   pattern of rings, the rectangular and irregular patterns and the camera
+   (whose pixels and beams turn), none with a sample exactly at nadir, where
+   the azimuth of a line of sight is only a label.  A polarization that
+   turned the other way from the pattern would fail it.
 4. The number of rolls must be that of the placements.
 """
 
@@ -57,6 +57,10 @@ antennas = {
     "rectangular": sensors.GaussianRectangularAntenna(
         zen_offsets=[-0.6, -0.2, 0.3, 0.7], azi_offsets=[-0.5, 0.1, 0.4], std=0.4
     ),
+    "irregular": sensors.IrregularAntennaPattern.from_gain(
+        pyarts.arts.IrregularSphericalGrid([[0.4, 0.1], [-0.3, 0.5], [-0.2, -0.6], [0.6, -0.3], [-0.5, 0.0]]),
+        [1.0, 0.7, 0.4, 0.2, 0.5],
+    ),
     "camera": sensors.CameraAntenna(
         sensors.PixelGrid(rows=[-0.8, 0.8], cols=[-0.5, 0.0, 0.5]),
         sensors.GaussianAntenna([0.0, 0.2], 0.1, azi_grid_size=3),
@@ -73,7 +77,7 @@ for kind, antenna in antennas.items():
 
 # 3. At nadir a roll is a smaller azimuth of the bore line of sight
 aa, chi = 40.0, 25.0
-for kind in ["gridded", "rectangular", "camera"]:
+for kind in ["gridded", "rectangular", "irregular", "camera"]:
     builder = pyarts.arts.SensorBuilder([vertical], antennas[kind])
     rolled = builder(pos, [pyarts.arts.Vector2([180.0, aa])], ell, roll=[chi])
     turned = builder(pos, [pyarts.arts.Vector2([180.0, aa - chi])], ell)

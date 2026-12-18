@@ -47,6 +47,9 @@ class irregular_spherical_grid_t {
   //! The edges of the boundary of the triangles, as indices of their ends
   [[nodiscard]] const std::vector<std::array<Index, 2>>& boundary_edges() const;
 
+  //! The solid angle [sr] of each triangle, that of the spherical triangle of its corners
+  [[nodiscard]] std::vector<Numeric> triangle_solid_angles() const;
+
   /** The interpolation weights of the positions at a [lat, lon] [deg]
    *
    * In a triangle, its barycentric weights at a, of the point where the

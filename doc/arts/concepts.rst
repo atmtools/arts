@@ -17,4 +17,5 @@ usage, and :doc:`devs` for build and implementation details.
    concept.rt3
    concept.rt4
    concept.heating
+   concept.sensor
    concept.oem

@@ -143,6 +143,8 @@ A zenith offset of 0
 is a single sample, the cap inside the first midpoint, with the mean gain over
 its azimuths.  The weight of a line of sight is its gain times the solid angle
 of its cell, normalized to sum to one at each frequency.
+:ref:`Sec Sensor response` derives how each kind samples its directions and
+carries the polarization to them.
 
 Each pattern can also be called with a channel and a geometry, which gives a
 sensor with one observation element per pixel, for inspection.

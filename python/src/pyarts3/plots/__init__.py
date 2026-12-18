@@ -42,6 +42,8 @@ from . import DisortRadiance
 from . import FluxComponentsProfile
 from . import GeodeticField2
 from . import GriddedField2
+from . import IrregularAntennaPattern
+from . import IrregularSphericalGrid
 from . import LatGrid
 from . import LonGrid
 from . import MagneticAngles

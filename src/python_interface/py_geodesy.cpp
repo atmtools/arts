@@ -578,6 +578,19 @@ pos : ~pyarts3.arts.Vector3
   irr.def(py::init<>())
       .def(py::init<std::vector<Vector2>>())
       .def("size", &IrregularSphericalGrid::size, "The number of positions")
+      .def_prop_ro("positions",
+                   &IrregularSphericalGrid::grid,
+                   "The positions [lat, lon] [deg]\n\n.. :class:`list[~pyarts3.arts.Vector2]`")
+      .def_prop_ro("triangles",
+                   &IrregularSphericalGrid::triangle_corners,
+                   "The triangles, as indices of their corners, counterclockwise seen from outside the sphere\n\n"
+                   ".. :class:`list[list[int]]`")
+      .def_prop_ro("boundary",
+                   &IrregularSphericalGrid::boundary_edges,
+                   "The edges of the boundary of the triangles, as indices of their ends\n\n.. :class:`list[list[int]]`")
+      .def("triangle_solid_angles",
+           &IrregularSphericalGrid::triangle_solid_angles,
+           "The solid angle [sr] of each triangle, that of the spherical triangle of its corners")
       .def(
           "weights",
           [](const IrregularSphericalGrid& self, const Vector2& a) { return self.weights(a); },

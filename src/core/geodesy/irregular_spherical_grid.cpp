@@ -206,6 +206,20 @@ const std::vector<std::array<Index, 3>>& irregular_spherical_grid_t::triangle_co
 
 const std::vector<std::array<Index, 2>>& irregular_spherical_grid_t::boundary_edges() const { return boundary; }
 
+std::vector<Numeric> irregular_spherical_grid_t::triangle_solid_angles() const {
+  // tan(omega / 2) = det [a, b, c] / (1 + a . b + b . c + c . a) of the unit vectors of the corners, counterclockwise
+  // seen from outside so the determinant is positive (Van Oosterom and Strackee, 1983)
+  std::vector<Numeric> out;
+  out.reserve(triangles.size());
+  for (const auto& [a, b, c] : triangles) {
+    const Vector3& A = units[a];
+    const Vector3& B = units[b];
+    const Vector3& C = units[c];
+    out.push_back(2.0 * std::atan2(dot(A, cross(B, C)), 1.0 + dot(A, B) + dot(B, C) + dot(C, A)));
+  }
+  return out;
+}
+
 void irregular_spherical_grid_t::weights(const value_type& a, distance_lag_t& ret) const {
   if (positions.empty()) arts::user_error("irregular_spherical_grid_t: empty state");
 
