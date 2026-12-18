@@ -32,7 +32,7 @@ void py_jac(py::module_& m) try {
       "type",
       &Jacobian::AtmTarget::type,
       "Type of target\n\n.. :class:`~pyarts3.arts.AtmKey | ~pyarts3.arts.SpeciesEnum | ~pyarts3.arts.SpeciesIsotope | ~pyarts3.arts.QuantumLevelIdentifier | ~pyarts3.arts.ScatteringSpeciesProperty`");
-  atm.def_ro("d", &Jacobian::AtmTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
+  atm.def_rw("d", &Jacobian::AtmTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
   atm.def_ro(
       "manual",
       &Jacobian::AtmTarget::manual,
@@ -50,7 +50,7 @@ void py_jac(py::module_& m) try {
   surf.def_ro("type",
               &Jacobian::SurfaceTarget::type,
               "Type of target\n\n.. :class:`~pyarts3.arts.SurfaceKey | ~pyarts3.arts.SurfacePropertyTag`");
-  surf.def_ro("d", &Jacobian::SurfaceTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
+  surf.def_rw("d", &Jacobian::SurfaceTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
   surf.def_ro(
       "manual",
       &Jacobian::SurfaceTarget::manual,
@@ -68,7 +68,7 @@ void py_jac(py::module_& m) try {
   subsurf.def_ro("type",
                  &Jacobian::SubsurfaceTarget::type,
                  "Type of target\n\n.. :class:`~pyarts3.arts.SubsurfaceKey | ~pyarts3.arts.SubsurfacePropertyTag`");
-  subsurf.def_ro("d", &Jacobian::SubsurfaceTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
+  subsurf.def_rw("d", &Jacobian::SubsurfaceTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
   subsurf.def_ro(
       "manual",
       &Jacobian::SubsurfaceTarget::manual,
@@ -90,7 +90,7 @@ void py_jac(py::module_& m) try {
         generic_interface(c);
         c.doc() = doc;
         c.def_ro("type", &T::type, type_doc);
-        c.def_ro("d", &T::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
+        c.def_rw("d", &T::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
         c.def_ro("manual", &T::manual, manual_doc);
         c.def_ro("target_pos", &T::target_pos, "Target position\n\n.. :class:`~pyarts3.arts.Index`");
         c.def_ro("x_start", &T::x_start, "Start index of target in state vector\n\n.. :class:`~pyarts3.arts.Index`");
@@ -119,7 +119,7 @@ void py_jac(py::module_& m) try {
   generic_interface(line);
   line.doc() = "Line target";
   line.def_ro("type", &Jacobian::LineTarget::type, "Type of target\n\n.. :class:`~pyarts3.arts.lbl.line_key`");
-  line.def_ro("d", &Jacobian::LineTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
+  line.def_rw("d", &Jacobian::LineTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
   line.def_ro("target_pos", &Jacobian::LineTarget::target_pos, "Target position\n\n.. :class:`~pyarts3.arts.Index`");
   line.def_ro("x_start",
               &Jacobian::LineTarget::x_start,
@@ -131,7 +131,7 @@ void py_jac(py::module_& m) try {
   generic_interface(sensor);
   sensor.doc() = "Sensor target";
   sensor.def_ro("type", &Jacobian::SensorTarget::type, "Type of target\n\n.. :class:`~pyarts3.arts.SensorKey`");
-  sensor.def_ro("d", &Jacobian::SensorTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
+  sensor.def_rw("d", &Jacobian::SensorTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
   sensor.def_ro(
       "target_pos", &Jacobian::SensorTarget::target_pos, "Target position\n\n.. :class:`~pyarts3.arts.Index`");
   sensor.def_ro("x_start",

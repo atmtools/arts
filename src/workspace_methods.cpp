@@ -3337,6 +3337,16 @@ regards to the model state, as it does for analytical derivatives.
 The finalization computes the size of the required *model_state_vec*.
 It is thus necessary if any *oemCalc* or other functionality that requires the
 building of an actual Jacobian matrix.
+
+If an input of an *AtmModelField* of *atm_field* is a target, a target is added
+for the key of the model as well, so that the derivatives along a path are
+computed for it.  It has no elements in *model_state_vec*, as the derivatives of
+the model carry them to its inputs, and its perturbation is 0.1, as for the
+targets that are added by the methods.  Methods that compute derivatives by
+perturbing the atmosphere, such as propagation matrices from a lookup table, use
+that perturbation.  You might have to set the perturbation manually if you use
+such methods: change the perturbation ``d`` of the target of the key of the
+model in the finalized *jac_targets*.
 )--",
       .author = {"Richard Larsson"},
       .out    = {"jac_targets"},
