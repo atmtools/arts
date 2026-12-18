@@ -89,8 +89,15 @@ struct Point {
 //! The derivative of a value at a point with respect to stored values: their key, flat index into its flat_view(), and weight
 using KeyedFlatWeights = field_model::KeyedFlatWeights<KeyVal>;
 
-//! The values of a model at points, and their Jacobians by the inputs if asked for
-using ModelValues = field_model::ModelValues;
+//! The values of a model at points, and their Jacobians by its inputs if asked for, see ModelField
+struct ModelValues {
+  //! The value at each point
+  Vector values;
+
+  //! The Jacobian of the values by the stored values of each input, a row per point and a column per stored value of
+  //! its data, see Data::flat_view(); empty if not asked for
+  std::unordered_map<KeyVal, Matrix> derivatives;
+};
 
 //! Data that a model gives from the data of other keys of the field, model(alt, lat, lon, field, derivatives)
 using ModelField =

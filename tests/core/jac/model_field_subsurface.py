@@ -80,7 +80,7 @@ def model(alt, lat, lon, field, derivatives):
     for p in range(len(alt)):
         for i, w in field[rkey].ws(alt[p], lat[p], lon[p]):
             jac[p, i] = B * w
-    return values, [jac]
+    return values, {rkey: jac}
 
 
 set_data(rkey, rho)

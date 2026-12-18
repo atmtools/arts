@@ -1,8 +1,11 @@
 #pragma once
 
+#include <debug.h>
 #include <matpack.h>
 
+#include <algorithm>
 #include <tuple>
+#include <unordered_map>
 #include <vector>
 
 /* Data that a model gives from the data of other keys of its field
@@ -15,41 +18,35 @@ namespace field_model {
 //! The derivative of a value at a point with respect to stored values: their key, flat index into its flat_view(), and weight
 template <typename KeyVal> using KeyedFlatWeights = std::vector<std::tuple<KeyVal, Index, Numeric>>;
 
-/** The values of a model at points, and their derivatives if asked for
- *
- * derivatives[k] is the Jacobian of the values by the stored values of input k of the model, the flat_view() of its
- * data: a row per point and a column per stored value.
- */
-struct ModelValues {
-  //! The value at each point
-  Vector values;
-
-  //! The Jacobian of the values by the stored values of each input, in the order of the inputs; empty if not asked for
-  std::vector<Matrix> derivatives;
-};
-
 //! Throws, as only its field evaluates the data of a model
 [[noreturn]] void evaluated_by_field_only();
 
-//! Throws unless there is a Jacobian per input, with a row per point
-void check_jacobians(const std::vector<Matrix> &jacobians, Size ninputs, Size npoints);
-
 /** The derivatives of the value at each point, from the Jacobians of a model by the stored values of its inputs
  *
- * The derivatives of point i are (inputs[k], j, jacobians[k][i, j]) of the nonzero elements.
+ * jacobians has a Jacobian by each input, and by nothing else, with a row per point and a column per stored value of
+ * the input, the flat_view() of its data.  The derivatives of point i are (key, j, J[i, j]) of the nonzero elements.
  */
 template <typename KeyVal>
-std::vector<KeyedFlatWeights<KeyVal>> keyed_flat_weights(const std::vector<Matrix> &jacobians,
-                                                         const std::vector<KeyVal> &inputs,
-                                                         Size                       npoints) {
-  check_jacobians(jacobians, inputs.size(), npoints);
+std::vector<KeyedFlatWeights<KeyVal>> keyed_flat_weights(const std::unordered_map<KeyVal, Matrix> &jacobians,
+                                                         const std::vector<KeyVal>                &inputs,
+                                                         Size                                      npoints) {
+  if (jacobians.size() != inputs.size() or
+      std::ranges::any_of(inputs, [&jacobians](const KeyVal &key) { return not jacobians.contains(key); })) {
+    std::vector<KeyVal> keys;
+    for (const auto &[key, _] : jacobians) keys.push_back(key);
+    arts::user_error("The model gave Jacobians by {:B,}, but it gives one by each of its inputs, {:B,}", keys, inputs);
+  }
 
   std::vector<KeyedFlatWeights<KeyVal>> out(npoints);
-  for (Size k = 0; k < inputs.size(); k++) {
-    const Matrix &jac = jacobians[k];
+  for (const KeyVal &key : inputs) {
+    const Matrix &jac = jacobians.at(key);
+    if (static_cast<Size>(jac.nrows()) != npoints)
+      arts::user_error(
+          "The Jacobian by {} has {} rows, but there are {} points, a row per point", key, jac.nrows(), npoints);
+
     for (Size i = 0; i < npoints; i++) {
       for (Index j = 0; j < jac.ncols(); j++) {
-        if (const Numeric w = jac[i, j]; w != 0.0) out[i].emplace_back(inputs[k], j, w);
+        if (const Numeric w = jac[i, j]; w != 0.0) out[i].emplace_back(key, j, w);
       }
     }
   }
@@ -67,7 +64,7 @@ template <typename KeyVal, typename Operator, typename... Coords> struct ModelFi
   //! The keys of the field whose data the model reads
   std::vector<KeyVal> inputs;
 
-  //! The model, which gives the Jacobians by the inputs in their order, see ModelValues
+  //! The model, which gives the Jacobians by the inputs, see keyed_flat_weights
   Operator model;
 
   //! Throws, as only the field evaluates the model

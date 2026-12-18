@@ -5,8 +5,6 @@
 
 #include <unordered_map>
 
-#include "field_model.h"
-
 #ifndef _MSC_VER
 #if defined(__clang__)
 #elif defined(__GNUC__)
@@ -63,14 +61,17 @@ using SpectralGeodetic3Operator =
 
 namespace Atm {
 struct Field;
+struct ModelValues;
 }  // namespace Atm
 
 namespace Surf {
 struct Field;
+struct ModelValues;
 }  // namespace Surf
 
 namespace Subsurface {
 struct Field;
+struct ModelValues;
 }  // namespace Subsurface
 
 namespace Quantum {
@@ -122,19 +123,15 @@ using MatrixTransformOperator = CustomOperator<Matrix, ConstMatrixView, ConstVec
  */
 
 //! Of the atmospheric field, model(alt, lat, lon, field, derivatives), see Atm::ModelField
-using AtmModelOperator = CustomOperator<field_model::ModelValues,
-                                        ConstVectorView,
-                                        ConstVectorView,
-                                        ConstVectorView,
-                                        const Atm::Field &,
-                                        bool>;
+using AtmModelOperator =
+    CustomOperator<Atm::ModelValues, ConstVectorView, ConstVectorView, ConstVectorView, const Atm::Field &, bool>;
 
 //! Of the surface field, model(lat, lon, field, derivatives), see Surf::ModelField
 using SurfaceModelOperator =
-    CustomOperator<field_model::ModelValues, ConstVectorView, ConstVectorView, const Surf::Field &, bool>;
+    CustomOperator<Surf::ModelValues, ConstVectorView, ConstVectorView, const Surf::Field &, bool>;
 
 //! Of the subsurface field, model(alt, lat, lon, field, derivatives), see Subsurface::ModelField
-using SubsurfaceModelOperator = CustomOperator<field_model::ModelValues,
+using SubsurfaceModelOperator = CustomOperator<Subsurface::ModelValues,
                                                ConstVectorView,
                                                ConstVectorView,
                                                ConstVectorView,

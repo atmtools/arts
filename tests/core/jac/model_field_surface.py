@@ -62,7 +62,7 @@ def model_of(f, df):
         jac = np.zeros((len(xa), x.size))
         for i, w in corners:
             jac[:, i] = df(xa) * w
-        return values, [jac]
+        return values, {xkey: jac}
 
     return model
 

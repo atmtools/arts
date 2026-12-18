@@ -91,6 +91,23 @@ void py_surf(py::module_ &m) try {
           "Read an original TELSEM2 monthly atlas file");
   generic_interface(telsem);
 
+  py::class_<Surf::ModelValues> smv(m, "SurfaceModelValues");
+  smv.doc() =
+      "The values of a model at points, and their Jacobians by its inputs if asked for, see *SurfaceModelField*";
+  generic_interface(smv);
+  smv.def(
+         "__init__",
+         [](Surf::ModelValues *x, Vector values, std::unordered_map<SurfaceKeyVal, Matrix> derivatives) {
+           new (x) Surf::ModelValues{.values = std::move(values), .derivatives = std::move(derivatives)};
+         },
+         "values"_a,
+         "derivatives"_a = std::unordered_map<SurfaceKeyVal, Matrix>{})
+      .def_rw("values", &Surf::ModelValues::values, "The value at each point.\n\n.. :class:`~pyarts3.arts.Vector`")
+      .def_rw("derivatives",
+              &Surf::ModelValues::derivatives,
+              "The Jacobian of the values by the stored values of each input, a row per point and a column per "
+              "stored value; empty if not asked for.\n\n.. :class:`dict`");
+
   using surface_model_function = py::typed<py::callable, py::object(Vector, Vector, SurfaceField, bool)>;
 
   py::class_<Surf::ModelField> smf(m, "SurfaceModelField");
@@ -107,7 +124,8 @@ void py_surf(py::module_ &m) try {
                  if (not derivatives)
                    return {.values = c.call<Vector>(Vector{lat}, Vector{lon}, &field, false), .derivatives = {}};
 
-                 auto [values, d] = c.call<std::pair<Vector, ArrayOfMatrix>>(Vector{lat}, Vector{lon}, &field, true);
+                 auto [values, d] = c.call<std::pair<Vector, std::unordered_map<SurfaceKeyVal, Matrix>>>(
+                     Vector{lat}, Vector{lon}, &field, true);
                  return {.values = std::move(values), .derivatives = std::move(d)};
                }}};
          },
@@ -126,10 +144,9 @@ model : Callable
     ``model(lat, lon, field, derivatives)`` with the coordinates of the points, one
     :class:`~pyarts3.arts.Vector` each, and the field.  It returns the values at the points.  If
     ``derivatives`` is true, it returns ``(values, derivatives)`` from the same evaluation, where
-    ``derivatives`` has a matrix per input, in the order of ``inputs``: the Jacobian of the values
-    by the stored values of that input, with a row per point and a column per stored value.  The
-    column of a stored value is its index in the flattened data of the input, such as
-    ``data.ravel()`` of a gridded field.
+    ``derivatives`` is a dict with the Jacobian by each input, and by nothing else: a matrix with a
+    row per point and a column per stored value of the input.  The column of a stored value is
+    its index in the flattened data of the input, such as ``data.ravel()`` of a gridded field.
 )")
       .def_rw(
           "inputs", &Surf::ModelField::inputs, "The keys of the field whose data the model reads.\n\n.. :class:`list`")
@@ -241,6 +258,7 @@ model : Callable
   generic_interface(spt);
   spt.def_rw("name", &SurfacePropertyTag::name, "Name of property\n\n.. :class:`~pyarts3.arts.String`");
   spt.def(py::init_implicit<String>());
+  spt.def("__hash__", [](const SurfacePropertyTag &x) { return std::hash<SurfacePropertyTag>{}(x); }, "Allows hashing");
 
   auto pnt = py::class_<SurfacePoint>(m, "SurfacePoint");
   generic_interface(pnt);
@@ -596,6 +614,24 @@ model : Callable
   ssp.def("keys", &SubsurfacePoint::keys, "Available keys");
   generic_interface(ssp);
 
+  py::class_<Subsurface::ModelValues> ssmv(m, "SubsurfaceModelValues");
+  ssmv.doc() =
+      "The values of a model at points, and their Jacobians by its inputs if asked for, see *SubsurfaceModelField*";
+  generic_interface(ssmv);
+  ssmv.def(
+          "__init__",
+          [](Subsurface::ModelValues *x, Vector values, std::unordered_map<SubsurfaceKeyVal, Matrix> derivatives) {
+            new (x) Subsurface::ModelValues{.values = std::move(values), .derivatives = std::move(derivatives)};
+          },
+          "values"_a,
+          "derivatives"_a = std::unordered_map<SubsurfaceKeyVal, Matrix>{})
+      .def_rw(
+          "values", &Subsurface::ModelValues::values, "The value at each point.\n\n.. :class:`~pyarts3.arts.Vector`")
+      .def_rw("derivatives",
+              &Subsurface::ModelValues::derivatives,
+              "The Jacobian of the values by the stored values of each input, a row per point and a column per "
+              "stored value; empty if not asked for.\n\n.. :class:`dict`");
+
   using subsurface_model_function = py::typed<py::callable, py::object(Vector, Vector, Vector, SubsurfaceField, bool)>;
 
   py::class_<Subsurface::ModelField> ssmf(m, "SubsurfaceModelField");
@@ -614,8 +650,8 @@ model : Callable
                     return {.values      = c.call<Vector>(Vector{alt}, Vector{lat}, Vector{lon}, &field, false),
                             .derivatives = {}};
 
-                  auto [values, d] =
-                      c.call<std::pair<Vector, ArrayOfMatrix>>(Vector{alt}, Vector{lat}, Vector{lon}, &field, true);
+                  auto [values, d] = c.call<std::pair<Vector, std::unordered_map<SubsurfaceKeyVal, Matrix>>>(
+                      Vector{alt}, Vector{lat}, Vector{lon}, &field, true);
                   return {.values = std::move(values), .derivatives = std::move(d)};
                 }}};
           },
@@ -634,10 +670,9 @@ model : Callable
     ``model(alt, lat, lon, field, derivatives)`` with the coordinates of the points, one
     :class:`~pyarts3.arts.Vector` each, and the field.  It returns the values at the points.  If
     ``derivatives`` is true, it returns ``(values, derivatives)`` from the same evaluation, where
-    ``derivatives`` has a matrix per input, in the order of ``inputs``: the Jacobian of the values
-    by the stored values of that input, with a row per point and a column per stored value.  The
-    column of a stored value is its index in the flattened data of the input, such as
-    ``data.ravel()`` of a gridded field.
+    ``derivatives`` is a dict with the Jacobian by each input, and by nothing else: a matrix with a
+    row per point and a column per stored value of the input.  The column of a stored value is
+    its index in the flattened data of the input, such as ``data.ravel()`` of a gridded field.
 )")
       .def_rw("inputs",
               &Subsurface::ModelField::inputs,

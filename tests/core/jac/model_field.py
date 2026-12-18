@@ -62,7 +62,7 @@ def model(alt, lat, lon, field, derivatives):
     p = np.arange(len(a))
     jac[p, i] = 600 * xa * (1 - w)
     jac[p, i + 1] = 600 * xa * w
-    return values, [jac]
+    return values, {xkey: jac}
 
 
 set_x(xval)
