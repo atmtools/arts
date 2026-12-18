@@ -46,19 +46,31 @@ diy.shape()      = {:B} [row count must match frequency grid size]
                      diy.shape());
 
   for (Size j = 0; j < freqs.size(); j++) {
-    auto&         v = iy[j];
-    auto&&        f = freqs[j];
-    const Stokvec deriv{dinvplanckdI(v.I(), f),
-                        dinvplanckdI(0.5 * (v.I() + v.Q()), f) - dinvplanckdI(0.5 * (v.I() - v.Q()), f),
-                        dinvplanckdI(0.5 * (v.I() + v.U()), f) - dinvplanckdI(0.5 * (v.I() - v.U()), f),
-                        dinvplanckdI(0.5 * (v.I() + v.V()), f) - dinvplanckdI(0.5 * (v.I() - v.V()), f)};
+    auto&  v = iy[j];
+    auto&& f = freqs[j];
+
+    // The polarized components are F((I + x) / 2) - F((I - x) / 2), for x = Q, U, V,
+    // so their derivatives are dx (F'_+ + F'_-) / 2 + dI (F'_+ - F'_-) / 2
+    const auto pol_factors = [&](const Numeric x) {
+      const Numeric dplus  = dinvplanckdI(0.5 * (v.I() + x), f);
+      const Numeric dminus = dinvplanckdI(0.5 * (v.I() - x), f);
+      return std::pair{0.5 * (dplus + dminus), 0.5 * (dplus - dminus)};
+    };
+
+    const Numeric dI         = dinvplanckdI(v.I(), f);
+    const auto [dQ, dQ_by_I] = pol_factors(v.Q());
+    const auto [dU, dU_by_I] = pol_factors(v.U());
+    const auto [dV, dV_by_I] = pol_factors(v.V());
+
     const Stokvec normal{invplanck(v.I(), f),
                          invplanck(0.5 * (v.I() + v.Q()), f) - invplanck(0.5 * (v.I() - v.Q()), f),
                          invplanck(0.5 * (v.I() + v.U()), f) - invplanck(0.5 * (v.I() - v.U()), f),
                          invplanck(0.5 * (v.I() + v.V()), f) - invplanck(0.5 * (v.I() - v.V()), f)};
 
     v = normal;
-    for (auto& d : diy[j]) d *= deriv;
+    for (auto& d : diy[j]) {
+      d = Stokvec{dI * d.I(), dQ * d.Q() + dQ_by_I * d.I(), dU * d.U() + dU_by_I * d.I(), dV * d.V() + dV_by_I * d.I()};
+    }
   }
 }
 

@@ -36,10 +36,14 @@ std::function<stokvec(const stokvec, const stokvec, const Numeric)> dunit_conver
     case RJBT: return [](const stokvec dv, const stokvec, const Numeric f) { return invrayjean(1.0, f) * dv; };
     case PlanckBT:
       return [](const stokvec dv, const stokvec v, const Numeric f) {
-        return stokvec{dinvplanckdI(v.I(), f) * dv.I(),
-                       (dinvplanckdI(0.5 * (v.I() + v.Q()), f) - dinvplanckdI(0.5 * (v.I() - v.Q()), f)) * dv.Q(),
-                       (dinvplanckdI(0.5 * (v.I() + v.U()), f) - dinvplanckdI(0.5 * (v.I() - v.U()), f)) * dv.U(),
-                       (dinvplanckdI(0.5 * (v.I() + v.V()), f) - dinvplanckdI(0.5 * (v.I() - v.V()), f)) * dv.V()};
+        // The polarized components are F((I + x) / 2) - F((I - x) / 2), for x = Q, U, V
+        const auto dpol = [&](const Numeric x, const Numeric dx) {
+          const Numeric dplus  = dinvplanckdI(0.5 * (v.I() + x), f);
+          const Numeric dminus = dinvplanckdI(0.5 * (v.I() - x), f);
+          return 0.5 * ((dplus + dminus) * dx + (dplus - dminus) * dv.I());
+        };
+
+        return stokvec{dinvplanckdI(v.I(), f) * dv.I(), dpol(v.Q(), dv.Q()), dpol(v.U(), dv.U()), dpol(v.V(), dv.V())};
       };
     case SpectralRadianceUnitType::W_m2_m_sr:
       return
