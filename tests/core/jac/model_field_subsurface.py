@@ -28,7 +28,7 @@ ws.subsurf_field["scalar ssa"] = 0.99
 
 NQUAD = 40
 
-ws.spectral_rad_transform_operator = "Tb"
+ws.spectral_rad_transform_op = "Tb"
 
 ws.abs_species = []
 ws.abs_bands = {}

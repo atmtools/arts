@@ -155,26 +155,26 @@ namespace {
 void add_agenda_methods(UniqueMap<std::string, WorkspaceMethodInternalRecord>& wsm_data) {
   for (auto& [agname, ag] : internal_workspace_agendas()) {
     if (wsm_data.contains(agname + "Execute") or wsm_data.contains(agname + "Set") or
-        wsm_data.contains(agname + "ExecuteOperator") or wsm_data.contains(agname + "SetOperator"))
+        wsm_data.contains(agname + "ExecuteOp") or wsm_data.contains(agname + "SetOp"))
       throw std::runtime_error(arts::format(R"(
 
 The following methods are predefined.  Do not manually define these:
 
 {0}Execute
-{0}ExecuteOperator
+{0}ExecuteOp
 {0}Set
-{0}SetOperator
+{0}SetOp
 
 Remove the manual definition of these methods from workspace_methods.cpp.
 )",
                                             agname));
 
-    const std::string op = ag.named_operator.empty() ? (agname + "Operator") : ag.named_operator;
+    const std::string op = ag.named_operator.empty() ? (agname + "Op") : ag.named_operator;
 
     std::vector<std::string> input = ag.input;
     input.push_back(agname);
     std::vector<std::string> input_op = ag.input;
-    input_op.push_back(agname + "_operator");
+    input_op.push_back(agname + "_op");
 
     wsm_data[agname + "Execute"] = {
         .desc             = "Executes *" + agname + "*, see it for more details\n",
@@ -187,20 +187,20 @@ Remove the manual definition of these methods from workspace_methods.cpp.
         .size_constraints = ag.output_constraints,
     };
 
-    wsm_data[agname + "ExecuteOperator"] = {
+    wsm_data[agname + "ExecuteOp"] = {
         .desc = arts::format(
             "Executes an operator emulating *{0}*, see it, and also *{1}*, for more details\n", agname, op),
         .author           = {"``Automatically Generated``"},
         .out              = ag.output,
         .in               = ag.input,
-        .gin              = {agname + "_operator"},
+        .gin              = {agname + "_op"},
         .gin_type         = {op},
         .gin_value        = {std::nullopt},
         .gin_desc         = {"Operator for *" + agname + "*"},
         .size_constraints = ag.output_constraints,
     };
 
-    wsm_data[agname + "SetOperator"] = {
+    wsm_data[agname + "SetOp"] = {
         .desc = arts::format(
             "Set *{0}* to exclusively use provided external operator.  See *{1}* for more details.\n", agname, op),
         .author    = {"``Automatically Generated``"},
@@ -1954,7 +1954,7 @@ See *VenusEllipsoid* for valid ``model``.
       .gin_desc  = {R"--(Model ellipsoid to use. Options listed above.)--", "Surface elevation over the full field"},
   };
 
-  wsm_data["water_equivalent_pressure_operatorMK05"] = {
+  wsm_data["water_equivalent_pressure_opMK05"] = {
       .desc =
           R"--(Calculate equivalent water pressure according to Murphy and Koop, 2005
 
@@ -1970,7 +1970,7 @@ ice and supercooled water for atmospheric applications. Quarterly
 Journal of the Royal Meteorological Society, 131(608), 1539-1565.
 )--",
       .author    = {"Patrick Eriksson", "Richard Larsson"},
-      .out       = {"water_equivalent_pressure_operator"},
+      .out       = {"water_equivalent_pressure_op"},
       .gin       = {"only_liquid"},
       .gin_type  = {"Index"},
       .gin_value = {Index{0}},
@@ -2003,7 +2003,7 @@ outside of this range simply uses the formalism of  the select ``hydrostatic_opt
 )-x-",
       .author    = {"Richard Larsson"},
       .out       = {"atm_field"},
-      .in        = {"atm_field", "gravity_operator", "alt_grid"},
+      .in        = {"atm_field", "gravity_op", "alt_grid"},
       .gin       = {"p0", "fixed_specific_gas_constant", "fixed_atm_temperature", "hydrostatic_option"},
       .gin_type  = {"GeodeticField2,Numeric", "Numeric", "Numeric", "String"},
       .gin_value = {std::nullopt, Numeric{-1}, Numeric{-1}, String{"HydrostaticEquation"}},
@@ -2013,14 +2013,14 @@ outside of this range simply uses the formalism of  the select ``hydrostatic_opt
                     "Computational option for levels.  See *HydrostaticPressureOption* for valid options."},
   };
 
-  wsm_data["gravity_operatorCentralMass"] = {
+  wsm_data["gravity_opCentralMass"] = {
       .desc =
           R"-x-(Sets a gravity operator from the gravitational constant and the mass of the planet
 
 Gets the ellispoid from *surf_field*
 )-x-",
       .author    = {"Richard Larsson"},
-      .out       = {"gravity_operator"},
+      .out       = {"gravity_op"},
       .in        = {"surf_field"},
       .gin       = {"mass"},
       .gin_type  = {"Numeric"},
@@ -2662,7 +2662,7 @@ gives are added to the targets of its inputs, through the derivatives of the mod
   wsm_data["spectral_radApplyUnit"] = {
       .desc   = R"(Applies a unit to *spectral_rad*, returning a new field
 
-The unit is *spectral_rad_transform_operator*.  See *SpectralRadianceUnitType* for valid use cases and limitations.
+The unit is *spectral_rad_transform_op*.  See *SpectralRadianceUnitType* for valid use cases and limitations.
 
 .. warning::
   This is a destructive method.  Any use of it means that it is undefined behavior
@@ -2676,7 +2676,7 @@ The unit is *spectral_rad_transform_operator*.  See *SpectralRadianceUnitType* f
               "spectral_rad_jac",
               "freq_grid",
               "ray_point",
-              "spectral_rad_transform_operator",
+              "spectral_rad_transform_op",
           },
   };
 
@@ -2691,7 +2691,7 @@ The unit is *spectral_rad_transform_operator*.  See *SpectralRadianceUnitType* f
               "spectral_rad",
               "freq_grid",
               "ray_point",
-              "spectral_rad_transform_operator",
+              "spectral_rad_transform_op",
           },
   };
 
@@ -3111,7 +3111,7 @@ Overwrites all other functional toggles.
 )--",
       .author                 = {"Richard Larsson"},
       .out                    = {"jac_targets"},
-      .in                     = {"jac_targets", "atm_field", "water_equivalent_pressure_operator"},
+      .in                     = {"jac_targets", "atm_field", "water_equivalent_pressure_op"},
       .gin                    = {"key", "nonnegative"},
       .gin_type               = {AtmKeyValStruct{}.str, "Index"},
       .python_generic_sorting = {AtmKeyValStruct{}.ord, {}},
@@ -4182,7 +4182,7 @@ This process is repeated until there are no more neighboring points for which th
           R"--(Fill the path with geometric points where a step is optically too thick.
 
 The optical thickness of a step is its length times the larger of the absorption
-coefficients of *abs_estimate_operator* at its two points.  Where it is larger
+coefficients of *abs_estimate_op* at its two points.  Where it is larger
 than ``max_tau``, the step is halved, as by *ray_pathFillGeometricHalfStep*, until
 the steps are at most ``max_tau`` thick, but not shorter than ``min_stepsize``.
 At least 3 points are added to a step that is filled.
@@ -4194,7 +4194,7 @@ The absorption at the added points is not used, so each step is filled once.
 )--",
       .author    = {"Richard Larsson"},
       .out       = {"ray_path"},
-      .in        = {"ray_path", "surf_field", "abs_estimate_operator"},
+      .in        = {"ray_path", "surf_field", "abs_estimate_op"},
       .gin       = {"max_tau", "cutoff_tau", "min_stepsize"},
       .gin_type  = {"Numeric", "Numeric", "Numeric"},
       .gin_value = {Numeric{0.1}, Numeric{3.0}, Numeric{100.0}},
@@ -4483,7 +4483,7 @@ bad angles if this is turned off.
       .gin_desc  = {"List of depths"},
   };
 
-  wsm_data["spectral_rad_operatorClearsky1D"] = {
+  wsm_data["spectral_rad_opClearsky1D"] = {
       .desc           = R"--(Set up a 1D spectral radiance operator
 
 The operator is set up to compute the spectral radiance at any point as seen from
@@ -4494,7 +4494,7 @@ predefined model data with the workspace (if they exist already when this method
 called).
 )--",
       .author         = {"Richard Larsson"},
-      .out            = {"spectral_rad_operator"},
+      .out            = {"spectral_rad_op"},
       .in             = {"atm_field", "surf_field", "alt_grid", "lat", "lon"},
       .gin            = {"cia_extrapolation", "cia_robust"},
       .gin_type       = {"Numeric", "Index"},
@@ -4541,7 +4541,7 @@ same mechanism as in *zen_gridProfilePseudo2D*.
           R"--(Computes the spectral radiance field assuming planar geometric paths
 
 A planar geometric path is just defined by a 1D atmospheric profile.  If the
-*spectral_rad_operator* contains more than one latitude and/or longitude
+*spectral_rad_op* contains more than one latitude and/or longitude
 point, their altitude profiles are treated independently.
 
 Limitations:
@@ -4550,7 +4550,7 @@ Limitations:
 )--",
       .author    = {"Richard Larsson"},
       .out       = {"spectral_rad_field"},
-      .in        = {"spectral_rad_operator", "freq_grid", "zen_grid"},
+      .in        = {"spectral_rad_op", "freq_grid", "zen_grid"},
       .gin       = {"azi_grid"},
       .gin_type  = {"AziGrid"},
       .gin_value = {std::nullopt},
@@ -4563,14 +4563,14 @@ Limitations:
 
 Each point is in computed individually, so there will be
 zenith x azimuth x altitude x latitude x longitude x frequency number of calculations.
-The positional arguments are taken from *spectral_rad_operator*.
+The positional arguments are taken from *spectral_rad_op*.
 
 If the code is not already in parallel operation mode when this method is called,
 the first 5 dimensions are computed in parallel.
 )--",
       .author         = {"Richard Larsson"},
       .out            = {"spectral_rad_field"},
-      .in             = {"spectral_rad_operator", "ray_path_obs_agenda", "freq_grid", "zen_grid"},
+      .in             = {"spectral_rad_op", "ray_path_obs_agenda", "freq_grid", "zen_grid"},
       .gin            = {"azi_grid"},
       .gin_type       = {"AziGrid"},
       .gin_value      = {std::nullopt},
@@ -5056,11 +5056,11 @@ The refractive index, :math:`n_{next}`, is 1 + *single_dispersion*.
       .desc =
           R"--(Sets measurement vector by looping over all sensor elements
 
-The core calculations happens inside the *spectral_rad_operator*.
+The core calculations happens inside the *spectral_rad_op*.
 )--",
       .author         = {"Richard Larsson"},
       .out            = {"measurement_vec"},
-      .in             = {"measurement_sensors", "spectral_rad_operator", "ray_path_obs_agenda"},
+      .in             = {"measurement_sensors", "spectral_rad_op", "ray_path_obs_agenda"},
       .pass_workspace = true,
   };
 
@@ -5090,7 +5090,7 @@ left as zero, see *measurement_jacPerturbationFromSensor*.
                     "atm_spectral_field",
                     "surf_spectral_field",
                     "subsurf_spectral_field",
-                    "spectral_rad_transform_operator",
+                    "spectral_rad_transform_op",
                     "spectral_rad_obs_agenda"},
       .gin       = {"kernel"},
       .gin_type  = {"String"},
@@ -5138,7 +5138,7 @@ same inputs, so call this method directly after it.
                          "atm_spectral_field",
                          "surf_spectral_field",
                          "subsurf_spectral_field",
-                         "spectral_rad_transform_operator",
+                         "spectral_rad_transform_op",
                          "spectral_rad_obs_agenda"},
       .gin            = {"kernel"},
       .gin_type       = {"String"},
@@ -5219,7 +5219,7 @@ compute them again when anything that moves them changes.
                     "atm_spectral_field",
                     "surf_spectral_field",
                     "subsurf_spectral_field",
-                    "spectral_rad_transform_operator",
+                    "spectral_rad_transform_op",
                     "spectral_rad_path_agenda"},
       .gin       = {"kernel"},
       .gin_type  = {"String"},
@@ -5253,7 +5253,7 @@ same inputs, so call this method directly after it.
                          "atm_spectral_field",
                          "surf_spectral_field",
                          "subsurf_spectral_field",
-                         "spectral_rad_transform_operator",
+                         "spectral_rad_transform_op",
                          "spectral_rad_path_agenda"},
       .gin            = {"kernel"},
       .gin_type       = {"String"},
@@ -7519,7 +7519,7 @@ As *vdisort_settingsSurfaceFresnel*, with one refractive index per frequency.
 )",
       .author = {"Richard Larsson"},
       .out    = {"disort_spectral_rad_field"},
-      .in     = {"disort_spectral_rad_field", "ray_point", "spectral_rad_transform_operator"},
+      .in     = {"disort_spectral_rad_field", "ray_point", "spectral_rad_transform_op"},
   };
   wsm_data["vdisort_spectral_rad_fieldApplyUnit"] = vdisort_method("disort_spectral_rad_fieldApplyUnit");
 
@@ -7907,9 +7907,9 @@ respective internal altitude grids will contain the surface elevation as a grid 
       .pass_workspace = true,
   };
 
-  wsm_data["abs_estimate_operatorFromAltitude"] = {
+  wsm_data["abs_estimate_opFromAltitude"] = {
       .desc =
-          R"--(Sets *abs_estimate_operator* from the absorption of a profile.
+          R"--(Sets *abs_estimate_op* from the absorption of a profile.
 
 The profile is that of *atm_field* at the altitudes of *alt_grid*, at *lat* and *lon*.
 *spectral_propmat_agenda* computes its propagation matrices at *freq_grid*, without
@@ -7919,7 +7919,7 @@ of the frequencies.  The operator is linear in altitude between the altitudes of
 latitudes and longitudes.
 )--",
       .author         = {"Richard Larsson"},
-      .out            = {"abs_estimate_operator"},
+      .out            = {"abs_estimate_op"},
       .in             = {"spectral_propmat_agenda", "alt_grid", "atm_field", "freq_grid", "lat", "lon"},
       .pass_workspace = true,
   };

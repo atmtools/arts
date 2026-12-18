@@ -25,7 +25,7 @@ ws.surf_fieldPlanet(option="Earth")
 ws.surf_field[pyarts.arts.SurfaceKey("t")] = 295.0
 ws.atm_fieldRead(toa=120e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
 
-ws.spectral_rad_transform_operator = "Tb"
+ws.spectral_rad_transform_op = "Tb"
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
 ws.spectral_rad_surf_agendaSet(option="Blackbody")
 

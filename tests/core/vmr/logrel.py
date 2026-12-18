@@ -33,7 +33,7 @@ ws.atm_fieldRead(
 
 # %% Checks and settings
 
-ws.spectral_rad_transform_operator = "Tb"
+ws.spectral_rad_transform_op = "Tb"
 ws.ray_path_obs_agendaSetGeometric()
 
 pos = [0e3, 0, 0]

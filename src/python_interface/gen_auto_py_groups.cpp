@@ -504,7 +504,7 @@ void py_auto_agenda_operators(py::module_& m) {{
           unwrap_stars(short_doc(v)));
     }
 
-    const std::string op = ag.named_operator.empty() ? (name + "Operator") : ag.named_operator;
+    const std::string op = ag.named_operator.empty() ? (name + "Op") : ag.named_operator;
     if (auto [_, new_] = seen.insert(op); not new_) continue;
 
     arts::print(cpp,
@@ -550,7 +550,7 @@ The python meta-code to make use of this operator class instead of the standard 
         ...
         return {6:,}
     
-    ws.{0}SetOperator(f=my_{0}_operator)
+    ws.{0}SetOp(f=my_{0}_operator)
 
 You are free to put whatever custom code you want in the operator.
 The types returned must be convertible to the types of the workspace variables being returned.

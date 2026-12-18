@@ -149,7 +149,7 @@ void spectral_radFromVDisort(StokvecVector&              spectral_rad,
 
 void vdisort_spectral_rad_fieldApplyUnit(VDisortRadiance&                vdisort_spectral_rad_field,
                                          const PropagationPathPoint&     ray_point,
-                                         const SpectralRadianceUnitType& spectral_rad_transform_operator) try {
+                                         const SpectralRadianceUnitType& spectral_rad_transform_op) try {
   ARTS_TIME_REPORT
 
   StokvecVector spectral_rad(vdisort_spectral_rad_field.freq_grid.size());
@@ -174,7 +174,7 @@ void vdisort_spectral_rad_fieldApplyUnit(VDisortRadiance&                vdisort
                                        spectral_rad_jac,
                                        vdisort_spectral_rad_field.freq_grid,
                                        ray_point,
-                                       spectral_rad_transform_operator);
+                                       spectral_rad_transform_op);
 
           for (Index v = 0; v < nv; v++) vdisort_spectral_rad_field.data[v, i, j, k] = spectral_rad[v];
         } catch (std::exception& e) {

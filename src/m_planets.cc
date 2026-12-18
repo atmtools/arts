@@ -235,16 +235,14 @@ void surf_fieldPlanet(SurfaceField &surf_field, const String &option, const Nume
   }
 }
 
-void gravity_operatorCentralMass(Geodetic3Operator  &gravity_operator,
-                                 const SurfaceField &surf_field,
-                                 const Numeric      &mass) {
+void gravity_opCentralMass(Geodetic3Operator &gravity_op, const SurfaceField &surf_field, const Numeric &mass) {
   ARTS_TIME_REPORT
 
   if (surf_field.ellipsoid[0] <= 0) arts::user_error("Ellipsoid has bad semi-major axis {:B,}", surf_field.ellipsoid);
   if (surf_field.ellipsoid[1] <= 0 or surf_field.ellipsoid[1] > surf_field.ellipsoid[0])
     arts::user_error("Ellipsoid has bad semi-minor axis {:B,}", surf_field.ellipsoid);
 
-  gravity_operator = Geodetic3Operator{EllipsoidGravity{
+  gravity_op = Geodetic3Operator{EllipsoidGravity{
       .GM = Constant::G * mass,
       .a  = surf_field.ellipsoid[0],
       .b  = surf_field.ellipsoid[1],

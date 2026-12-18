@@ -13,7 +13,7 @@ ws.measurement_sensors = []
 ws.subsurf_field = pyarts.arts.SubsurfaceField()
 ws.surf_fieldPlanet(option="Earth")
 ws.abs_speciesSet(species=["H2O"])
-ws.water_equivalent_pressure_operatorMK05()
+ws.water_equivalent_pressure_opMK05()
 ws.atm_fieldRead(
     toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1
 )

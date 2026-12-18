@@ -249,14 +249,14 @@ void Profile2Path(ArrayOfSpectralPropmat&            spectral_propmat_path,
 }
 ARTS_METHOD_ERROR_CATCH
 
-void abs_estimate_operatorFromAltitude(const Workspace&     ws,
-                                       Geodetic3Operator&   abs_estimate_operator,
-                                       const Agenda&        spectral_propmat_agenda,
-                                       const AscendingGrid& alt_grid,
-                                       const AtmField&      atm_field,
-                                       const AscendingGrid& freq_grid,
-                                       const Numeric&       lat,
-                                       const Numeric&       lon) try {
+void abs_estimate_opFromAltitude(const Workspace&     ws,
+                                 Geodetic3Operator&   abs_estimate_op,
+                                 const Agenda&        spectral_propmat_agenda,
+                                 const AscendingGrid& alt_grid,
+                                 const AtmField&      atm_field,
+                                 const AscendingGrid& freq_grid,
+                                 const Numeric&       lat,
+                                 const Numeric&       lon) try {
   ARTS_TIME_REPORT
 
   if (alt_grid.empty()) arts::user_error("alt_grid is empty, so there is no profile");
@@ -300,7 +300,7 @@ void abs_estimate_operatorFromAltitude(const Workspace&     ws,
 
   if (not error.empty()) throw std::runtime_error(error);
 
-  abs_estimate_operator = Geodetic3Operator{AltitudeProfile{.alt = alt_grid, .value = std::move(value)}};
+  abs_estimate_op = Geodetic3Operator{AltitudeProfile{.alt = alt_grid, .value = std::move(value)}};
 }
 ARTS_METHOD_ERROR_CATCH
 

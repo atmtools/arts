@@ -40,7 +40,7 @@ ws.atm_fieldIGRF(time="2000-03-11 14:39:37")
 
 # %% Checks and settings
 
-ws.spectral_rad_transform_operator = "Tb"
+ws.spectral_rad_transform_op = "Tb"
 ws.ray_path_obs_agendaSetGeometric()
 
 # %% Artificial Magnetic Field

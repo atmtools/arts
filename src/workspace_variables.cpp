@@ -632,7 +632,7 @@ The dimensions of the internal arrays are:
       .dims = {"NFREQ", "NPATH", "NTARGET"},
   };
 
-  wsv_data["spectral_rad_transform_operator"] = {
+  wsv_data["spectral_rad_transform_op"] = {
       .desc          = R"(The unit that the spectral radiance is transformed to
 
 This is responsible for things like converting the spectral radiance
@@ -807,10 +807,10 @@ For more information, see :doc:`user.subsurf_field`.
 
   //! Operators
 
-  wsv_data["gravity_operator"] = {
+  wsv_data["gravity_op"] = {
       .desc = R"--(The gravity operator.
 
-Usage: *gravity_operator* ( gravity, *alt*, *lat*, *lon* ), all lists of the
+Usage: *gravity_op* ( gravity, *alt*, *lat*, *lon* ), all lists of the
 same length, one element per point.
 
 Parameters
@@ -827,10 +827,10 @@ lon : Vector
       .type = "Geodetic3Operator",
   };
 
-  wsv_data["abs_estimate_operator"] = {
+  wsv_data["abs_estimate_op"] = {
       .desc = R"--(An estimate of the absorption coefficient, to make the steps of a path optically thin.
 
-Usage: absorption = *abs_estimate_operator* ( *alt*, *lat*, *lon* ), all lists of the
+Usage: absorption = *abs_estimate_op* ( *alt*, *lat*, *lon* ), all lists of the
 same length, one element per point.
 
 It is the same for all frequencies, so it should be the largest absorption
@@ -849,7 +849,7 @@ lon : Vector
       .type = "Geodetic3Operator",
   };
 
-  wsv_data["spectral_rad_operator"] = {.desc = R"--(The spectral radiance operator.
+  wsv_data["spectral_rad_op"] = {.desc = R"--(The spectral radiance operator.
 
 This is a class that can compute the spectral radiance
 along a path for a single viewing direction and frequency.
@@ -857,13 +857,13 @@ along a path for a single viewing direction and frequency.
 It provides several methods to get the path of the spectral
 radiance.
 )--",
-                                       .type = "SpectralRadianceOperator",
-                                       .dims = {"NALT", "NLAT", "NLON"}};
+                                 .type = "SpectralRadianceOperator",
+                                 .dims = {"NALT", "NLAT", "NLON"}};
 
-  wsv_data["water_equivalent_pressure_operator"] = {
+  wsv_data["water_equivalent_pressure_op"] = {
       .desc = R"--(The water equivalent pressure operator.
 
-Usage: water_equivalent_pressure_operator(psat, temperature), both lists of the
+Usage: water_equivalent_pressure_op(psat, temperature), both lists of the
 same length, one element per point.
 
 Parameters

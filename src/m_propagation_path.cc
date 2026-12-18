@@ -131,7 +131,7 @@ void ray_pathFillGeometricStepwise(ArrayOfPropagationPathPoint& ray_path,
 
 void ray_pathFillGeometricByAbsorption(ArrayOfPropagationPathPoint& ray_path,
                                        const SurfaceField&          surf_field,
-                                       const Geodetic3Operator&     abs_estimate_operator,
+                                       const Geodetic3Operator&     abs_estimate_op,
                                        const Numeric&               max_tau,
                                        const Numeric&               cutoff_tau,
                                        const Numeric&               min_stepsize) try {
@@ -144,9 +144,9 @@ void ray_pathFillGeometricByAbsorption(ArrayOfPropagationPathPoint& ray_path,
   if (np < 2) return;
 
   const auto [alt, lat, lon] = path::coordinates(ray_path);
-  const Vector absorption    = abs_estimate_operator(alt, lat, lon);
+  const Vector absorption    = abs_estimate_op(alt, lat, lon);
   if (absorption.size() != np)
-    arts::user_error("*abs_estimate_operator* gives {} values for the {} points of the path", absorption.size(), np);
+    arts::user_error("*abs_estimate_op* gives {} values for the {} points of the path", absorption.size(), np);
 
   const Vector r = path::distance(ray_path, surf_field.ellipsoid);
 

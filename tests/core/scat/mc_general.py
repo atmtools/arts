@@ -92,7 +92,7 @@ def constant_nlte(freq, wind_jac, jac, species, path_point, atm):
     return (local.spectral_propmat,)
 
 
-ws.spectral_propmat_agendaSetOperator(f=constant_nlte)
+ws.spectral_propmat_agendaSetOp(f=constant_nlte)
 ws.MCGeneral(**(common | {"mc_min_iter": 16, "mc_max_iter": 16}))
 expected = nlte_emission / alpha
 expected[0] += A.physics.planck(common["freq"], temperature)

@@ -290,7 +290,7 @@ grids its direct beam is counted twice.)--",
 *spectral_radSurfaceScatteringSpecularDirect*.  Requires *surf_models*, *spectral_rad_incoming_agenda*,
 *spectral_rad_closed_surf_agenda*, *suns* and *ray_path_obs_agenda*.)--"},
       .enum_default   = "Blackbody",
-      .named_operator = "SpectralRadianceSurfaceAgendaOperator"};
+      .named_operator = "SpectralRadianceSurfaceAgendaOp"};
 
   wsa_data["spectral_rad_closed_surf_agenda"] = {
       .desc           = R"--(A closed surface agenda.
@@ -421,7 +421,7 @@ scenarios.  The output of this Agenda is just that setting.
                                                            "quadrature_dimension",
                                                            "fourier_mode_dimension",
                                                            "legendre_polynomial_dimension"},
-                                        .named_operator = "DisortSettingsAgendaOperator"};
+                                        .named_operator = "DisortSettingsAgendaOp"};
 
   wsa_data["atm_disort_settings_agenda"] = {
       .desc =
@@ -486,7 +486,7 @@ output of this Agenda is just that setting.
                                                             "quadrature_dimension",
                                                             "fourier_mode_dimension",
                                                             "legendre_polynomial_dimension"},
-                                         .named_operator = "VDisortSettingsAgendaOperator"};
+                                         .named_operator = "VDisortSettingsAgendaOp"};
 
   wsa_data["subsurf_vdisort_settings_agenda"] = {
       .desc           = R"--(An agenda for setting up VDISORT for the subsurface.
@@ -545,12 +545,12 @@ of the tau-range covered by the ray path.
 You can execute *{0}* directly from the workspace by calling *{0}Execute*.
 
 As all agendas in ARTS, it is also customizable via its operator helper class: *{1}*.
-See it, *{0}SetOperator*, and *{0}ExecuteOperator* for more details.
+See it, *{0}SetOp*, and *{0}ExecuteOp* for more details.
 
 Also see the :func:`~pyarts3.workspace.arts_agenda` decorator for how to fully define an agenda in python.
 )",
                                 name,
-                                record.named_operator.empty() ? name + "Operator" : record.named_operator);
+                                record.named_operator.empty() ? name + "Op" : record.named_operator);
 
     // The output size constraints are documented where the agenda is documented.
     // They cannot be added here because reading them needs the workspace variables,

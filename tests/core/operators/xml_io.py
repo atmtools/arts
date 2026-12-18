@@ -12,7 +12,7 @@ POINTS = [(5e3, 10.0, 20.0), (42e3, -60.0, 170.0), (90e3, 75.0, -100.0)]
 
 ws = pyarts.Workspace(False)
 ws.surf_fieldPlanet(option="Earth")
-ws.gravity_operatorCentralMass(mass=5.972168e24)
+ws.gravity_opCentralMass(mass=5.972168e24)
 ws.atm_fieldRead(
     toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1
 )
@@ -53,7 +53,7 @@ for filetype in ["ascii", "binary"]:
                 key,
                 point,
             )
-        assert ws.gravity_operator(*point) == loaded.gravity_operator(*point), (
+        assert ws.gravity_op(*point) == loaded.gravity_op(*point), (
             filetype,
             point,
         )

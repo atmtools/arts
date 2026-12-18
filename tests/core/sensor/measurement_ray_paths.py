@@ -23,7 +23,7 @@ ws.spectral_propmat_agendaAuto()
 ws.surf_fieldPlanet(option="Earth")
 ws.surf_field[pyarts.arts.SurfaceKey("t")] = 295.0
 ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
-ws.spectral_rad_transform_operator = "Tb"
+ws.spectral_rad_transform_op = "Tb"
 ws.ray_path_obs_agendaSetGeometric()
 
 ws.measurement_sensorsSimpleGaussian(freq_grid=f, std=1, pos=[300e3, 0, 0], los=[150.0, 30.0], pol="I")
@@ -57,7 +57,7 @@ ws.freq_grid = f
 ws.alt_grid = np.linspace(0, 100e3, 101)
 ws.lat = 0.0
 ws.lon = 0.0
-ws.abs_estimate_operatorFromAltitude()
+ws.abs_estimate_opFromAltitude()
 
 npoints = []
 for option in (0.0, 0.1):

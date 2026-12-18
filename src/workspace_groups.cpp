@@ -54,7 +54,7 @@ void agenda_operators(UniqueMap<std::string, WorkspaceGroupRecord>& wsg_data) {
       continue;
     }
 
-    wsg_data[name + "Operator"] = {
+    wsg_data[name + "Op"] = {
         .file = "auto_agenda_operators.h",
         .desc = ag.desc + "\n\nThis is the free-form customization point of the agenda *" + name +
                 "*\n\n.. note::\n    Output constraints must be followed\n\n",

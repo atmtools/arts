@@ -41,11 +41,11 @@ def forward(atm, bands, sensor, surf, subsurf, atm_spectral, surf_spectral, subs
     return atm, bands, sensor, surf, subsurf, atm_spectral, surf_spectral, subsurf_spectral, retained_fit, jac
 
 
-operator = arts.inversion_iterate_agendaOperator(forward)
+operator = arts.inversion_iterate_agendaOp(forward)
 for with_jacobian in (1, 1, 0):
-    ws.inversion_iterate_agendaExecuteOperator(
+    ws.inversion_iterate_agendaExecuteOp(
         jac_targets=ws.model_state_targets if with_jacobian else arts.JacobianTargets(),
-        inversion_iterate_agenda_operator=operator,
+        inversion_iterate_agenda_op=operator,
     )
     np.testing.assert_array_equal(ws.measurement_vec_fit, fit_values)
     if with_jacobian:

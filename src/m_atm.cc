@@ -623,7 +623,7 @@ void atm_fieldAbsoluteWindField(AtmField &atm_field) try {
 ARTS_METHOD_ERROR_CATCH
 
 static void atm_fieldHydrostaticPressureImpl(AtmField                &atm_field,
-                                             const Geodetic3Operator &gravity_operator,
+                                             const Geodetic3Operator &gravity_op,
                                              const AscendingGrid     &alts,
                                              const GeodeticField2    &p0,
                                              const Numeric           &fixed_specific_gas_constant,
@@ -672,7 +672,7 @@ static void atm_fieldHydrostaticPressureImpl(AtmField                &atm_field,
       }
     }
     const ArrayOfAtmPoint atm_points = atm_field.at(all_alt, all_lat, all_lon);
-    const Vector          all_g      = list_values(gravity_operator(all_alt, all_lat, all_lon), all_alt.size());
+    const Vector          all_g      = list_values(gravity_op(all_alt, all_lat, all_lon), all_alt.size());
 
     Tensor3 scl(nalt, nlat, nlon);
     for (Index i = 0; i < nalt; i++) {
@@ -699,7 +699,7 @@ static void atm_fieldHydrostaticPressureImpl(AtmField                &atm_field,
 }
 
 static void atm_fieldHydrostaticPressureImpl(AtmField                &atm_field,
-                                             const Geodetic3Operator &gravity_operator,
+                                             const Geodetic3Operator &gravity_op,
                                              const AscendingGrid     &alts,
                                              const Numeric           &p0,
                                              const Numeric           &fixed_specific_gas_constant,
@@ -723,13 +723,8 @@ static void atm_fieldHydrostaticPressureImpl(AtmField                &atm_field,
                                 .grid_names = {t0.gridname<1>(), t0.gridname<2>()},
                                 .grids      = {t0.grid<1>(), t0.grid<2>()}};
 
-  atm_fieldHydrostaticPressure(atm_field,
-                               gravity_operator,
-                               alts,
-                               p0_field,
-                               fixed_specific_gas_constant,
-                               fixed_atm_temperature,
-                               hydrostatic_option);
+  atm_fieldHydrostaticPressure(
+      atm_field, gravity_op, alts, p0_field, fixed_specific_gas_constant, fixed_atm_temperature, hydrostatic_option);
 }
 
 void atm_fieldFromProfile(AtmField                         &atm_field,
@@ -749,7 +744,7 @@ void atm_fieldRigidPlanetRotation(AtmField           &atm_field,
 }
 
 void atm_fieldHydrostaticPressure(AtmField                                          &atm_field,
-                                  const Geodetic3Operator                           &gravity_operator,
+                                  const Geodetic3Operator                           &gravity_op,
                                   const AscendingGrid                               &alts,
                                   const Generic<const GeodeticField2, const Numeric> p0,
                                   const Numeric                                     &fixed_specific_gas_constant,
@@ -758,7 +753,7 @@ void atm_fieldHydrostaticPressure(AtmField                                      
   std::visit(
       [&](const auto &selected) {
         atm_fieldHydrostaticPressureImpl(atm_field,
-                                         gravity_operator,
+                                         gravity_op,
                                          alts,
                                          *selected,
                                          fixed_specific_gas_constant,

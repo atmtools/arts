@@ -10,7 +10,7 @@ int main() try {
   const Numeric*                             returned_jac_data = nullptr;
   const JacobianTargets                      targets;
   const JacobianTargets                      state_targets;
-  const measurement_inversion_agendaOperator op{
+  const measurement_inversion_agendaOp       op{
       [&returned_fit_data, &returned_jac_data, &targets, &state_targets](const JacobianTargets& input_state_targets,
                                                                          const JacobianTargets& input_targets) {
         if (&input_targets != &targets || &input_state_targets != &state_targets) {
@@ -28,7 +28,7 @@ int main() try {
   Vector fit;
   Matrix jac;
   for (Index call = 0; call < 2; ++call) {
-    measurement_inversion_agendaExecuteOperator(fit, jac, state_targets, targets, op);
+    measurement_inversion_agendaExecuteOp(fit, jac, state_targets, targets, op);
     if (fit.data_handle() != returned_fit_data || jac.data_handle() != returned_jac_data) {
       throw std::runtime_error("Operator outputs were copied instead of transferring their allocations");
     }

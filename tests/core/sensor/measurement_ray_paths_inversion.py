@@ -27,7 +27,7 @@ ws.spectral_propmat_agendaAuto()
 ws.surf_fieldPlanet(option="Earth")
 ws.surf_field[pyarts.arts.SurfaceKey("t")] = 295.0
 ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
-ws.spectral_rad_transform_operator = "Tb"
+ws.spectral_rad_transform_op = "Tb"
 ws.max_stepsize = 1e3
 ws.ray_path_obs_agendaSetGeometric(max_step_option="None")
 coarse = pyarts.arts.Agenda(ws.ray_path_obs_agenda)

@@ -23,7 +23,7 @@ ws.spectral_propmat_agendaAuto()
 ws.surf_fieldPlanet(option="Earth")
 ws.atm_fieldRead(toa=120e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
 
-ws.spectral_rad_transform_operator = "Tb"
+ws.spectral_rad_transform_op = "Tb"
 ws.ray_path_obs_agendaSetGeometric()
 ws.measurement_sensorsSimple(pos=[110e3, 0, 0], los=[160.0, 30.0])
 

@@ -385,7 +385,7 @@ The arguments :attr:`~pyarts3.workspace.Workspace.measurement_sensors`,
 :attr:`~pyarts3.workspace.Workspace.jac_targets`,
 :attr:`~pyarts3.workspace.Workspace.atm_field`,
 :attr:`~pyarts3.workspace.Workspace.surf_field`,
-:attr:`~pyarts3.workspace.Workspace.spectral_rad_transform_operator`, and
+:attr:`~pyarts3.workspace.Workspace.spectral_rad_transform_op`, and
 :attr:`~pyarts3.workspace.Workspace.spectral_rad_obs_agenda`
 are defined in ``in`` and are passed to the method
 as immutable references to the respective workspace variables.

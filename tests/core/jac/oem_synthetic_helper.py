@@ -84,5 +84,5 @@ def workspace(nonlinear=False, *, calls=None, fail_at=None, evaluator=None):
             derivative = np.empty((0, 0))
         return atm, bands, sensors, surf, subsurf, atm_spectral, surf_spectral, subsurf_spectral, arts.Vector(fit), arts.Matrix(derivative)
 
-    ws.inversion_iterate_agendaSetOperator(f=forward)
+    ws.inversion_iterate_agendaSetOp(f=forward)
     return ws

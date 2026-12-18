@@ -131,9 +131,9 @@ ws.surf_field["t"] = 280.0
 ws.atm_fieldInit(toa=0.0)
 ws.abs_bands = arts.AbsorptionBands()
 ws.measurement_sensors = [antenna, pencil]
-ws.spectral_rad_transform_operator = "1"
+ws.spectral_rad_transform_op = "1"
 
-ws.spectral_rad_obs_agendaSetOperator(f=forward)
+ws.spectral_rad_obs_agendaSetOp(f=forward)
 
 # Three targets, so that the Jacobian has rows to mix up
 ws.jac_targetsInit()

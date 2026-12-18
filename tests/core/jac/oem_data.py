@@ -112,7 +112,7 @@ def forward(atm, bands, sensors, surf, subsurf, atm_spectral, surf_spectral, sub
     return atm, bands, sensors, surf, subsurf, atm_spectral, surf_spectral, subsurf_spectral, arts.Vector(J @ np.asarray(state)), arts.Matrix(jac)
 
 
-ws.inversion_iterate_agendaSetOperator(f=forward)
+ws.inversion_iterate_agendaSetOp(f=forward)
 expected = np.array([19., 26.]) / 7  # The exact linear MAP of this problem
 # Data validation must run before covariance preparation,
 # forward evaluations or clearing diagnostics/results, for both entry points.
