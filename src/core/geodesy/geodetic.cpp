@@ -707,3 +707,15 @@ Numeric refell2r(const Vector2 ell, const Numeric lat) {
 
   return b / std::sqrt(c * ct * ct + st * st);
 }
+
+Vector3 pointing_decef(Vector3 ecef, Vector3 target_ecef) {
+  Vector3 decef = ecef_vector_distance(ecef, target_ecef);
+  return normalized(decef);
+}
+
+Vector2 pointing_los(Vector3 pos, Vector3 target_pos, Vector2 ell) {
+  const Vector3 ecef        = geodetic2ecef(pos, ell);
+  const Vector3 target_ecef = geodetic2ecef(target_pos, ell);
+
+  return ecef2geodetic_los(ecef, pointing_decef(ecef, target_ecef), ell).second;
+}

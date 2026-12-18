@@ -82,12 +82,36 @@ void abs_bandsKeepID(AbsorptionBands& abs_bands, const QuantumIdentifier& id, co
     data                   = std::move(newb);
 
     if (line >= 0) {
-      if (static_cast<Size>(line) >= band.lines.size()) arts::user_error("Line index out of range: {}", line);
+      if (static_cast<Size>(line) >= data.lines.size()) arts::user_error("Line index out of range: {}", line);
       data.lines = {data.lines[line]};
     }
   } else {
     abs_bands = {};
   }
+}
+ARTS_METHOD_ERROR_CATCH
+
+void abs_bandsSplitByLine(AbsorptionBands& abs_bands) try {
+  ARTS_TIME_REPORT
+
+  AbsorptionBands out;
+  out.reserve(count_lines(abs_bands));
+
+  for (const auto& [key, band] : abs_bands) {
+    for (const auto& line : band.lines) {
+      QuantumIdentifier line_key = key;
+      for (const auto& [type, value] : line.qn) {
+        if (const auto [it, inserted] = line_key.state.try_emplace(type, value); not inserted and it->second != value)
+          arts::user_error("The quantum number {} of a line of the band {} differs from that of the band", type, key);
+      }
+
+      const auto [it, inserted] = out.try_emplace(
+          line_key, AbsorptionBand{.lines = {line}, .lineshape = band.lineshape, .cutoff = band.cutoff});
+      if (not inserted) arts::user_error("Two lines have the same quantum numbers, {}", line_key);
+    }
+  }
+
+  abs_bands = std::move(out);
 }
 ARTS_METHOD_ERROR_CATCH
 

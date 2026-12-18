@@ -70,12 +70,12 @@ DFDT. Frequency-dependent extinction must be applied before integration::
         weights=frequency_quadrature_weights)
 
 Omit ``weights`` for trapezoidal integration. Extinction broadcasts to
-(frequency, layer); density and heat capacity normally have shape (layer,).
-Workspace ``FluxComponentsProfile`` stores values at ``alt_grid[1:]``, the
-lower boundary of each layer, and uses optical properties of the layer
-immediately above that boundary. It omits the top boundary. It does not store
-layer averages or layer-center values. Thermodynamic inputs must match the
-output locations. This local DFDT diagnostic differs from finite-differencing
+(frequency, level); density and heat capacity normally have shape (level,).
+Workspace ``FluxComponentsProfile`` stores values at every level of
+``alt_grid``, the top included, and uses optical properties of the layer
+immediately above each level, or of the top layer at the top level. It does
+not store layer averages or layer-center values. Thermodynamic inputs must
+match the output locations. This local DFDT diagnostic differs from finite-differencing
 flux on pressure levels and need not produce identical numbers.
 
 For low-level ``cppdisort`` or ``cppvdisort`` output, select row 3 of

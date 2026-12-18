@@ -285,7 +285,7 @@ check.
 
 .. seealso::
 
-   ``examples/7-surface-scattering-properties/`` contains runnable checkerboard
+   ``examples/8-surface-scattering-properties/`` contains runnable checkerboard
    scenes (pure surface, with atmospheric LUTs, IR, and camera variants).
 
 Gotchas

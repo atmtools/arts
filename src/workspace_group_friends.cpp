@@ -160,6 +160,12 @@ and interpolate the cross-section to other temperatures and pressures
 )",
   };
 
+  wsg_data["Size"] = {
+      .file       = "configtypes.h",
+      .desc       = "A 64 bit unsigned integer type used for sizes\n",
+      .value_type = true,
+  };
+
   wsg_data["Tensor3"] = {
       .file     = "matpack.h",
       .desc     = R"(A 3 dimensional array of *Numeric*.

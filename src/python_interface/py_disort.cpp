@@ -973,31 +973,31 @@ supplied as ``[B, 0, 0, 0]``.
   df.def_rw("alt_grid",
             &FluxComponentsProfile::alt_grid,
             "Altitude grid of the fluxes (level values)\n\n.. :class:`~pyarts3.arts.DescendingGrid`");
-  df.def_rw("up", &FluxComponentsProfile::up, "Upwelling flux (layer values)\n\n.. :class:`~pyarts3.arts.Matrix`");
+  df.def_rw("up", &FluxComponentsProfile::up, "Upwelling flux (level values)\n\n.. :class:`~pyarts3.arts.Matrix`");
   df.def_rw("down_diffuse",
             &FluxComponentsProfile::down_diffuse,
-            "Downward diffuse flux (layer values)\n\n.. :class:`~pyarts3.arts.Matrix`");
+            "Downward diffuse flux (level values)\n\n.. :class:`~pyarts3.arts.Matrix`");
   df.def_rw("down_direct",
             &FluxComponentsProfile::down_direct,
-            "Downward direct flux (layer values)\n\n.. :class:`~pyarts3.arts.Matrix`");
+            "Downward direct flux (level values)\n\n.. :class:`~pyarts3.arts.Matrix`");
   df.def_rw(
       "dfdt",
       &FluxComponentsProfile::dfdt,
       "Derivative of net upward flux with respect to downward optical depth [W/(m^2 Hz)], "
-      "at each layer's lower boundary (alt_grid[1:]), using that layer's optical properties. "
+      "at each level of alt_grid, using the optical properties of the layer above it (of the top layer at the top). "
       "Not a temperature tendency. See pyarts3.recipe.heating_rates.from_disort.\n\n.. :class:`~pyarts3.arts.Matrix`");
 
   py::class_<DisortRadiance> dr(m, "DisortRadiance");
   generic_interface(dr);
   dr.def_rw("freq_grid",
             &DisortRadiance::freq_grid,
-            "Frequency grid of the fluxes\n\n.. :class:`~pyarts3.arts.AscendingGrid`");
+            "Frequency grid of the radiances\n\n.. :class:`~pyarts3.arts.AscendingGrid`");
   dr.def_rw("alt_grid",
             &DisortRadiance::alt_grid,
-            "Altitude grid of the fluxes (level values)\n\n.. :class:`~pyarts3.arts.DescendingGrid`");
+            "Altitude levels of the radiances\n\n.. :class:`~pyarts3.arts.DescendingGrid`");
   dr.def_rw("zen_grid", &DisortRadiance::zen_grid, "Zenith grid\n\n.. :class:`~pyarts3.arts.ZenGrid`");
   dr.def_rw("azi_grid", &DisortRadiance::azi_grid, "Azimuth grid\n\n.. :class:`~pyarts3.arts.AziGrid`");
-  dr.def_rw("data", &DisortRadiance::data, "Radiance field (layer values)\n\n.. :class:`~pyarts3.arts.Tensor4`");
+  dr.def_rw("data", &DisortRadiance::data, "Radiance field (level values)\n\n.. :class:`~pyarts3.arts.Tensor4`");
 
   // VDISORT workspace groups (vdisort_settings.h), the counterparts of the Disort groups above
   py::class_<VDisortSettings> vdisort_settings(m, "VDisortSettings");
@@ -1061,7 +1061,7 @@ supplied as ``[B, 0, 0, 0]``.
   vdr.def_rw("azi_grid", &VDisortRadiance::azi_grid, "Azimuth grid\n\n.. :class:`~pyarts3.arts.AziGrid`");
   vdr.def_rw("data",
              &VDisortRadiance::data,
-             "Stokes radiance field (layer values)\n\n.. :class:`~pyarts3.arts.StokvecTensor4`");
+             "Stokes radiance field (level values)\n\n.. :class:`~pyarts3.arts.StokvecTensor4`");
 
   // VDISORT PYTHON INTERFACE BEGIN: inputs from ARTS-native data (vdisort_arts.h)
   py::class_<vdisort::fourier_optics> fo(vdisort_nm, "FourierOptics");

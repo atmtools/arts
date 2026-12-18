@@ -1,6 +1,35 @@
 # -*- coding: utf-8 -*-
 
 """This module provides functionality for reading and writing ARTS XML files.
+
+.. rubric:: Files that this version cannot read
+
+A file written by an earlier pyarts3 in a format this version no longer reads
+can be converted through numpy.  In an environment with the pyarts3 that wrote
+the file, read it as its own type and save its values, one array per element
+for an array type:
+
+.. code-block:: python
+
+    import numpy as np
+    import pyarts3 as pa
+
+    x = pa.arts.ArrayOfStokvecVector.fromxml("old.xml")
+    np.savez("old.npz", *[np.array(v) for v in x])
+
+Then, with this version, create the same type from the values and save it:
+
+.. code-block:: python
+
+    import numpy as np
+    import pyarts3 as pa
+
+    data = np.load("old.npz")
+    x = pa.arts.ArrayOfStokvecVector([pa.arts.StokvecVector(data[k]) for k in data.files])
+    pa.xml.save(x, "old.xml")
+
+A type that is not an array goes through ``np.save`` and ``np.load`` the same
+way.
 """
 
 import gzip

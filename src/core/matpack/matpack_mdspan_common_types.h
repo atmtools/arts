@@ -4,6 +4,7 @@
 
 #include <concepts>
 #include <type_traits>
+#include <utility>
 #include <version>
 
 #if __cpp_lib_submdspan >= 202603L
@@ -96,12 +97,15 @@ template <class T, Size N> struct any_strided_view_t<strided_view_t<T, N>> : std
 template <class T>
 concept any_strided_view = any_strided_view_t<std::remove_cvref_t<T>>::value;
 
-template <class T> struct any_cdata_t : std::false_type {};
+//! The fixed-size matpack type that T is or derives from
+template <class T, Size... dims> cdata_t<T, dims...> fixed_base(const cdata_t<T, dims...>&);
 
-template <class T, Size... dims> struct any_cdata_t<cdata_t<T, dims...>> : std::true_type {};
+template <class T> using fixed_base_t = decltype(fixed_base(std::declval<const std::remove_cvref_t<T>&>()));
 
+//! A fixed-size matpack type, or a type derived from one that adds no data, such as the rtepack types
 template <class T>
-concept any_cdata = any_cdata_t<std::remove_cvref_t<T>>::value;
+concept any_cdata = requires(const std::remove_cvref_t<T>& x) { fixed_base(x); } and
+                    (sizeof(std::remove_cvref_t<T>) == sizeof(fixed_base_t<T>));
 
 template <class T> struct any_grid_t : std::false_type {};
 

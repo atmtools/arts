@@ -400,6 +400,29 @@ void test_gaussian_airy_rejects_nonpositive_frequencies() try {
 } catch (const std::exception& e) {
   throw std::runtime_error(arts::format("test_gaussian_airy_rejects_nonpositive_frequencies failed:\n{}", e.what()));
 }
+
+void test_gaussian_projection_sampler() try {
+  const sensor::GaussianProjectionSampler sampler{
+      .altitudes = AscendingGrid{0.0, 50e3, 100e3},
+      .n_disk    = 8,
+      .n_azi     = 18,
+      .std       = 1.0,
+      .max_std   = 3.0,
+  };
+
+  if (sampler.pixels().size() != 1) throw std::runtime_error("GaussianProjectionSampler must have one pixel");
+
+  const Numeric limb_za = 180.0 - Conversion::asind(ell[0] / (ell[0] + pos[0]));
+  const Vector2 bore_los{limb_za, 90.0};
+  const auto    s = sensor::antenna_sensor(sampler, sensor::DiracChannel{100.0e9}, unpolarized, pos, bore_los, ell);
+  s.check();
+
+  const auto samples = sampler.sample(pos, bore_los, ell);
+  assert_close(sum(samples.beam_weights), 1.0, 1e-12, "GaussianProjectionSampler beam_weights sum");
+  if (samples.geometry.size() < 2) throw std::runtime_error("GaussianProjectionSampler must sample multiple LOS");
+} catch (const std::exception& e) {
+  throw std::runtime_error(arts::format("test_gaussian_projection_sampler failed:\n{}", e.what()));
+}
 }  // namespace
 
 int main() try {
@@ -418,6 +441,7 @@ int main() try {
   test_polarization_is_carried_around_nadir();
   test_normalize_keeps_the_polarization();
   test_gaussian_airy_rejects_nonpositive_frequencies();
+  test_gaussian_projection_sampler();
   return EXIT_SUCCESS;
 } catch (const std::exception& e) {
   arts::println(stderr, "Test failed:\n{}", e.what());

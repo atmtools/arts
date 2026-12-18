@@ -92,6 +92,7 @@ matrix, and ``Jones(M)`` the Jones matrix of a non-depolarizing Mueller matrix.
           [](py::object &x) { return x.attr("__array__")(); },
           [](Muelmat &x, Muelmat &y) { x = y; },
           "A :class:`~numpy.ndarray` of the object.\n\n.. :class:`~numpy.ndarray`");
+  cdata_from_resizable<Muelmat, Numeric, 4, 4>(mm);
   common_ndarray(mm);
   generic_interface(mm);
 
@@ -188,6 +189,7 @@ matrix, and ``Jones(M)`` the Jones matrix of a non-depolarizing Mueller matrix.
         [i](CompactPlanarMuelmat &x, Numeric v) { x.data[i] = v; },
         "An element of the scattering-plane phase matrix\n\n.. :class:`float`");
   }
+  cdata_from_resizable<CompactPlanarMuelmat, Numeric, 6>(cpm);
   common_ndarray(cpm);
   generic_interface(cpm);
 

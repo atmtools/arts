@@ -42,16 +42,34 @@ ws.ray_point.los = [0, 0]
 
 zas = np.linspace(0, 180, 30)
 data = []
+radiance = []
+scale = 0.0
 for za in zas:
     ws.ray_point.los[0] = za
     ws.spectral_radSubsurfaceDisortEmission(fourier_mode_dimension=1,
                                                  legendre_polynomial_dimension=1,
                                                  quadrature_dimension=NQUAD,
                                                  depth_profile=z)
+    radiance.append(ws.spectral_rad[0, 0])
+    scale = max(scale, np.abs(ws.disort_spectral_rad_field.data).max())
     ws.spectral_radApplyForwardUnit()
 
     data.append(ws.spectral_rad[0, 0])
+data = np.array(data)
+radiance = np.array(radiance)
 
 plt.plot(zas, data)
 
-assert np.all(np.sort(data) == data[::-1])
+# The radiance travelling down at the surface is the cosmic background that
+# comes in at the top.  DISORT returns it as a sum of NQUAD homogeneous terms of
+# about the field's size, so rounding leaves at most a few ulp of the field per
+# term.
+h, k, c = 6.62607015e-34, 1.380649e-23, 299792458.0
+f = 100e9
+background = 2 * h * f**3 / c**2 / np.expm1(h * f / (k * 2.725))
+down = zas > 90
+np.testing.assert_allclose(radiance[down], background, rtol=0, atol=NQUAD * np.finfo(float).eps * scale)
+
+# The deeper medium is warmer, so radiation travelling up gets colder the more
+# slanted it is
+assert np.all(np.sort(data[~down]) == data[~down][::-1])

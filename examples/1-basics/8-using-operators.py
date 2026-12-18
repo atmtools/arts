@@ -1,6 +1,3 @@
-import numpy as np
-import pyarts3 as pyarts
-
 """
 Operators are functions that ARTS calls for you.  ARTS provides many of
 them, but you can also give your own Python function in their place.
@@ -13,6 +10,9 @@ altitudes, latitudes, and longitudes of all the points.  Your function
 must return one value per point.  Numpy arithmetic on the lists does
 this naturally:
 """
+
+import numpy as np
+import pyarts3 as pyarts
 
 
 def temperature(alt, lat, lon):

@@ -17,12 +17,15 @@ struct radiances {
   DescendingGrid alt_grid;   // level; nl
   AziGrid        azi_grid;   // naa
   ZenGrid        zen_grid;   // nza
-  Tensor4        data;       // nf, nl - 1, naa, nza
+  Tensor4        data;       // nf, nl, naa, nza
 
   /** Replace all grids and resize the radiance tensor to their Cartesian product. */
   void resize(AscendingGrid freq_grid, DescendingGrid alt_grid, AziGrid azi_grid, ZenGrid zen_grid);
 
-  /** Merge radiances defined on adjacent or overlapping compatible grids. */
+  /** Merge radiances defined on adjacent or overlapping compatible grids.
+   *
+   * A level that the altitude grids share keeps the radiance of this.
+   */
   [[nodiscard]] radiances combine(const radiances& other) const;
 
   /** Reorder the zenith dimension to match the supplied solver-stream ordering. */
@@ -32,15 +35,18 @@ struct radiances {
 struct fluxes {
   AscendingGrid  freq_grid;     // nf
   DescendingGrid alt_grid;      // level; nl
-  Matrix         up;            // nf, nl - 1
-  Matrix         down_diffuse;  // nf, nl - 1
-  Matrix         down_direct;   // nf, nl - 1
-  Matrix         dfdt;          // nf, nl - 1
+  Matrix         up;            // nf, nl
+  Matrix         down_diffuse;  // nf, nl
+  Matrix         down_direct;   // nf, nl
+  Matrix         dfdt;          // nf, nl
 
   /** Replace both grids and resize all four flux matrices. */
   void resize(AscendingGrid freq_grid, DescendingGrid alt_grid);
 
-  /** Merge fluxes defined on adjacent or overlapping compatible grids. */
+  /** Merge fluxes defined on adjacent or overlapping compatible grids.
+   *
+   * A level that the altitude grids share keeps the fluxes of this.
+   */
   [[nodiscard]] fluxes combine(const fluxes& other) const;
 };
 

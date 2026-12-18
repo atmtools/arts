@@ -13,8 +13,15 @@ void mult(StridedMatrixView             A,
   assert(A.ncols() == C.ncols());
   assert(B.ncols() == C.nrows());
 
-  // Catch trivial case if one of the matrices is empty.
-  if ((B.nrows() == 0) || (B.ncols() == 0) || (C.ncols() == 0)) return;
+  // Nothing to compute if A is empty.  An empty inner dimension makes B * C zero, so A = beta * A.
+  if (A.empty()) return;
+  if (B.ncols() == 0) {
+    if (beta == 0.0)
+      A = 0.0;
+    else
+      A *= beta;
+    return;
+  }
 
   // Matrices B and C must be continuous in at least on dimension,  C
   // must be continuous along the second dimension.
@@ -112,8 +119,15 @@ void mult(StridedComplexMatrixView             A,
   assert(A.ncols() == C.ncols());
   assert(B.ncols() == C.nrows());
 
-  // Catch trivial case if one of the matrices is empty.
-  if ((B.nrows() == 0) || (B.ncols() == 0) || (C.ncols() == 0)) return;
+  // Nothing to compute if A is empty.  An empty inner dimension makes B * C zero, so A = beta * A.
+  if (A.empty()) return;
+  if (B.ncols() == 0) {
+    if (beta == Complex{0.0})
+      A = Complex{0.0};
+    else
+      A *= beta;
+    return;
+  }
 
   // Matrices B and C must be continuous in at least on dimension,  C
   // must be continuous along the second dimension.

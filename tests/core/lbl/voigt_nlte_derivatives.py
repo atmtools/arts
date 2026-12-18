@@ -24,9 +24,6 @@ O2_UPPER = pyarts.arts.QuantumLevelIdentifier(
 O2_LOWER = pyarts.arts.QuantumLevelIdentifier(
     "O2-66 ElecStateLabel X Lambda 0 S 1 v 0 N 1 J 0"
 )
-O2_BAND_LEVEL = pyarts.arts.QuantumLevelIdentifier(
-    "O2-66 ElecStateLabel X Lambda 0 S 1 v 0"
-)
 PLOT = "ARTS_HEADLESS" not in os.environ
 
 PLOT_CASES = {
@@ -138,6 +135,7 @@ def magnetic_workspace(zeeman=False, cutoff=False):
     ws.abs_speciesSet(species=["O2-66"])
     ws.ReadCatalogData()
     ws.abs_bandsSelectFrequencyByLine(fmin=118.74e9, fmax=118.76e9)
+    ws.abs_bandsSplitByLine()
     ws.abs_bandsSetNonLTE()
     ws.abs_bandsSetZeeman(species="O2-66", fmin=118.74e9, fmax=118.76e9)
     ws.WignerInit()
@@ -148,7 +146,6 @@ def magnetic_workspace(zeeman=False, cutoff=False):
     ws.atm_point["O2-66"] = 0.995
     ws.atm_point[O2_UPPER] = 0.2
     ws.atm_point[O2_LOWER] = 0.3
-    ws.atm_point[O2_BAND_LEVEL] = 0.25
     ws.atm_point.mag = [30e-6, 20e-6, 10e-6]
     ws.select_species = "O2"
     ws.ray_point = pyarts.arts.PropagationPathPoint()

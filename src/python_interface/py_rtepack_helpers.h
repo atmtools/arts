@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <concepts>
 
+#include "hpy_matpack.h"
 #include "hpy_numpy.h"
 
 namespace Python {
