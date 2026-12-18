@@ -194,7 +194,7 @@ void radar_gates() {
     return agenda;
   }();
   const auto path_agenda = [](const Vector& altitudes) {
-    Agenda           agenda{"ray_path_observer_agenda"};
+    Agenda           agenda{"ray_path_obs_agenda"};
     CallbackOperator cb;
     cb.outputs  = {"ray_path"};
     cb.callback = CallbackOperator::func_t{[altitudes](Workspace& local) {
@@ -223,6 +223,7 @@ void radar_gates() {
             signal,
             error,
             time,
+            94e9,
             atmosphere,
             spectral,
             surface,
@@ -231,7 +232,6 @@ void radar_gates() {
             path_agenda(altitudes),
             gas,
             TransmittanceOption::constant,
-            94e9,
             Vector3{1000.0, 0.0, 0.0},
             Vector2{180.0, 0.0},
             Stokvec{1.0},
@@ -263,7 +263,7 @@ void radar_gates() {
   // through the gate at the surface, so the gate time must be weighted by
   // the covered part of each path, as in MCRadar.
   const Agenda observer_path = [] {
-    Agenda           agenda{"ray_path_observer_agenda"};
+    Agenda           agenda{"ray_path_obs_agenda"};
     CallbackOperator cb;
     cb.inputs   = {"obs_pos", "obs_los"};
     cb.outputs  = {"ray_path"};

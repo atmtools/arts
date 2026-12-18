@@ -15,12 +15,12 @@ void apply_unit(StokvecVector& iy, StokvecMatrix& diy, const AscendingGrid&, con
 }
 
 void apply_rjbt(StokvecVector& iy, StokvecMatrix& diy, const AscendingGrid& freqs, const PropagationPathPoint&) {
-  if (iy.size() != freqs.size() or static_cast<Size>(diy.ncols()) != freqs.size())
+  if (iy.size() != freqs.size() or static_cast<Size>(diy.nrows()) != freqs.size())
     arts::user_error(R"(Mismatch in size of spectral radiance, spectral radiance jacobian, and frequency grid
 
 freq_grid.size() = {}
 iy.size()        = {}
-diy.shape()      = {:B} [column size must match frequency grid size]
+diy.shape()      = {:B} [row count must match frequency grid size]
 )",
                      freqs.size(),
                      iy.size(),
@@ -29,17 +29,17 @@ diy.shape()      = {:B} [column size must match frequency grid size]
   for (Size j = 0; j < freqs.size(); j++) {
     const Numeric df  = invrayjean(1.0, freqs[j]);
     iy[j]            *= df;
-    diy[joker, j]    *= df;
+    diy[j]           *= df;
   }
 }
 
 void apply_planck(StokvecVector& iy, StokvecMatrix& diy, const AscendingGrid& freqs, const PropagationPathPoint&) {
-  if (iy.size() != freqs.size() or static_cast<Size>(diy.ncols()) != freqs.size())
+  if (iy.size() != freqs.size() or static_cast<Size>(diy.nrows()) != freqs.size())
     arts::user_error(R"(Mismatch in size of spectral radiance, spectral radiance jacobian, and frequency grid
 
 freq_grid.size() = {}
 iy.size()        = {}
-diy.shape()      = {:B} [column size must match frequency grid size]
+diy.shape()      = {:B} [row count must match frequency grid size]
 )",
                      freqs.size(),
                      iy.size(),
@@ -58,7 +58,7 @@ diy.shape()      = {:B} [column size must match frequency grid size]
                          invplanck(0.5 * (v.I() + v.V()), f) - invplanck(0.5 * (v.I() - v.V()), f)};
 
     v = normal;
-    for (Index i = 0; i < diy.nrows(); i++) diy[i, j] *= deriv;
+    for (auto& d : diy[j]) d *= deriv;
   }
 }
 
@@ -66,12 +66,12 @@ void apply_W_m2_m_sr(StokvecVector&              iy,
                      StokvecMatrix&              diy,
                      const AscendingGrid&        freqs,
                      const PropagationPathPoint& point) {
-  if (iy.size() != freqs.size() or static_cast<Size>(diy.ncols()) != freqs.size())
+  if (iy.size() != freqs.size() or static_cast<Size>(diy.nrows()) != freqs.size())
     arts::user_error(R"(Mismatch in size of spectral radiance, spectral radiance jacobian, and frequency grid
 
 freq_grid.size() = {}
 iy.size()        = {}
-diy.shape()      = {:B} [column size must match frequency grid size]
+diy.shape()      = {:B} [row count must match frequency grid size]
 )",
                      freqs.size(),
                      iy.size(),
@@ -79,7 +79,7 @@ diy.shape()      = {:B} [column size must match frequency grid size]
 
   for (Size j = 0; j < freqs.size(); j++) {
     const Numeric df  = (freqs[j] * (freqs[j] / Constant::c));
-    diy[joker, j]    *= df * Math::pow2(point.nreal);
+    diy[j]           *= df * Math::pow2(point.nreal);
     iy[j]            *= df * Math::pow2(point.nreal);
   }
 }

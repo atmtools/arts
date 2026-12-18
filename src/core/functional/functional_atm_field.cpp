@@ -70,13 +70,13 @@ std::vector<std::pair<Index, Numeric>> MagnitudeField::w(Numeric alt, Numeric la
 
   switch (component) {
     case FieldComponent::u:
-      for (auto& [i, v] : out) v *= geocentric2ecef({1.0, theta.data.elem_at(i), phi.data.elem_at(i)})[0];
+      for (auto &[i, v] : out) v *= geocentric2ecef({1.0, theta.data.elem_at(i), phi.data.elem_at(i)})[0];
       break;
     case FieldComponent::v:
-      for (auto& [i, v] : out) v *= geocentric2ecef({1.0, theta.data.elem_at(i), phi.data.elem_at(i)})[1];
+      for (auto &[i, v] : out) v *= geocentric2ecef({1.0, theta.data.elem_at(i), phi.data.elem_at(i)})[1];
       break;
     case FieldComponent::w:
-      for (auto& [i, v] : out) v *= geocentric2ecef({1.0, theta.data.elem_at(i), phi.data.elem_at(i)})[2];
+      for (auto &[i, v] : out) v *= geocentric2ecef({1.0, theta.data.elem_at(i), phi.data.elem_at(i)})[2];
       break;
   }
 

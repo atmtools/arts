@@ -374,10 +374,10 @@ def plot(data: pyarts.arts.ArrayOfPropagationPathPoint,
 
         ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/")
         ws.surf_fieldEarth()
-        ws.ray_path_observer_agendaSetGeometric(
+        ws.ray_path_obs_agendaSetGeometric(
             add_crossings=True, remove_non_crossings=True
         )
-        ws.ray_path_observersFieldProfilePseudo2D(nup=3, nlimb=3, ndown=3)
+        ws.ray_path_obsFieldProfilePseudo2D(nup=3, nlimb=3, ndown=3)
         ws.ray_path_fieldFromObserverAgenda()
 
         f, a = None, None

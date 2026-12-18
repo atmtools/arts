@@ -28,23 +28,6 @@ calculations that are happening deep in your ARTS method calls.
           {R"--(No absorption.  The propagation matrix, the non-LTE source vector, and their derivatives are all zero.)--"},
   };
 
-  wsa_data["spectral_propmat_and_atm_path_agenda"] = {
-      .desc =
-          R"--(Computes several path parameters along the path.
-
-The main use of this agenda is to allow adapting the path points
-based on spectral parameters.
-)--",
-      .output       = {"spectral_propmat_path", "freq_grid_path", "freq_wind_shift_jac_path", "atm_path", "ray_path"},
-      .input        = {"ray_path", "jac_targets", "freq_grid", "atm_field", "surf_field"},
-      .enum_options = {"Default", "AdaptiveHalfPath", "Profile2Path"},
-      .enum_desc =
-          {R"--(The atmosphere of each point of *ray_path* is that of *atm_field*, and its frequencies are *freq_grid* shifted by the wind there.  *spectral_propmat_agenda* computes the propagation matrices of every point.  *ray_path* is kept as it is.)--",
-           R"--(As ``Default``, but points are added to *ray_path* where a step is optically too thick, see *spectral_propmat_pathAddAdaptiveHalfPath*.)--",
-           R"--(The path data are taken from a profile computed beforehand by *ProfileFromAltitude*, see *Profile2Path*.  *ray_path* is kept as it is.)--"},
-      .enum_default = "Default",
-  };
-
   wsa_data["single_propmat_agenda"] = {
       .desc =
           R"--(Computes the propagation matrix, the non-LTE source vector, the dispersion, and their derivatives.
@@ -91,20 +74,20 @@ or planetary atmospheres and for visible/near-infrared water or steam.
       .enum_default = "AirSimple",
   };
 
-  wsa_data["ray_path_observer_agenda"] = {
+  wsa_data["ray_path_obs_agenda"] = {
       .desc         = R"--(Gets the propagation path as it is observed.
 
 The intent of this agenda is to provide a propagation path as seen from the observer
 position and line of sight.
 
 .. tip::
-    The perhaps easiest way to set this agenda up is to use the *ray_path_observer_agendaSetGeometric* method.
+    The perhaps easiest way to set this agenda up is to use the *ray_path_obs_agendaSetGeometric* method.
 )--",
       .output       = {"ray_path"},
       .input        = {"obs_pos", "obs_los"},
       .enum_options = {"GeometricDefault", "GeometricProfile"},
       .enum_desc =
-          {R"--(A geometric path, as *ray_path_observer_agendaSetGeometric* sets it with its default settings.)--",
+          {R"--(A geometric path, as *ray_path_obs_agendaSetGeometric* sets it with its default settings.)--",
            R"--(A geometric path with points only where it crosses *alt_grid*, for methods that work on altitude profiles, such as *Profile2Path*.  The points outside *alt_grid*, such as an observer above it, are removed, see *ray_pathRemoveOutsideAltitudeGrid*.  A limb path gets no tangent point, so the spacing of *alt_grid* limits its accuracy.)--"},
       .enum_default = "GeometricDefault",
   };
@@ -139,7 +122,7 @@ at *PathPositionType* ``space`` or ``surface``.
       .enum_default = "GeometricStepwise",
   };
 
-  wsa_data["spectral_rad_observer_agenda"] = {
+  wsa_data["spectral_rad_obs_agenda"] = {
       .desc =
           R"--(Computes spectral radiance as seen from the input position and environment.
 
@@ -163,7 +146,7 @@ is warranted.
                        "subsurf_spectral_field"},
       .enum_options = {"PathAndRadiance", "MonteCarlo"},
       .enum_desc =
-          {R"--(The path of *ray_path_observer_agenda* from the observer, and the radiance along it of *spectral_rad_path_agenda*.)--",
+          {R"--(The path of *ray_path_obs_agenda* from the observer, and the radiance along it of *spectral_rad_path_agenda*.)--",
            R"--(Passive Monte Carlo radiance for a pencil beam, see *spectral_radMonteCarlo*.)--"},
       .enum_default = "PathAndRadiance",
   };
@@ -173,16 +156,16 @@ is warranted.
           R"--(Computes spectral radiance along a given propagation path.
 
 The radiance as seen along the *ray_path* that it is given, from its first
-point.  The default option of *spectral_rad_observer_agenda* computes that
-path from the observer by *ray_path_observer_agenda* and then calls this
+point.  The default option of *spectral_rad_obs_agenda* computes that
+path from the observer by *ray_path_obs_agenda* and then calls this
 agenda; *measurement_vecFromRayPaths* calls it for the paths of
 *measurement_ray_paths*.  Rays that start within the calculation, such as the
-sky that a surface reflects, are computed by *spectral_rad_observer_agenda*.
+sky that a surface reflects, are computed by *spectral_rad_obs_agenda*.
 
-It may add points to *ray_path*, e.g., where a step is optically too thick,
-so it returns the path along which it computed the radiance.
+*ray_path* is used as it is.  Points where a step is optically too thick are
+added when the path is made, see *ray_pathFillGeometricByAbsorption*.
 )--",
-      .output       = {"spectral_rad", "spectral_rad_jac", "ray_path"},
+      .output       = {"spectral_rad", "spectral_rad_jac"},
       .input        = {"freq_grid",
                        "jac_targets",
                        "ray_path",
@@ -192,10 +175,10 @@ so it returns the path along which it computed the radiance.
                        "atm_spectral_field",
                        "surf_spectral_field",
                        "subsurf_spectral_field"},
-      .enum_options = {"Emission", "EmissionAdaptiveHalfsteps", "EmissionProfile2Path"},
+      .enum_options = {"Emission", "EmissionModelDerivatives", "EmissionProfile2Path"},
       .enum_desc =
-          {R"--(Clear-sky emission along *ray_path*, see *spectral_radClearskyEmission*.  *spectral_propmat_and_atm_path_agenda* gives the path data.)--",
-           R"--(Clear-sky emission along *ray_path*, with points added where a step is optically too thick, see *spectral_propmat_pathAddAdaptiveHalfPath*.  The radiance is computed one frequency at a time, see *spectral_radSinglePathEmissionFrequencyLoop*.)--",
+          {R"--(Clear-sky emission along *ray_path*, see *spectral_radClearskyEmission*.)--",
+           R"--(Clear-sky emission along *ray_path*, with the derivatives of the atmosphere of the path kept, see *spectral_radClearskyEmissionModelDerivatives*.  Use it where the atmospheric Jacobian targets include the inputs of an *AtmModelField*.)--",
            R"--(Clear-sky emission along *ray_path*, with the path data taken from a profile computed beforehand by *ProfileFromAltitude*, see *Profile2Path*.  Points of the path between the altitudes of *alt_grid*, such as the tangent points of limb paths, are computed by *spectral_propmat_agenda*.  The radiance is computed a few frequencies at a time, see *spectral_radStepByStepEmissionFromPropmat*.)--"},
       .enum_default = "Emission",
   };
@@ -217,7 +200,7 @@ agendas; ``ClearskyRayleighScatteringOnly`` omits thermal emission entirely.
       .input        = {"freq_grid", "jac_targets", "obs_pos", "obs_los", "atm_field", "surf_field", "subsurf_field"},
       .enum_options = {"Emission", "ClearskyRayleighScattering", "ClearskyRayleighScatteringOnly"},
       .enum_desc =
-          {R"--(Clear-sky emission along the path of *ray_path_observer_agenda*, see *spectral_radClearskyEmission*.)--",
+          {R"--(Clear-sky emission along the path of *ray_path_obs_agenda*, see *spectral_radClearskyEmission*.)--",
            R"--(Clear-sky emission with the sun beams additionally singly scattered by air, see
 *spectral_radClearskyRayleighScattering*.  Requires *suns* and the scattering propmat agendas.)--",
            R"--(The sun beams singly scattered by air without any thermal emission, see
@@ -256,7 +239,7 @@ The input path point should be as if it is looking at space.
       .enum_default = "UniformCosmicBackground",
   };
 
-  wsa_data["spectral_rad_surface_agenda"] = {
+  wsa_data["spectral_rad_surf_agenda"] = {
       .desc         = R"--(Computes spectral radiance as seen of the surface.
 
 This agenda calculates the spectral radiance as seen of the surface.
@@ -265,27 +248,27 @@ One common use-case us to provide a background spectral radiance.
 The input path point should be as if it is looking at the surface.
 
 Subsurface calculations are also supported through this agenda,
-but might require setting *spectral_rad_closed_surface_agenda*
+but might require setting *spectral_rad_closed_surf_agenda*
 as well.
 
 The ``SurfaceScatteringModel`` options chain the ``spectral_radSurfaceScattering``
-methods and require *surface_models* plus *spectral_rad_incoming_agenda* and
-*spectral_rad_closed_surface_agenda*.  The non-``Direct`` methods additionally
+methods and require *surf_models* plus *spectral_rad_incoming_agenda* and
+*spectral_rad_closed_surf_agenda*.  The non-``Direct`` methods additionally
 require the quadrature grids *zen_grid*, *az_grid*, *zen_grid_weights* and
 *az_grid_weights*; the ``Direct`` methods require *suns* and
-*ray_path_observer_agenda*.  ``SurfaceScatteringModel`` chains both: the
+*ray_path_obs_agenda*.  ``SurfaceScatteringModel`` chains both: the
 non-``Direct`` methods run with ``exclude_suns = 1``, so quadrature or mirror
 directions that contain a sun are dropped and each sun is counted exactly once by
 the ``Direct`` methods.  Hand-written chains must set ``exclude_suns`` themselves.
 )--",
-      .output         = {"spectral_rad", "spectral_rad_jac"},
-      .input          = {"freq_grid", "jac_targets", "ray_point", "surf_field", "subsurf_field"},
-      .enum_options   = {"Blackbody",
-                         "Transmission",
-                         "SurfaceReflectance",
-                         "SurfaceScatteringModel",
-                         "SurfaceScatteringModelDiffuseOnly",
-                         "SurfaceScatteringModelDirectOnly"},
+      .output       = {"spectral_rad", "spectral_rad_jac"},
+      .input        = {"freq_grid", "jac_targets", "ray_point", "surf_field", "subsurf_field"},
+      .enum_options = {"Blackbody",
+                       "Transmission",
+                       "SurfaceReflectance",
+                       "SurfaceScatteringModel",
+                       "SurfaceScatteringModelDiffuseOnly",
+                       "SurfaceScatteringModelDirectOnly"},
       .enum_desc =
           {R"--(Blackbody emission at the surface temperature, see *spectral_radSurfaceBlackbody*.)--",
            R"--(A unit background without Jacobian, for transmission calculations, see *spectral_radDefaultTransmission*.)--",
@@ -293,54 +276,54 @@ the ``Direct`` methods.  Hand-written chains must set ``exclude_suns`` themselve
            R"--(Surface emission plus diffuse and specular surface scattering of both the quadrature-grid and the sun-beam incoming
 radiance, chaining *spectral_radSurfaceScatteringInit*, *spectral_radSurfaceScatteringDiffuse*,
 *spectral_radSurfaceScatteringSpecular*, *spectral_radSurfaceScatteringDiffuseDirect* and
-*spectral_radSurfaceScatteringSpecularDirect*.  Requires *surface_models*, *spectral_rad_incoming_agenda*
-and *spectral_rad_closed_surface_agenda*, the quadrature grids *zen_grid*, *az_grid*, *zen_grid_weights*
-and *az_grid_weights*, and *suns* with *ray_path_observer_agenda*.  If a sun falls inside the quadrature
+*spectral_radSurfaceScatteringSpecularDirect*.  Requires *surf_models*, *spectral_rad_incoming_agenda*
+and *spectral_rad_closed_surf_agenda*, the quadrature grids *zen_grid*, *az_grid*, *zen_grid_weights*
+and *az_grid_weights*, and *suns* with *ray_path_obs_agenda*.  If a sun falls inside the quadrature
 grids its direct beam is counted twice.)--",
            R"--(Surface emission plus diffuse and specular surface scattering of the quadrature-grid incoming radiance, chaining
 *spectral_radSurfaceScatteringInit*, *spectral_radSurfaceScatteringDiffuse* and
-*spectral_radSurfaceScatteringSpecular*.  Requires *surface_models*, *spectral_rad_incoming_agenda* and
-*spectral_rad_closed_surface_agenda*, as well as the quadrature grids *zen_grid*, *az_grid*,
+*spectral_radSurfaceScatteringSpecular*.  Requires *surf_models*, *spectral_rad_incoming_agenda* and
+*spectral_rad_closed_surf_agenda*, as well as the quadrature grids *zen_grid*, *az_grid*,
 *zen_grid_weights* and *az_grid_weights*.)--",
            R"--(Surface emission plus diffuse and specular surface scattering of the sun beams, chaining
 *spectral_radSurfaceScatteringInit*, *spectral_radSurfaceScatteringDiffuseDirect* and
-*spectral_radSurfaceScatteringSpecularDirect*.  Requires *surface_models*, *spectral_rad_incoming_agenda*,
-*spectral_rad_closed_surface_agenda*, *suns* and *ray_path_observer_agenda*.)--"},
+*spectral_radSurfaceScatteringSpecularDirect*.  Requires *surf_models*, *spectral_rad_incoming_agenda*,
+*spectral_rad_closed_surf_agenda*, *suns* and *ray_path_obs_agenda*.)--"},
       .enum_default   = "Blackbody",
-      .named_operator = "SpectralRadianceSurfaceAgendaOperator"};
+      .named_operator = "SpectralRadianceSurfaceAgendaOp"};
 
-  wsa_data["spectral_rad_closed_surface_agenda"] = {
+  wsa_data["spectral_rad_closed_surf_agenda"] = {
       .desc           = R"--(A closed surface agenda.
 
-It behave exactly like *spectral_rad_surface_agenda*.  It exists
+It behave exactly like *spectral_rad_surf_agenda*.  It exists
 to allow chaining surface agendas.  The idea is that the main
-*spectral_rad_surface_agenda* variable is the first interface
+*spectral_rad_surf_agenda* variable is the first interface
 and can chain into another surface agenda - this one.
 
-Thus this agenda must be "closed".  It cannot call another *spectral_rad_surface_agenda*,
-whereas *spectral_rad_surface_agenda* can call this agenda.  Imagine a chain where
-the *spectral_rad_surface_agenda* gets the reflectance from a land surface model
-and calls the *spectral_rad_observer_agenda* to compute the downwelling radiation at the surface.
-It can in turn call *spectral_rad_closed_surface_agenda* to get the upwelling radiation from the surface
+Thus this agenda must be "closed".  It cannot call another *spectral_rad_surf_agenda*,
+whereas *spectral_rad_surf_agenda* can call this agenda.  Imagine a chain where
+the *spectral_rad_surf_agenda* gets the reflectance from a land surface model
+and calls the *spectral_rad_obs_agenda* to compute the downwelling radiation at the surface.
+It can in turn call *spectral_rad_closed_surf_agenda* to get the upwelling radiation from the surface
 that is being emitted.  That's the type of use case this agenda is made for and why it exists!
 )--",
-      .output         = wsa_data.at("spectral_rad_surface_agenda").output,
-      .input          = wsa_data.at("spectral_rad_surface_agenda").input,
+      .output         = wsa_data.at("spectral_rad_surf_agenda").output,
+      .input          = wsa_data.at("spectral_rad_surf_agenda").input,
       .enum_options   = {"Blackbody"},
       .enum_desc      = {R"--(Blackbody emission at the surface temperature, see *spectral_radSurfaceBlackbody*.)--"},
       .enum_default   = "Blackbody",
-      .named_operator = wsa_data.at("spectral_rad_surface_agenda").named_operator};
+      .named_operator = wsa_data.at("spectral_rad_surf_agenda").named_operator};
 
-  wsa_data["single_rad_surface_agenda"] = {
+  wsa_data["single_rad_surf_agenda"] = {
       .desc =
           R"--(Gets spectral radiance as seen of the surface for a single frequency.
 
-Otherwise same as *spectral_rad_surface_agenda*.
+Otherwise same as *spectral_rad_surf_agenda*.
 )--",
       .output       = {"single_rad", "single_rad_jac"},
       .input        = {"freq", "jac_targets", "ray_point", "surf_field", "subsurf_field"},
       .enum_options = {"WrapGrid"},
-      .enum_desc    = {R"--(*spectral_rad_surface_agenda* at the single frequency *freq*.)--"},
+      .enum_desc    = {R"--(*spectral_rad_surf_agenda* at the single frequency *freq*.)--"},
       .enum_default = "WrapGrid",
   };
 
@@ -438,7 +421,7 @@ scenarios.  The output of this Agenda is just that setting.
                                                            "quadrature_dimension",
                                                            "fourier_mode_dimension",
                                                            "legendre_polynomial_dimension"},
-                                        .named_operator = "DisortSettingsAgendaOperator"};
+                                        .named_operator = "DisortSettingsAgendaOp"};
 
   wsa_data["atm_disort_settings_agenda"] = {
       .desc =
@@ -486,7 +469,7 @@ as a boundary condition to subsurface radiance calculation.
                        "disort_settings_agenda"},
       .enum_options = {"Standard" /*, "Disort"*/},
       .enum_desc =
-          {R"--(*disort_settings_agenda* with the downwelling boundary condition from *spectral_rad_observer_agenda*, see *disort_settingsDownwellingObserver*.)--"},
+          {R"--(*disort_settings_agenda* with the downwelling boundary condition from *spectral_rad_obs_agenda*, see *disort_settingsDownwellingObserver*.)--"},
       .enum_default = "Standard"};
 
   wsa_data["vdisort_settings_agenda"] = {.desc           = R"--(An agenda for setting up VDISORT.
@@ -503,7 +486,7 @@ output of this Agenda is just that setting.
                                                             "quadrature_dimension",
                                                             "fourier_mode_dimension",
                                                             "legendre_polynomial_dimension"},
-                                         .named_operator = "VDisortSettingsAgendaOperator"};
+                                         .named_operator = "VDisortSettingsAgendaOp"};
 
   wsa_data["subsurf_vdisort_settings_agenda"] = {
       .desc           = R"--(An agenda for setting up VDISORT for the subsurface.
@@ -538,7 +521,7 @@ of the tau-range covered by the ray path.
                        "vdisort_settings_agenda"},
       .enum_options = {"Standard"},
       .enum_desc =
-          {R"--(*vdisort_settings_agenda* with the downwelling boundary condition from *spectral_rad_observer_agenda*, see *vdisort_settingsDownwellingObserver*.)--"},
+          {R"--(*vdisort_settings_agenda* with the downwelling boundary condition from *spectral_rad_obs_agenda*, see *vdisort_settingsDownwellingObserver*.)--"},
       .enum_default = "Standard"};
 
   // Add information about all automatically generated code
@@ -562,12 +545,12 @@ of the tau-range covered by the ray path.
 You can execute *{0}* directly from the workspace by calling *{0}Execute*.
 
 As all agendas in ARTS, it is also customizable via its operator helper class: *{1}*.
-See it, *{0}SetOperator*, and *{0}ExecuteOperator* for more details.
+See it, *{0}SetOp*, and *{0}ExecuteOp* for more details.
 
 Also see the :func:`~pyarts3.workspace.arts_agenda` decorator for how to fully define an agenda in python.
 )",
                                 name,
-                                record.named_operator.empty() ? name + "Operator" : record.named_operator);
+                                record.named_operator.empty() ? name + "Op" : record.named_operator);
 
     // The output size constraints are documented where the agenda is documented.
     // They cannot be added here because reading them needs the workspace variables,

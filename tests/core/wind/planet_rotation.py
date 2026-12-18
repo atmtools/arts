@@ -77,7 +77,7 @@ python["rot_u"] = pyarts.arts.Geodetic3Operator(pyarts.arts.AtmRigidPlanetRotati
 assert np.array_equal(python["rot_u"].data(ALT, LAT, LON), rot)
 assert np.allclose(rot[:, 2, :], OMEGA * (a + ALT[:, 2, :]), rtol=1e-15, atol=0), "The equator rotates at Omega (a + h)"
 ws.max_stepsize = 100e3
-ws.ray_path_observer_agendaSetGeometric(max_step_option="step")
+ws.ray_path_obs_agendaSetGeometric(max_step_option="step")
 ws.freq_grid = [1e9, 2e9]
 
 d = 15 * a
@@ -110,7 +110,7 @@ paths = []
 lats = []
 for y, z in SKY:
     n = direction(y, z)
-    ws.ray_path_observer_agendaExecute(obs_pos=POS, obs_los=los_of(n))
+    ws.ray_path_obs_agendaExecute(obs_pos=POS, obs_los=los_of(n))
     ws.atm_pathFromPath()
     ws.freq_grid_pathFromPath()
     paths.append(ws.ray_path)

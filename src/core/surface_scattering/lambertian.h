@@ -3,10 +3,10 @@
 #include <format_tags.h>
 #include <matpack.h>
 #include <surf.h>
+#include <surf_spectral_field.h>
 #include <xml_io_stream.h>
 
 #include "surface_scattering_properties.h"
-#include <surf_spectral_field.h>
 
 namespace surface_scattering {
 

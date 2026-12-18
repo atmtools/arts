@@ -66,7 +66,7 @@ struct GeometryWeights {
   Size element;
 
   //! The weights of the element at the geometry
-  std::span<const SparseStokvec> weights;
+  WeightRuns weights;
 };
 
 /** The elements of a sensor that have weights at each geometry

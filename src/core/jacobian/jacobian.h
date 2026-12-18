@@ -75,6 +75,9 @@ struct AtmTarget {
 
   bool manual{false};
 
+  //! Added by finalize for the data of a model with a retrieved input, for the derivatives by it; not retrieved
+  bool internal_only{false};
+
   void update_model(AtmField& y, cv x) const;
   void update_state(VectorView x, const AtmField& y) const;
   void update_jac(MatrixView dy, cv x, const AtmField& y) const;
@@ -113,6 +116,9 @@ struct SurfaceTarget {
 
   bool manual{false};
 
+  //! Added by finalize for the data of a model with a retrieved input, for the derivatives by it; not retrieved
+  bool internal_only{false};
+
   void update_model(SurfaceField& y, cv x) const;
   void update_state(VectorView x, const SurfaceField& y) const;
   void update_jac(MatrixView dy, cv x, const SurfaceField& y) const;
@@ -150,6 +156,9 @@ struct SubsurfaceTarget {
   SubsurfaceKeyVal overlap_key{};
 
   bool manual{false};
+
+  //! Added by finalize for the data of a model with a retrieved input, for the derivatives by it; not retrieved
+  bool internal_only{false};
 
   void update_model(SubsurfaceField& y, cv x) const;
   void update_state(VectorView x, const SubsurfaceField& y) const;
@@ -317,8 +326,7 @@ template <target_type T> [[nodiscard]] bool is_overlap(const T& t) {
 //! True if the target shares its model state with other targets, either as an overlap or as the original
 template <target_type T> [[nodiscard]] bool overlaps(const std::vector<T>& targets, const T& t) {
   if constexpr (requires { t.overlap_key; }) {
-    return t.overlap or
-           std::ranges::any_of(targets, [&t](const T& o) { return o.overlap and o.overlap_key == t.type; });
+    return t.overlap or stdr::any_of(targets, [&t](const T& o) { return o.overlap and o.overlap_key == t.type; });
   }
   return false;
 }
@@ -404,6 +412,13 @@ struct Targets final {
   [[nodiscard]] std::vector<LineTarget>::const_iterator   find(const LblLineKey& t) const;
   [[nodiscard]] std::vector<SensorTarget>::const_iterator find(const SensorKey& t) const;
   [[nodiscard]] std::vector<ErrorTarget>::const_iterator  find(const ErrorKey& t) const;
+
+  /** The derivatives by elements of the model state, from derivatives by stored values of the surface field
+   *
+   * weights is cleared first, then gets (element, weight) of each derivative by a stored value of a retrieved key; the
+   * others are left out.  See Surf::Field::single_value for the derivatives.
+   */
+  void state_weights(FlatWeights& weights, const SurfaceKeyedFlatWeights& derivatives) const;
 
   [[nodiscard]] Index target_position(const AtmKeyVal& t) const;
   [[nodiscard]] Index target_position(const SurfaceKeyVal& t) const;
@@ -561,6 +576,7 @@ template <Jacobian::target_type T> struct std::formatter<T> {
                 "x_size: "sv,
                 v.x_size);
     if constexpr (requires { v.manual; }) tags.format(ctx, sep, "manual: "sv, v.manual);
+    if constexpr (requires { v.internal_only; }) tags.format(ctx, sep, "internal_only: "sv, v.internal_only);
     return ctx.out();
   }
 };

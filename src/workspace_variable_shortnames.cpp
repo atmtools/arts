@@ -30,6 +30,7 @@ std::unordered_map<std::string, WsvShortForm> workspace_variables_shortnames_imp
   shortnames["disort"]  = {.desc = "Discrete ordinate radiative transfer"};
   shortnames["vdisort"] = {.desc = "Polarized (vector) discrete ordinate radiative transfer"};
   shortnames["covmat"]  = {.desc = "Covariance matrices"};
+  shortnames["op"]      = {.desc = "Operators"};
 
   shortnames["alt"] = {
       .desc  = "Altitude",

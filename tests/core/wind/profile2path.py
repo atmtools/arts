@@ -1,5 +1,6 @@
 """
-Tests Profile2Path against the default path agenda, with and without wind.
+Tests Profile2Path, by the EmissionProfile2Path option of spectral_rad_path_agenda, against its Emission option,
+with and without wind.
 
 With wind, Profile2Path shifts the frequencies of each path point by its
 wind and interpolates the propagation matrices of the profile to them, so
@@ -10,17 +11,12 @@ cover a path with wind, so Profile2Path throws unless f_extrapolfac allows
 the extrapolation.  A ray that misses the atmosphere has a path of one point,
 which needs no profile, and sees the background as with the default agenda.
 
-The EmissionProfile2Path option of spectral_rad_path_agenda calls
-Profile2Path itself, in place of spectral_propmat_and_atm_path_agenda, so its
-radiances and Jacobians are those of the Emission option with Profile2Path to
-the bit.
-
 Profile2Path interpolates points between the altitudes of alt_grid, such as
 limb points, linearly in altitude from the profile, so their radiances agree
 with the default path agenda to within that interpolation.
 
 Profile2Path gives points outside alt_grid no propagation.  The
-GeometricProfile option of ray_path_observer_agenda removes them from the
+GeometricProfile option of ray_path_obs_agenda removes them from the
 path, so an observer above alt_grid sees the same as with the default agenda.
 
 The propagation matrix and its temperature and frequency derivatives are
@@ -67,7 +63,7 @@ ws.surf_fieldPlanet(option="Earth")
 ws.surf_field[pyarts.arts.SurfaceKey("t")] = 295.0
 ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
 
-ws.ray_path_observer_agendaSetGeometric(max_step_option="None", add_crossings=1, add_limb=1)
+ws.ray_path_obs_agendaSetGeometric(max_step_option="None", add_crossings=1, add_limb=1)
 
 
 def set_wind(scale):
@@ -88,30 +84,29 @@ ws.jac_targetsFinalize()
 def spectra():
     rad, jac = [], []
     for los in LOS:
-        ws.spectral_rad_observer_agendaExecute(obs_pos=POS, obs_los=los)
+        ws.spectral_rad_obs_agendaExecute(obs_pos=POS, obs_los=los)
         rad.append(np.array(ws.spectral_rad)[:, 0])
         jac.append(np.array(ws.spectral_rad_jac)[..., 0])
     return np.array(rad), np.array(jac)
 
 
 def default_spectra():
-    ws.spectral_propmat_and_atm_path_agendaSet(option="Default")
+    ws.spectral_rad_path_agendaSet(option="Emission")
     return spectra()
 
 
 def profile():
     """A profile at every altitude of the paths, of which a path of one point, which misses the atmosphere, has none"""
-    ws.spectral_propmat_and_atm_path_agendaSet(option="Default")
     alts = []
     for los in LOS:
-        ws.ray_path_observer_agendaExecute(obs_pos=POS, obs_los=los)
+        ws.ray_path_obs_agendaExecute(obs_pos=POS, obs_los=los)
         if len(ws.ray_path) > 1:
             alts.extend(p.pos[0] for p in ws.ray_path)
     ws.alt_grid = np.unique(alts)
     ws.lat = 0.0
     ws.lon = 0.0
     ws.ProfileFromAltitude()
-    ws.spectral_propmat_and_atm_path_agendaSet(option="Profile2Path")
+    ws.spectral_rad_path_agendaSet(option="EmissionProfile2Path")
 
 
 # %% With wind
@@ -128,8 +123,8 @@ assert np.all(np.isin(f, f_profile)), "The profile must contain freq_grid"
 
 # Errors relative to the largest value of each Jacobian element, so elements that no path reaches must agree at zero
 rad_err = np.abs(rad - rad_ref).max() / np.abs(rad_ref).max()
-jac_err = np.abs(jac - jac_ref).max(axis=(0, 2))
-jac_max = np.abs(jac_ref).max(axis=(0, 2))
+jac_err = np.abs(jac - jac_ref).max(axis=(0, 1))
+jac_max = np.abs(jac_ref).max(axis=(0, 1))
 print(f"With wind: radiance error {rad_err:.1e}, largest relative Jacobian error {(jac_err[jac_max > 0] / jac_max[jac_max > 0]).max():.1e}")
 print(f"  of the wind targets: {jac_err[-3:] / jac_max[-3:]}")
 
@@ -157,8 +152,8 @@ if PLOT:
     for j, target in enumerate(targets):
         x = slice(target.x_start, target.x_start + target.x_size)
         for i, los in enumerate(LOS):
-            ref_sum = rj(jac_ref[i][x].sum(axis=0))
-            p2p_sum = rj(jac[i][x].sum(axis=0))
+            ref_sum = rj(jac_ref[i][:, x].sum(axis=1))
+            p2p_sum = rj(jac[i][:, x].sum(axis=1))
             ax[j, 0].plot(offset, ref_sum, color=COLORS[i], label=f"{angles(los)}, Default")
             ax[j, 0].plot(offset, p2p_sum, color=COLORS[i], ls="--", label=f"{angles(los)}, Profile2Path")
             ax[j, 1].plot(offset, p2p_sum - ref_sum, color=COLORS[i], label=angles(los))
@@ -174,24 +169,10 @@ if PLOT:
 assert rad_err < 1e-4, rad_err
 assert np.all(jac_err <= 1e-3 * jac_max), jac_err / jac_max
 
-# %% The EmissionProfile2Path option of spectral_rad_path_agenda
-#
-# It calls Profile2Path itself, in place of spectral_propmat_and_atm_path_agenda, which is set to its default here so
-# that it cannot take part.  Otherwise it is the Emission option, so it gives the radiances and Jacobians to the bit.
-
-ws.spectral_propmat_and_atm_path_agendaSet(option="Default")
-ws.spectral_rad_path_agendaSet(option="EmissionProfile2Path")
-rad_obs, jac_obs = spectra()
-ws.spectral_rad_path_agendaSet(option="Emission")
-ws.spectral_propmat_and_atm_path_agendaSet(option="Profile2Path")
-
-assert np.array_equal(rad_obs, rad), "EmissionProfile2Path must give the radiances of Emission with Profile2Path"
-assert np.array_equal(jac_obs, jac), "EmissionProfile2Path must give the Jacobians of Emission with Profile2Path"
-
 # %% The propagation matrix at one position, against spectral_propmat_agenda at many lines of sight
 #
 # The line of sight sets the wind shift, so it sets what Profile2Path interpolates.  The reference is
-# spectral_propmat_agenda at the atmospheric point and shifted frequencies of the Default option.  The position is
+# spectral_propmat_agenda at the atmospheric point and frequencies of atm_pathFromPath and freq_grid_pathFromPath.  The position is
 # high, where the line is narrow, so the errors are large.  The wind rows of the Jacobian are the frequency derivative
 # times the same factors for both, so their relative error is that of the frequency derivative.
 
@@ -235,7 +216,7 @@ errors = []
 shifts = []
 curves = []  # Of the absorption (A) and its temperature and frequency derivatives, for the plots
 for i, los in enumerate(ANGLES):
-    assert np.array_equal(freq_grid_path[i], ws.freq_grid_path[i]), "Profile2Path must shift as the Default option"
+    assert np.array_equal(freq_grid_path[i], ws.freq_grid_path[i]), "Profile2Path must shift as freq_grid_pathFromPath"
     ws.spectral_propmat_agendaExecute(
         freq_grid=freq_grid_path[i],
         freq_wind_shift_jac=freq_wind_shift_jac_path[i],
@@ -328,9 +309,12 @@ else:
 
 
 @pyarts.workspace.arts_agenda(ws=ws, fix=True)
-def spectral_propmat_and_atm_path_agenda(ws):
+def spectral_rad_path_agenda(ws):
+    ws.ray_pointBackground()
+    ws.spectral_rad_bkgAgendasAtEndOfPath()
     ws.Profile2Path(f_extrapolfac=INF)
-    ws.Touch(ws.ray_path)
+    ws.spectral_radStepByStepEmissionFromPropmat()
+    ws.spectral_rad_jacAddPathPropagation()
 
 
 rad, jac = spectra()
@@ -343,21 +327,21 @@ assert np.all(np.isfinite(rad)) and np.all(np.isfinite(jac)), "An infinite f_ext
 # on the same paths.  A ray that misses the atmosphere keeps its one point.
 
 ws.alt_grid = np.linspace(0, 100e3, 51)
-ws.ray_path_observer_agendaSet(option="GeometricProfile")
+ws.ray_path_obs_agendaSet(option="GeometricProfile")
 rad_ref, jac_ref = default_spectra()
 ws.ProfileFromAltitude()
 ws.spectral_rad_path_agendaSet(option="EmissionProfile2Path")
 rad, jac = spectra()
 
 rad_err = np.abs(rad - rad_ref).max() / np.abs(rad_ref).max()
-jac_err = np.abs(jac - jac_ref).max(axis=(0, 2))
-jac_max = np.abs(jac_ref).max(axis=(0, 2))
+jac_err = np.abs(jac - jac_ref).max(axis=(0, 1))
+jac_max = np.abs(jac_ref).max(axis=(0, 1))
 print(f"Observers outside alt_grid: radiance error {rad_err:.1e}")
 assert rad_err < 1e-4, rad_err
 assert np.all(jac_err <= 1e-3 * jac_max), jac_err / jac_max
 
 # Profile2Path gives a point outside alt_grid, here the observer, no propagation and the atmosphere of atm_pathFromPath
-ws.ray_path_observer_agendaExecute(obs_pos=POS, obs_los=LOS[2])
+ws.ray_path_obs_agendaExecute(obs_pos=POS, obs_los=LOS[2])
 inside = [copy.copy(p) for p in ws.ray_path]  # Copies, as the points of ws.ray_path change with it
 assert inside[0].pos[0] == ws.alt_grid[-1], "GeometricProfile must remove the observer above alt_grid"
 ws.Profile2Path()
@@ -382,7 +366,7 @@ assert ws.atm_path[0].temperature == atm_path[0].temperature and ws.atm_path[0].
 # The limb points of the default paths are between the altitudes of the crossings.  Profile2Path interpolates them in
 # altitude from the profile, so a profile at the altitudes of the crossings serves all paths.
 
-ws.ray_path_observer_agendaSetGeometric(max_step_option="None", add_crossings=1, add_limb=1)
+ws.ray_path_obs_agendaSetGeometric(max_step_option="None", add_crossings=1, add_limb=1)
 ws.spectral_rad_path_agendaSet(option="Emission")
 rad_ref, jac_ref = default_spectra()
 crossings = np.asarray(ws.atm_field["t"].data.grids[0])
@@ -392,13 +376,13 @@ ws.spectral_rad_path_agendaSet(option="EmissionProfile2Path")
 rad, jac = spectra()
 
 rad_err = np.abs(rad - rad_ref).max() / np.abs(rad_ref).max()
-jac_err = np.abs(jac - jac_ref).max(axis=(0, 2))
-jac_max = np.abs(jac_ref).max(axis=(0, 2))
+jac_err = np.abs(jac - jac_ref).max(axis=(0, 1))
+jac_max = np.abs(jac_ref).max(axis=(0, 1))
 print(f"Points between the altitudes of alt_grid: radiance error {rad_err:.1e}")
 assert rad_err < 1e-4, rad_err
 assert np.all(jac_err <= 1e-3 * jac_max), jac_err / jac_max
 
-ws.ray_path_observer_agendaExecute(obs_pos=POS, obs_los=LOS[0])
+ws.ray_path_obs_agendaExecute(obs_pos=POS, obs_los=LOS[0])
 tangent = int(np.argmin([p.pos[0] for p in ws.ray_path]))
 assert ws.ray_path[tangent].pos[0] not in np.asarray(ws.alt_grid), "The limb point must be between the altitudes"
 ws.Profile2Path()

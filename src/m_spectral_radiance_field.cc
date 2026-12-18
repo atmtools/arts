@@ -172,7 +172,7 @@ void spectral_rad_fieldProfilePseudo2D(const Workspace&       ws,
   const auto propmat_data = spectral_propmat_profileFromAtm(ws, spectral_propmat_agenda, freq_grid, atm_profile);
 
   constexpr Numeric t_spac = Constant::cosmic_microwave_background_temperature;
-  const Numeric     t_surf = surf_field[SurfaceKey::t].at(lat, lon);
+  const Numeric     t_surf = surf_field.single_value(SurfaceKey::t, lat, lon);
   const Vector2     ell    = surf_field.ellipsoid;
 
   const Vector zenith_limb = zenith_level_limb(alt_grid, ell, lat, lon, azi);

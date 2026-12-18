@@ -18,7 +18,7 @@ std::conditional_t<calc, Vector, void> _spectral_propmatAddLookup(PropmatVector&
                                                                   const SpeciesEnum& spectral_propmat_select_species,
                                                                   const AbsorptionLookupTables& abs_lookup_data,
                                                                   const AtmPoint&               atm_point_,
-                                                                  const Index&                  no_negative_absorption,
+                                                                  const Index&                  no_negative_abs,
                                                                   const Index&                  p_interp_order,
                                                                   const Index&                  t_interp_order,
                                                                   const Index&                  water_interp_order,
@@ -61,7 +61,7 @@ std::conditional_t<calc, Vector, void> _spectral_propmatAddLookup(PropmatVector&
                                                                    spectral_propmat_select_species,
                                                                    abs_lookup_data,
                                                                    atm_point_,
-                                                                   no_negative_absorption,
+                                                                   no_negative_abs,
                                                                    p_interp_order,
                                                                    t_interp_order,
                                                                    water_interp_order,
@@ -69,7 +69,7 @@ std::conditional_t<calc, Vector, void> _spectral_propmatAddLookup(PropmatVector&
                                                                    extpolfac);
 
     for (Size i = 0; i < freq_grid.size(); i++) {
-      if (no_negative_absorption == 0 or absorption[i] > 0.0) { spectral_propmat[i].A() += absorption[i]; }
+      if (no_negative_abs == 0 or absorption[i] > 0.0) { spectral_propmat[i].A() += absorption[i]; }
     }
 
     if (jac_targets.atm.size()) {
@@ -89,7 +89,7 @@ std::conditional_t<calc, Vector, void> _spectral_propmatAddLookup(PropmatVector&
                                                               spectral_propmat_select_species,
                                                               abs_lookup_data,
                                                               atm_point_,
-                                                              no_negative_absorption,
+                                                              no_negative_abs,
                                                               p_interp_order,
                                                               t_interp_order,
                                                               water_interp_order,
@@ -107,7 +107,7 @@ std::conditional_t<calc, Vector, void> _spectral_propmatAddLookup(PropmatVector&
                                                               spectral_propmat_select_species,
                                                               abs_lookup_data,
                                                               atm_point,
-                                                              no_negative_absorption,
+                                                              no_negative_abs,
                                                               p_interp_order,
                                                               t_interp_order,
                                                               water_interp_order,
@@ -117,7 +117,7 @@ std::conditional_t<calc, Vector, void> _spectral_propmatAddLookup(PropmatVector&
 
         const Numeric d_inv = 1.0 / jacobian_target.d;
         for (Size i = 0; i < freq_grid.size(); i++) {
-          if (no_negative_absorption == 0 or d_absorption[i] > 0.0) {
+          if (no_negative_abs == 0 or d_absorption[i] > 0.0) {
             spectral_propmat_jac[jacobian_target.target_pos, i].A() += (d_absorption[i] - absorption[i]) * d_inv;
           }
         }
@@ -133,7 +133,7 @@ void spectral_propmatAddLookup(SpectralPropmat&              spectral_propmat_,
                                const SpeciesEnum&            spectral_propmat_select_species,
                                const AbsorptionLookupTables& abs_lookup_data,
                                const AtmPoint&               atm_point,
-                               const Index&                  no_negative_absorption,
+                               const Index&                  no_negative_abs,
                                const Index&                  p_interp_order,
                                const Index&                  t_interp_order,
                                const Index&                  water_interp_order,
@@ -151,7 +151,7 @@ void spectral_propmatAddLookup(SpectralPropmat&              spectral_propmat_,
                                     spectral_propmat_select_species,
                                     abs_lookup_data,
                                     atm_point,
-                                    no_negative_absorption,
+                                    no_negative_abs,
                                     p_interp_order,
                                     t_interp_order,
                                     water_interp_order,
@@ -282,7 +282,7 @@ void abs_lookup_dataSimpleWide(AbsorptionLookupTables&   abs_lookup_data,
                                const Vector2&            water_vmr_range,
                                const String&             isoratio_option,
                                const Numeric&            vmr_value,
-                               const Index&              atmospheric_steps,
+                               const Index&              atm_steps,
                                const Index&              temperature_perturbation_steps,
                                const Index&              water_vmr_perturbation_steps) {
   ARTS_TIME_REPORT
@@ -294,15 +294,15 @@ void abs_lookup_dataSimpleWide(AbsorptionLookupTables&   abs_lookup_data,
   if (water_vmr_range[1] <= water_vmr_range[0])
     arts::user_error("Water VMR range must be increasing, got {:B,}", water_vmr_range);
   if (vmr_value <= 0.0) arts::user_error("VMR value must be positive, got {}", vmr_value);
-  if (atmospheric_steps < 2) arts::user_error("Must have at least two atmospheric levels, got {}", atmospheric_steps);
+  if (atm_steps < 2) arts::user_error("Must have at least two atmospheric levels, got {}", atm_steps);
   if (temperature_perturbation_steps < 0)
     arts::user_error("Must have zero or positive temperature perturbations steps, got {}",
                      temperature_perturbation_steps);
   if (water_vmr_perturbation_steps < 0)
     arts::user_error("Must have zero or positive water VMR perturbations steps, got {}", water_vmr_perturbation_steps);
 
-  const Vector         temperature_profile(atmospheric_steps, mean(temperature_range));
-  const DescendingGrid pressure_profile = nlogspace(pressure_range[1], pressure_range[0], atmospheric_steps);
+  const Vector         temperature_profile(atm_steps, mean(temperature_range));
+  const DescendingGrid pressure_profile = nlogspace(pressure_range[1], pressure_range[0], atm_steps);
 
   const AscendingGrid water_perturbation = [vmr_value, water_vmr_range, water_vmr_perturbation_steps]() {
     Vector out  = nlinspace(water_vmr_range[0], water_vmr_range[1], water_vmr_perturbation_steps);
@@ -313,9 +313,9 @@ void abs_lookup_dataSimpleWide(AbsorptionLookupTables&   abs_lookup_data,
                                                            temperature_range[1] - temperature_profile[0],
                                                            temperature_perturbation_steps);
 
-  const SpeciesEnumVectors vmr_profiles = [species = lbl::species_in_bands(abs_bands), vmr_value, atmospheric_steps]() {
+  const SpeciesEnumVectors vmr_profiles = [species = lbl::species_in_bands(abs_bands), vmr_value, atm_steps]() {
     SpeciesEnumVectors out;
-    for (SpeciesEnum s : species) { out[s] = Vector(atmospheric_steps, vmr_value); }
+    for (SpeciesEnum s : species) { out[s] = Vector(atm_steps, vmr_value); }
     return out;
   }();
 

@@ -36,7 +36,6 @@ std::pair<Vector, Vector> pressures(const NumericUnaryOperator& psat, const AtmF
 }  // namespace
 
 Vector rhfwd::operator()(ConstVectorView x, const AtmField& atm) const try {
-
   const auto& [alt, lat, lon] = atm[self_key].get<GeodeticField3>().grids;
 
   if ((alt.size() * lat.size() * lon.size()) != x.size())
@@ -68,7 +67,6 @@ lon.size(): {}
 }
 
 Vector rhinv::operator()(ConstVectorView x, const AtmField& atm) const try {
-
   const auto& [alt, lat, lon] = atm[self_key].get<GeodeticField3>().grids;
 
   if ((alt.size() * lat.size() * lon.size()) != x.size())
@@ -100,7 +98,6 @@ lon.size(): {}
 }
 
 Matrix rhinv::operator()(ConstMatrixView dy, ConstVectorView x, const AtmField& atm) const try {
-
   const auto& [alt, lat, lon] = atm[self_key].get<GeodeticField3>().grids;
 
   if ((alt.size() * lat.size() * lon.size()) != x.size() or static_cast<Size>(dy.ncols()) != x.size())

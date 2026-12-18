@@ -1,13 +1,13 @@
 """
 The RayPaths options of measurement_inversion_agenda simulate what the options of the same kernel without them
-simulate, along the paths of measurement_ray_paths instead of the paths of spectral_rad_observer_agenda: the same
+simulate, along the paths of measurement_ray_paths instead of the paths of spectral_rad_obs_agenda: the same
 radiative transfer by another route.  The fitted measurement and its Jacobian must agree for every kernel, at two
 model states with the same cached paths, since the retrieved quantities do not move them.  The targets cover all the
 derivatives that the agenda puts together: an analytical atmospheric one, a manual surface one, a sensor frequency
 offset of the second sensor, which simulates only that sensor along only its paths, and a polynomial error.
 
 The cached paths are coarse, only where each path enters the atmosphere and where it ends, while
-ray_path_observer_agenda gives finer paths when the options of the other kernels run, so the RayPaths options must
+ray_path_obs_agenda gives finer paths when the options of the other kernels run, so the RayPaths options must
 agree with those along the coarse paths, and differ from those along the finer paths, which they do not use.
 """
 
@@ -27,12 +27,12 @@ ws.spectral_propmat_agendaAuto()
 ws.surf_fieldPlanet(option="Earth")
 ws.surf_field[pyarts.arts.SurfaceKey("t")] = 295.0
 ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
-ws.spectral_rad_transform_operator = "Tb"
+ws.spectral_rad_transform_op = "Tb"
 ws.max_stepsize = 1e3
-ws.ray_path_observer_agendaSetGeometric(max_step_option="None")
-coarse = pyarts.arts.Agenda(ws.ray_path_observer_agenda)
-ws.ray_path_observer_agendaSetGeometric()
-fine = pyarts.arts.Agenda(ws.ray_path_observer_agenda)
+ws.ray_path_obs_agendaSetGeometric(max_step_option="None")
+coarse = pyarts.arts.Agenda(ws.ray_path_obs_agenda)
+ws.ray_path_obs_agendaSetGeometric()
+fine = pyarts.arts.Agenda(ws.ray_path_obs_agenda)
 
 ws.measurement_sensorsSimpleGaussian(freq_grid=f, std=1, pos=[300e3, 0, 0], los=[150.0, 30.0], pol="I")
 ws.measurement_sensorsAddSimple(freq_grid=f, pos=[10e3, 5.0, 10.0], los=[40.0, 70.0])
@@ -48,7 +48,7 @@ ws.model_state_targets = ws.jac_targets
 ws.model_state_vecFromData()
 x0 = np.array(ws.model_state_vec)
 
-ws.ray_path_observer_agenda = coarse
+ws.ray_path_obs_agenda = coarse
 ws.measurement_ray_pathsFromSensor()
 
 
@@ -68,10 +68,10 @@ x1[ws.jac_targets.error[0].x_start : ws.jac_targets.error[0].x_start + 2] += [0.
 
 for kernel in ("LowMemory", "HighPerformance", "Indexed"):
     for x in (x0, x1):
-        ws.ray_path_observer_agenda = fine
+        ws.ray_path_obs_agenda = fine
         y_paths, J_paths = fit(f"{kernel}RayPaths", x)
         y_fine, _ = fit(kernel, x)
-        ws.ray_path_observer_agenda = coarse
+        ws.ray_path_obs_agenda = coarse
         y_agenda, J_agenda = fit(kernel, x)
         assert np.any(J_agenda != 0)
         assert np.allclose(y_paths, y_agenda, rtol=1e-12, atol=0), (kernel, np.abs(y_paths - y_agenda).max())

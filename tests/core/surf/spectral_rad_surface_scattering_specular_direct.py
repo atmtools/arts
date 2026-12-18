@@ -97,7 +97,7 @@ def setup_workspace_base(freq_grid, suns=None):
     # geometric observer agenda makes the refractive LOS search reduce to the
     # geometric LOS
     set_cmb_incoming_agenda(ws)
-    ws.ray_path_observer_agendaSetGeometric()
+    ws.ray_path_obs_agendaSetGeometric()
 
     return ws
 
@@ -172,7 +172,7 @@ def run_specular_direct(freq_grid, reflectivity, suns=None, tag_key="flat_scalar
     if tilt_deg is not None:
         set_tilted_surface(ws, tilt_deg)
     add_surface_mask(ws, tag_key)
-    ws.surface_models = create_surface_models(reflectivity=reflectivity)
+    ws.surf_models = create_surface_models(reflectivity=reflectivity)
     ws.spectral_radSurfaceScatteringInit()
     ws.spectral_radSurfaceScatteringSpecularDirect()
     return rad_array(ws, len(freq_grid))
@@ -215,7 +215,7 @@ def test_specular_direct_zero_with_diffuse_model():
     ws = setup_workspace_base(freq_grid)
 
     add_surface_mask(ws, "lambertian")
-    ws.surface_models = create_lambertian_models(reflectivity=0.5)
+    ws.surf_models = create_lambertian_models(reflectivity=0.5)
 
     ws.spectral_radSurfaceScatteringInit()
     ws.spectral_radSurfaceScatteringSpecularDirect()
@@ -384,7 +384,7 @@ def test_specular_direct_fresnel():
 
     ws = setup_workspace_base(freq_grid)
     add_surface_mask(ws, "fresnel")
-    ws.surface_models = create_fresnel_models(n2)
+    ws.surf_models = create_fresnel_models(n2)
 
     ws.spectral_radSurfaceScatteringInit()
     ws.spectral_radSurfaceScatteringSpecularDirect()
@@ -415,16 +415,16 @@ def test_specular_direct_jacobian():
     x_size = ws.jac_targets.x_size()
 
     add_surface_mask(ws, "flat_scalar")
-    ws.surface_models = create_surface_models(reflectivity=0.5)
+    ws.surf_models = create_surface_models(reflectivity=0.5)
 
     ws.spectral_radSurfaceScatteringInit()
     ws.spectral_radSurfaceScatteringSpecularDirect()
 
     jac_array = np.array(ws.spectral_rad_jac)
-    assert jac_array.shape[0] == x_size, \
-        f"Jacobian first dimension mismatch: {jac_array.shape[0]} != {x_size}"
-    assert jac_array.shape[1] == len(freq_grid), \
-        f"Jacobian second dimension mismatch: {jac_array.shape[1]} != {len(freq_grid)}"
+    assert jac_array.shape[0] == len(freq_grid), \
+        f"Jacobian first dimension mismatch: {jac_array.shape[0]} != {len(freq_grid)}"
+    assert jac_array.shape[1] == x_size, \
+        f"Jacobian second dimension mismatch: {jac_array.shape[1]} != {x_size}"
 
     assert np.all(np.isfinite(jac_array)), "Jacobian contains non-finite values"
 

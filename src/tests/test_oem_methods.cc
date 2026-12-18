@@ -117,8 +117,8 @@ struct Retrieval {
     set_target_size(2);
 
     CallbackOperator callback;
-    callback.inputs     = {"model_state_vec", "model_state_targets", "jac_targets", "surf_field"};
-    callback.outputs    = {"measurement_vec_fit", "measurement_jac", "surf_field"};
+    callback.inputs   = {"model_state_vec", "model_state_targets", "jac_targets", "surf_field"};
+    callback.outputs  = {"measurement_vec_fit", "measurement_jac", "surf_field"};
     callback.callback = [this](Workspace& local) {
       const auto& state = local.get<Vector>("model_state_vec");
       require(&local.get<JacobianTargets>("model_state_targets") == &targets,
@@ -970,8 +970,8 @@ oem::LevenbergMarquardt native_lm(const LevenbergMarquardtSettings& settings) { 
 DenseSystem unit_system() { return DenseSystem(matrix(1, 1, {1}), matrix(1, 1, {1})); }
 
 void test_sparse_element_range() {
-  static_assert(std::ranges::input_range<decltype(std::declval<Sparse&>() | by_elem)>);
-  static_assert(std::ranges::input_range<decltype(std::declval<const Sparse&>() | by_elem)>);
+  static_assert(stdr::input_range<decltype(std::declval<Sparse&>() | by_elem)>);
+  static_assert(stdr::input_range<decltype(std::declval<const Sparse&>() | by_elem)>);
   Sparse sparse(5, 4);
   sparse.rw(1, 2) = 3;
   sparse.rw(3, 0) = 0;  // Explicit zeros must survive traversal.
@@ -990,9 +990,9 @@ void test_sparse_element_range() {
     }
   }
   Sparse empty;
-  require(std::ranges::distance(empty | by_elem) == 0, "Empty sparse range");
+  require(stdr::distance(empty | by_elem) == 0, "Empty sparse range");
   Sparse zeros(4, 5);
-  require(std::ranges::distance(zeros | by_elem) == 0, "Empty sparse rows");
+  require(stdr::distance(zeros | by_elem) == 0, "Empty sparse rows");
 }
 
 void test_transposed_covariance_product() {

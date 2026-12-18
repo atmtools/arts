@@ -334,16 +334,15 @@ void correlate_atmosphere(CovarianceMatrix&      covariance,
   const auto* grid1  = atmosphere[key1].get_if<GeodeticField3>();
   const auto* grid2  = atmosphere[key2].get_if<GeodeticField3>();
   if (not grid1 or not grid2) arts::user_error("Both targets must have gridded atmospheric fields.");
-  if (not std::ranges::equal(grid1->grid<0>(), grid2->grid<0>()) or
-      not std::ranges::equal(grid1->grid<1>(), grid2->grid<1>()) or
-      not std::ranges::equal(grid1->grid<2>(), grid2->grid<2>()))
+  if (not stdr::equal(grid1->grid<0>(), grid2->grid<0>()) or not stdr::equal(grid1->grid<1>(), grid2->grid<1>()) or
+      not stdr::equal(grid1->grid<2>(), grid2->grid<2>()))
     arts::user_error("Targets must use identical altitude, latitude, and longitude grids.");
   if (first.x_size != second.x_size or first.x_size != grid1->data.size())
     arts::user_error("Targets must have one state element per grid point.");
   covariance.validate(targets.x_size());
   const auto& blocks    = std::as_const(covariance).get_blocks();
   const auto  variances = [&](const Jacobian::AtmTarget& target) {
-    const auto it = std::ranges::find_if(blocks, [&](const Block& block) {
+    const auto it = stdr::find_if(blocks, [&](const Block& block) {
       return block.get_indices() == IndexPair{target.target_pos, target.target_pos};
     });
     if (it == blocks.end()) arts::user_error("Missing marginal covariance for target {}", target.type);

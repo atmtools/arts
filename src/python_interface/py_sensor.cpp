@@ -204,26 +204,28 @@ void py_sensor(py::module_& m) try {
       "reduce",
       [](const sensor::SparseStokvecMatrix& self, Stokvec v, bool along_poslos, bool along_freq)
           -> std::variant<Matrix, Vector, Numeric> {
+        const auto entries = self.entries();
+
         if (along_poslos and along_freq) {
           Numeric sum = 0.0;
-          for (const auto& elem : self.vector()) { sum += dot(elem.data, v); }
+          for (const auto& elem : entries) { sum += dot(elem.data, v); }
           return sum;
         }
 
         if (along_freq) {
           Vector out(self.nrows(), 0.0);
-          for (const auto& elem : self.vector()) { out[elem.irow] += dot(elem.data, v); }
+          for (const auto& elem : entries) { out[elem.irow] += dot(elem.data, v); }
           return out;
         }
 
         if (along_poslos) {
           Vector out(self.ncols(), 0.0);
-          for (const auto& elem : self.vector()) { out[elem.icol] += dot(elem.data, v); }
+          for (const auto& elem : entries) { out[elem.icol] += dot(elem.data, v); }
           return out;
         }
 
         Matrix out(self.nrows(), self.ncols(), 0.0);
-        for (const auto& elem : self.vector()) { out[elem.irow, elem.icol] = dot(elem.data, v); }
+        for (const auto& elem : entries) { out[elem.irow, elem.icol] = dot(elem.data, v); }
         return out;
       },
       "pol"_a          = Stokvec{1., 0., 0., 0.},

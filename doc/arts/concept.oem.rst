@@ -399,7 +399,7 @@ map the Jacobian matrix to another vector space (e.g., from
 Cartesian coordinates to spherical coordinates).
 
 The first type of transformations are performed by setting
-:attr:`~pyarts3.workspace.Workspace.spectral_rad_transform_operator`
+:attr:`~pyarts3.workspace.Workspace.spectral_rad_transform_op`
 to one of the enumeration values of
 :class:`~pyarts3.arts.SpectralRadianceUnitType`.
 This is a local operation that is almost trivial to undo.

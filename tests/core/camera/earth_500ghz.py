@@ -90,9 +90,9 @@ ws.measurement_sensorsAddCamera(
 print(f"Sensor elements: {len(ws.measurement_sensors[0].elements)}")
 
 # 4. Run forward model
-ws.spectral_rad_transform_operator = "Tb"
+ws.spectral_rad_transform_op = "Tb"
 ws.max_stepsize = 1000.0
-ws.ray_path_observer_agendaSetGeometric()
+ws.ray_path_obs_agendaSetGeometric()
 
 n_total = len(ws.measurement_sensors[0].elements)
 print(f"Running forward model for {n_total} sensor elements ({n_h}x{n_w} pixels x {len(ws.freq_grid)} freq)...")

@@ -262,8 +262,8 @@ void test_path() {
       [level](Numeric, Numeric alt, Numeric, Numeric) { return 1e-5 * level(alt) * level(alt); }}};
   spectral[AtmSpectralPropertyTag{"ssa"}]        = SpectralGeodetic3Operator{Atm::SpectralFunctionalDataNumeric{
       [level](Numeric, Numeric alt, Numeric, Numeric) { return 0.9 - 0.2 * level(alt); }}};
-  spectral[AtmSpectralPropertyTag{"g"}] = 0.5;
-  const auto spectral_point             = [&](Index l) {
+  spectral[AtmSpectralPropertyTag{"g"}]          = 0.5;
+  const auto spectral_point                      = [&](Index l) {
     const Vector3& pos = d.ray_path[l].pos;
     return spectral.at(d.freq_grid, pos[0], pos[1], pos[2]);
   };

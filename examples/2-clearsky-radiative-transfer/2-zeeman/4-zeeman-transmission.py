@@ -34,7 +34,7 @@ ws.atm_fieldIGRF(time="2000-03-11 14:39:37")
 
 # %% Checks and settings
 ws.spectral_rad_space_agendaSet(option="Transmission")
-ws.spectral_rad_surface_agendaSet(option="Transmission")
+ws.spectral_rad_surf_agendaSet(option="Transmission")
 
 # %% Core calculations
 pos = [100e3, 0, 0]

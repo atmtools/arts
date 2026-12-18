@@ -15,15 +15,15 @@ void MCRadar(const Workspace&                ws,
              StokvecVector&                  radar_signal,
              StokvecVector&                  radar_error,
              Vector&                         radar_time,
+             const Numeric&                  freq,
              const AtmField&                 atm_field,
              const AtmSpectralField&         atm_spectral_field,
              const SurfaceField&             surf_field,
              const ArrayOfScatteringSpecies& scattering_species,
              const MCAntenna&                mc_antenna,
-             const Agenda&                   ray_path_observer_agenda,
+             const Agenda&                   ray_path_obs_agenda,
              const Agenda&                   spectral_propmat_agenda,
              const TransmittanceOption&      rte_option,
-             const Numeric&                  frequency,
              const Vector3&                  sensor_pos,
              const Vector2&                  sensor_los,
              const Stokvec&                  mc_y_tx,
@@ -40,7 +40,7 @@ void MCRadar(const Workspace&                ws,
 
   const RadarRangeMode mode = radar::resolve(range_mode, range_bins.empty() ? 0.0 : range_bins.back());
 
-  if (frequency <= 0.0) arts::user_error("frequency must be positive");
+  if (freq <= 0.0) arts::user_error("freq must be positive");
   if (range_bins.size() < 2) arts::user_error("range_bins must contain at least two edges");
   if (mode != RadarRangeMode::Altitude and range_bins.front() < 0.0)
     arts::user_error("range_bins cannot contain negative distances or times");
@@ -54,9 +54,9 @@ void MCRadar(const Workspace&                ws,
     arts::user_error("pext_scaling must be between 0 and 2; got {}", pext_scaling);
 
   const Size            nbins = range_bins.size() - 1;
-  const AscendingGrid   freq_grid{frequency};
+  const AscendingGrid   freq_grid{freq};
   const JacobianTargets jac_targets{};
-  const Numeric         factor = radar::unit_factor(unit, frequency, ze_tref, k2);
+  const Numeric         factor = radar::unit_factor(unit, freq, ze_tref, k2);
 
   const radar::GasModel gas = [&](PropmatVector&              propmat,
                                   PropmatMatrix&              propmat_jac,
@@ -108,7 +108,7 @@ void MCRadar(const Workspace&                ws,
     squared_weight_sum                     += antenna_weight * antenna_weight;
 
     ArrayOfPropagationPathPoint ray_path;
-    ray_path_observer_agendaExecute(ws, ray_path, sensor_pos, sampled_los, ray_path_observer_agenda);
+    ray_path_obs_agendaExecute(ws, ray_path, sensor_pos, sampled_los, ray_path_obs_agenda);
 
     const radar::PathRange             range      = radar::path_range(ray_path, sensor_pos, surf_field.ellipsoid);
     const Vector                       coordinate = radar::range_coordinate(range, ray_path, mode);

@@ -82,7 +82,7 @@ los : ~pyarts3.arts.Vector2
           "sun"_a,
           "pos"_a,
           "surf_field"_a,
-          "ray_path_observer_agenda"_a,
+          "ray_path_obs_agenda"_a,
           py::kw_only(),
           "angle_cut"_a  = 0.0,
           "refinement"_a = 1,
@@ -90,7 +90,7 @@ los : ~pyarts3.arts.Vector2
 
 Runs the iterative sun-path search (as *sun_pathFromObserverAgenda* with
 ``just_hit = 1``) and returns the observer line-of-sight of the resulting
-path.  With a geometric *ray_path_observer_agenda* this reduces to the
+path.  With a geometric *ray_path_obs_agenda* this reduces to the
 geometric line-of-sight.
 
 Parameters
@@ -103,7 +103,7 @@ pos : ~pyarts3.arts.Vector3
   Observer position [alt, lat, lon]
 surf_field : ~pyarts3.arts.SurfaceField
   Surface field providing the surface altitude and reference ellipsoid
-ray_path_observer_agenda : ~pyarts3.arts.Agenda
+ray_path_obs_agenda : ~pyarts3.arts.Agenda
   Agenda for tracing observer paths (refraction-aware)
 angle_cut : float
   The angle delta-cutoff in the iterative solver [0.0, ...]

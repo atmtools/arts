@@ -228,7 +228,7 @@ BulkScatteringProperties<Format::TRO, Representation::Gridded> ScatteringHabit::
                             std::move(value.extinction_matrix),
                             std::move(value.absorption_vector)};
               };
-              auto       upper   = std::ranges::lower_bound(temperatures, temperature);
+              auto       upper   = stdr::lower_bound(temperatures, temperature);
               const Size located = static_cast<Size>(upper - temperatures.begin());
               Size       right   = std::clamp<Size>(located, 1, temperatures.size() - 1);
               Size       left    = right - 1;
@@ -378,7 +378,7 @@ BulkScatteringProperties<Format::ARO, Representation::Gridded> ScatteringHabit::
                           std::move(value.extinction_matrix),
                           std::move(value.absorption_vector)};
             };
-            auto       upper   = std::ranges::lower_bound(temperatures, temperature);
+            auto       upper   = stdr::lower_bound(temperatures, temperature);
             const Size located = static_cast<Size>(upper - temperatures.begin());
             const Size right   = std::clamp<Size>(located, 1, temperatures.size() - 1);
             const Size left    = right - 1;

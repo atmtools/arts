@@ -110,7 +110,7 @@ def setup_workspace_base(freq_grid, suns=None):
     # the geometric observer agenda makes the refractive LOS search reduce
     # to the geometric LOS
     set_cmb_incoming_agenda(ws)
-    ws.ray_path_observer_agendaSetGeometric()
+    ws.ray_path_obs_agendaSetGeometric()
 
     return ws
 
@@ -139,7 +139,7 @@ def run_direct(freq_grid, reflectivity, suns=None):
     """Run the direct method for a given Lambertian reflectivity and sun list."""
     ws = setup_workspace_base(freq_grid, suns=suns)
     add_surface_mask(ws, "lambertian")
-    ws.surface_models = create_surface_models(reflectivity=reflectivity)
+    ws.surf_models = create_surface_models(reflectivity=reflectivity)
     ws.spectral_radSurfaceScatteringInit()
     ws.spectral_radSurfaceScatteringDiffuseDirect()
     return rad_array(ws, len(freq_grid))
@@ -154,7 +154,7 @@ def test_spectral_rad_surface_scattering_diffuse_direct_basic():
     ws = setup_workspace_base(freq_grid)
 
     add_surface_mask(ws, "lambertian")
-    ws.surface_models = create_surface_models(reflectivity=0.5)
+    ws.surf_models = create_surface_models(reflectivity=0.5)
 
     ws.spectral_radSurfaceScatteringInit()
     ws.spectral_radSurfaceScatteringDiffuseDirect()
@@ -178,7 +178,7 @@ def test_spectral_rad_surface_scattering_diffuse_direct_absorbing():
     ws = setup_workspace_base(freq_grid)
 
     add_surface_mask(ws, "lambertian")
-    ws.surface_models = create_surface_models(reflectivity=0.0)
+    ws.surf_models = create_surface_models(reflectivity=0.0)
 
     ws.spectral_radSurfaceScatteringInit()
     ws.spectral_radSurfaceScatteringDiffuseDirect()
@@ -325,16 +325,16 @@ def test_spectral_rad_surface_scattering_diffuse_direct_jacobian():
     x_size = ws.jac_targets.x_size()
 
     add_surface_mask(ws, "lambertian")
-    ws.surface_models = create_surface_models(reflectivity=0.5)
+    ws.surf_models = create_surface_models(reflectivity=0.5)
 
     ws.spectral_radSurfaceScatteringInit()
     ws.spectral_radSurfaceScatteringDiffuseDirect()
 
     jac_array = np.array(ws.spectral_rad_jac)
-    assert jac_array.shape[0] == x_size, \
-        f"Jacobian first dimension mismatch: {jac_array.shape[0]} != {x_size}"
-    assert jac_array.shape[1] == len(freq_grid), \
-        f"Jacobian second dimension mismatch: {jac_array.shape[1]} != {len(freq_grid)}"
+    assert jac_array.shape[0] == len(freq_grid), \
+        f"Jacobian first dimension mismatch: {jac_array.shape[0]} != {len(freq_grid)}"
+    assert jac_array.shape[1] == x_size, \
+        f"Jacobian second dimension mismatch: {jac_array.shape[1]} != {x_size}"
 
     assert np.all(np.isfinite(jac_array)), "Jacobian contains non-finite values"
 
@@ -353,7 +353,7 @@ def test_spectral_rad_surface_scattering_diffuse_direct_agrees_with_diffuse():
 
     ws = setup_workspace_base(freq_grid)
     add_surface_mask(ws, "lambertian")
-    ws.surface_models = create_surface_models(reflectivity=0.5)
+    ws.surf_models = create_surface_models(reflectivity=0.5)
 
     # Direct method -- take the internally estimated LOS from the sun for the
     # matching diffuse quadrature direction
@@ -396,7 +396,7 @@ def test_arts_sun_los_helpers():
 
     geo = arts.sun.geometric_los(sun, ws.ray_point.pos, ws.surf_field)
     ref = arts.sun.refractive_los(
-        ws, sun, ws.ray_point.pos, ws.surf_field, ws.ray_path_observer_agenda
+        ws, sun, ws.ray_point.pos, ws.surf_field, ws.ray_path_obs_agenda
     )
 
     # With the geometric observer agenda the refractive search reduces to the

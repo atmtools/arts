@@ -9,7 +9,7 @@ NF = 1001
 noise = 1
 
 ws = pyarts.workspace.Workspace()
-ws.water_equivalent_pressure_operatorMK05()
+ws.water_equivalent_pressure_opMK05()
 
 # %% Sampled frequency range
 
@@ -34,8 +34,8 @@ ws.atm_fieldRead(
 
 # %% Checks and settings
 
-ws.spectral_rad_transform_operator = "Tb"
-ws.ray_path_observer_agendaSetGeometric()
+ws.spectral_rad_transform_op = "Tb"
+ws.ray_path_obs_agendaSetGeometric()
 
 pos = [0e3, 0, 0]
 los = [20.0, 0.0]

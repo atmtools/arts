@@ -35,19 +35,19 @@ ws.surf_field[pa.arts.SurfaceKey("t")] = 300.0
 ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
 
 # %% Use a geometric path.
-ws.ray_path_observer_agendaSetGeometric()
+ws.ray_path_obs_agendaSetGeometric()
 
 # %% Load the sensor and place it in a cross-track scan geometry.
 sensor = pa.arts.SensorBuilder.fromxml("amsu-a.xml")
 ws.measurement_sensors = [sensor.cross_track([POS], [HEADING], [SCAN_ANGLE], ELL)]
 
 # %% Compute the sensor response in Planck units
-ws.spectral_rad_transform_operator = "Tb"
+ws.spectral_rad_transform_op = "Tb"
 ws.measurement_vecFromSensor(kernel="High Performance")
 
 # %% Compute the internal frequency grid response for plotting
 ws.freq_grid = ws.measurement_sensors[0].freq_grid
-ws.spectral_rad_observer_agendaExecute(obs_pos=POS, obs_los=LOS)
+ws.spectral_rad_obs_agendaExecute(obs_pos=POS, obs_los=LOS)
 ws.spectral_radApplyUnitFromSpectralRadiance()
 
 # %% Plotting

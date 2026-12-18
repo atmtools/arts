@@ -95,7 +95,7 @@ def setup_workspace_base(freq_grid, suns=None):
 
     # Agendas
     set_cmb_incoming_agenda(ws)
-    ws.ray_path_observer_agendaSetGeometric()
+    ws.ray_path_obs_agendaSetGeometric()
 
     return ws
 
@@ -154,7 +154,7 @@ def test_init_sizes_and_zeroes():
     assert np.all(rad == 0.0), f"spectral_rad not zeroed by init: {rad}"
 
     jac = jac_array(ws)
-    assert jac.shape[0] == 0 and jac.shape[1] == len(freq_grid), \
+    assert jac.shape[0] == len(freq_grid) and jac.shape[1] == 0, \
         f"spectral_rad_jac shape mismatch for empty jac_targets: {jac.shape}"
 
     print("Test 1 passed: init sizes and zeroes spectral_rad and spectral_rad_jac")
@@ -170,7 +170,7 @@ def test_methods_require_init():
     for name in ["Diffuse", "Specular", "DiffuseDirect", "SpecularDirect"]:
         ws = setup_workspace_base(freq_grid, suns=[make_sun(0.0, 0.0)])
         add_surface_mask(ws, "lambertian")
-        ws.surface_models = lambertian_models(0.5)
+        ws.surf_models = lambertian_models(0.5)
 
         try:
             getattr(ws, f"spectral_radSurfaceScattering{name}")()
@@ -195,7 +195,7 @@ def test_chain_diffuse_plus_specular():
         ws = setup_workspace_base(freq_grid)
         add_surface_mask(ws, "lambertian")
         add_surface_mask(ws, "flat_scalar")
-        ws.surface_models = blended_models(0.5, 0.3)
+        ws.surf_models = blended_models(0.5, 0.3)
         return ws
 
     ws = build()
@@ -235,7 +235,7 @@ def test_chain_diffuse_plus_specular_jacobian():
         ws.jac_targetsFinalize()
         add_surface_mask(ws, "lambertian")
         add_surface_mask(ws, "flat_scalar")
-        ws.surface_models = blended_models(0.5, 0.3)
+        ws.surf_models = blended_models(0.5, 0.3)
         return ws
 
     ws = build()
@@ -275,7 +275,7 @@ def test_chain_diffuse_plus_diffuse_direct():
     def build():
         ws = setup_workspace_base(freq_grid, suns=suns)
         add_surface_mask(ws, "lambertian")
-        ws.surface_models = lambertian_models(0.5)
+        ws.surf_models = lambertian_models(0.5)
         return ws
 
     ws = build()
@@ -313,7 +313,7 @@ def test_chain_specular_on_diffuse_only_model():
     def build():
         ws = setup_workspace_base(freq_grid, suns=suns)
         add_surface_mask(ws, "lambertian")
-        ws.surface_models = lambertian_models(0.5)
+        ws.surf_models = lambertian_models(0.5)
         return ws
 
     ws = build()
@@ -353,29 +353,29 @@ def test_chain_diffuse_direct_exclude_suns():
     def build():
         ws = setup_workspace_base(freq_grid, suns=suns)
         add_surface_mask(ws, "lambertian")
-        ws.surface_models = lambertian_models(r)
+        ws.surf_models = lambertian_models(r)
         return ws
 
     ws = build()
 
     @pyarts.workspace.arts_agenda(ws=ws, fix=True)
-    def spectral_rad_surface_agenda(ws):
+    def spectral_rad_surf_agenda(ws):
         ws.spectral_radSurfaceScatteringInit()
         ws.spectral_radSurfaceScatteringDiffuse(exclude_suns=1)
         ws.spectral_radSurfaceScatteringDiffuseDirect(include_emission=0)
 
-    ws.spectral_rad_surface_agendaExecute()
+    ws.spectral_rad_surf_agendaExecute()
     rad_gated = stokes_array(ws, len(freq_grid))
 
     ws = build()
 
     @pyarts.workspace.arts_agenda(ws=ws, fix=True)
-    def spectral_rad_surface_agenda(ws):
+    def spectral_rad_surf_agenda(ws):
         ws.spectral_radSurfaceScatteringInit()
         ws.spectral_radSurfaceScatteringDiffuse()
         ws.spectral_radSurfaceScatteringDiffuseDirect()
 
-    ws.spectral_rad_surface_agendaExecute()
+    ws.spectral_rad_surf_agendaExecute()
     rad_ungated = stokes_array(ws, len(freq_grid))
 
     emission = (1.0 - r) * np.array([planck(f, 280.0) for f in freq_grid])

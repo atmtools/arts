@@ -155,26 +155,26 @@ namespace {
 void add_agenda_methods(UniqueMap<std::string, WorkspaceMethodInternalRecord>& wsm_data) {
   for (auto& [agname, ag] : internal_workspace_agendas()) {
     if (wsm_data.contains(agname + "Execute") or wsm_data.contains(agname + "Set") or
-        wsm_data.contains(agname + "ExecuteOperator") or wsm_data.contains(agname + "SetOperator"))
+        wsm_data.contains(agname + "ExecuteOp") or wsm_data.contains(agname + "SetOp"))
       throw std::runtime_error(arts::format(R"(
 
 The following methods are predefined.  Do not manually define these:
 
 {0}Execute
-{0}ExecuteOperator
+{0}ExecuteOp
 {0}Set
-{0}SetOperator
+{0}SetOp
 
 Remove the manual definition of these methods from workspace_methods.cpp.
 )",
                                             agname));
 
-    const std::string op = ag.named_operator.empty() ? (agname + "Operator") : ag.named_operator;
+    const std::string op = ag.named_operator.empty() ? (agname + "Op") : ag.named_operator;
 
     std::vector<std::string> input = ag.input;
     input.push_back(agname);
     std::vector<std::string> input_op = ag.input;
-    input_op.push_back(agname + "_operator");
+    input_op.push_back(agname + "_op");
 
     wsm_data[agname + "Execute"] = {
         .desc             = "Executes *" + agname + "*, see it for more details\n",
@@ -187,20 +187,20 @@ Remove the manual definition of these methods from workspace_methods.cpp.
         .size_constraints = ag.output_constraints,
     };
 
-    wsm_data[agname + "ExecuteOperator"] = {
+    wsm_data[agname + "ExecuteOp"] = {
         .desc = arts::format(
             "Executes an operator emulating *{0}*, see it, and also *{1}*, for more details\n", agname, op),
         .author           = {"``Automatically Generated``"},
         .out              = ag.output,
         .in               = ag.input,
-        .gin              = {agname + "_operator"},
+        .gin              = {agname + "_op"},
         .gin_type         = {op},
         .gin_value        = {std::nullopt},
         .gin_desc         = {"Operator for *" + agname + "*"},
         .size_constraints = ag.output_constraints,
     };
 
-    wsm_data[agname + "SetOperator"] = {
+    wsm_data[agname + "SetOp"] = {
         .desc = arts::format(
             "Set *{0}* to exclusively use provided external operator.  See *{1}* for more details.\n", agname, op),
         .author    = {"``Automatically Generated``"},
@@ -381,6 +381,22 @@ extension.
           {R"--(Index of the file to read.)--",
            R"--(File name. See above.)--",
            R"--(Equalize the widths of all numbers by padding with zeros as necessary. 0 means no padding (default).)--"},
+  };
+
+  wsm_data["Sleep"] = {
+      .desc      = R"--(Sleeps for a number of seconds.  For testing only.
+
+This method is for testing and timing ARTS itself, not for use in
+simulations.  For example. it can be used inside agendas to add delays
+for the purpose of profiling a method calling the agenda.
+
+Do not use manually, it will only slow down your simulations.
+)--",
+      .author    = {"Richard Larsson"},
+      .gin       = {"seconds"},
+      .gin_type  = {"Numeric"},
+      .gin_value = {std::nullopt},
+      .gin_desc  = {R"--(The time to sleep [s].)--"},
   };
 
   wsm_data["Touch"] = {
@@ -811,7 +827,7 @@ by *atm_fieldAppendBaseData*, so it must be positive.
       .author    = {"Richard Larsson"},
       .out       = {"atm_field"},
       .in        = {"atm_profile", "alt_grid"},
-      .gin       = {"altitude_extrapolation"},
+      .gin       = {"alt_extrapolation"},
       .gin_type  = {"InterpolationExtrapolation"},
       .gin_value = {InterpolationExtrapolation::Linear},
       .gin_desc  = {"Extrapolation method along the altitude grid"},
@@ -1137,6 +1153,22 @@ in your own control-flow.
       .in     = {"ray_path", "atm_field"},
   };
 
+  wsm_data["atm_pathFromPathWithJac"] = {
+      .desc   = R"--(Gets the atmospheric points along the path, and their derivatives with respect to *atm_field*.
+
+As *atm_pathFromPath*, and *atm_path_jac* holds the derivatives of the values
+of the atmospheric Jacobian targets at the points with respect to the state, the stored
+values of *atm_field* that are retrieved.  For an *AtmModelField*, the model is called once,
+for both its values and their derivatives with respect to the stored values of its inputs.
+
+Use it with *spectral_rad_jacAddPathPropagationFromAtmPathJac* where the targets
+include the inputs of an *AtmModelField*.
+)--",
+      .author = {"Richard Larsson"},
+      .out    = {"atm_path", "atm_path_jac"},
+      .in     = {"ray_path", "atm_field", "jac_targets"},
+  };
+
   wsm_data["spectral_propmat_pathFromPath"] = {
       .desc =
           R"--(Gets the propagation matrix and non-LTE source term along the path.
@@ -1154,53 +1186,6 @@ Also outputs the *freq_grid_path* as a side effect (of wind).
                          "ray_path",
                          "atm_path"},
       .pass_workspace = true,
-  };
-
-  wsm_data["spectral_propmat_pathAddAdaptiveHalfPath"] = {
-      .desc =
-          R"--(Same as *spectral_propmat_pathFromPath* but with adaptive path.
-
-The path is filled with extra points if a single frequency point has an optical
-thickness larger than ``max_tau`` in a single step.  The step size is halved until
-the optical thickness is below the limit, and additional points are added to
-the path parameters.
-
-As a bailout, the step size is not allowed to be smaller than *max_stepsize*,
-albeit at least 3 points are added if any point is added.
-
-Note that the input 
-)--",
-      .author         = {"Richard Larsson"},
-      .out            = {"spectral_propmat_path", "freq_grid_path", "freq_wind_shift_jac_path", "ray_path", "atm_path"},
-      .in             = {"spectral_propmat_path",
-                         "freq_grid_path",
-                         "freq_wind_shift_jac_path",
-                         "ray_path",
-                         "atm_path",
-                         "spectral_propmat_agenda",
-                         "jac_targets",
-                         "freq_grid",
-                         "atm_field",
-                         "surf_field",
-                         "max_stepsize"},
-      .gin            = {"max_tau", "cutoff_tau"},
-      .gin_type       = {"Numeric", "Numeric"},
-      .gin_value      = {Numeric{0.1}, Numeric{3.0}},
-      .gin_desc       = {R"--(Maximum allowed optical thickness per step)--",
-                         R"--(Cutoff optical thickness for stopping the adaptive stepping)--"},
-      .pass_workspace = true,
-  };
-
-  wsm_data["spectral_propmat_and_atm_path_agendaSetAdaptive"] = {
-      .desc =
-          R"--(Sets the *spectral_propmat_and_atm_path_agenda* to adaptive mode with the provided parameters.
-)--",
-      .author    = {"Richard Larsson"},
-      .out       = {"spectral_propmat_and_atm_path_agenda"},
-      .gin       = wsm_data.at("spectral_propmat_pathAddAdaptiveHalfPath").gin,
-      .gin_type  = wsm_data.at("spectral_propmat_pathAddAdaptiveHalfPath").gin_type,
-      .gin_value = wsm_data.at("spectral_propmat_pathAddAdaptiveHalfPath").gin_value,
-      .gin_desc  = wsm_data.at("spectral_propmat_pathAddAdaptiveHalfPath").gin_desc,
   };
 
   wsm_data["freq_grid_pathFromPath"] = {
@@ -1969,7 +1954,7 @@ See *VenusEllipsoid* for valid ``model``.
       .gin_desc  = {R"--(Model ellipsoid to use. Options listed above.)--", "Surface elevation over the full field"},
   };
 
-  wsm_data["water_equivalent_pressure_operatorMK05"] = {
+  wsm_data["water_equivalent_pressure_opMK05"] = {
       .desc =
           R"--(Calculate equivalent water pressure according to Murphy and Koop, 2005
 
@@ -1985,7 +1970,7 @@ ice and supercooled water for atmospheric applications. Quarterly
 Journal of the Royal Meteorological Society, 131(608), 1539-1565.
 )--",
       .author    = {"Patrick Eriksson", "Richard Larsson"},
-      .out       = {"water_equivalent_pressure_operator"},
+      .out       = {"water_equivalent_pressure_op"},
       .gin       = {"only_liquid"},
       .gin_type  = {"Index"},
       .gin_value = {Index{0}},
@@ -2018,8 +2003,8 @@ outside of this range simply uses the formalism of  the select ``hydrostatic_opt
 )-x-",
       .author    = {"Richard Larsson"},
       .out       = {"atm_field"},
-      .in        = {"atm_field", "gravity_operator", "alt_grid"},
-      .gin       = {"p0", "fixed_specific_gas_constant", "fixed_atmospheric_temperature", "hydrostatic_option"},
+      .in        = {"atm_field", "gravity_op", "alt_grid"},
+      .gin       = {"p0", "fixed_specific_gas_constant", "fixed_atm_temperature", "hydrostatic_option"},
       .gin_type  = {"GeodeticField2,Numeric", "Numeric", "Numeric", "String"},
       .gin_value = {std::nullopt, Numeric{-1}, Numeric{-1}, String{"HydrostaticEquation"}},
       .gin_desc  = {"Lowest altitude pressure field.  :math:`P_0` above.",
@@ -2028,14 +2013,14 @@ outside of this range simply uses the formalism of  the select ``hydrostatic_opt
                     "Computational option for levels.  See *HydrostaticPressureOption* for valid options."},
   };
 
-  wsm_data["gravity_operatorCentralMass"] = {
+  wsm_data["gravity_opCentralMass"] = {
       .desc =
           R"-x-(Sets a gravity operator from the gravitational constant and the mass of the planet
 
 Gets the ellispoid from *surf_field*
 )-x-",
       .author    = {"Richard Larsson"},
-      .out       = {"gravity_operator"},
+      .out       = {"gravity_op"},
       .in        = {"surf_field"},
       .gin       = {"mass"},
       .gin_type  = {"Numeric"},
@@ -2052,7 +2037,7 @@ Gets the ellispoid from *surf_field*
                          "atm_field",
                          "spectral_propmat_agenda",
                          "spectral_rad_space_agenda",
-                         "spectral_rad_surface_agenda",
+                         "spectral_rad_surf_agenda",
                          "surf_field",
                          "subsurf_field",
                          "freq_grid",
@@ -2107,7 +2092,7 @@ but built on-the-fly, allowing per-frequency refraction.
                     "freq",
                     "jac_targets",
                     "single_rad_space_agenda",
-                    "single_rad_surface_agenda",
+                    "single_rad_surf_agenda",
                     "single_propmat_agenda",
                     "ray_point_back_propagation_agenda",
                     "subsurf_field",
@@ -2115,7 +2100,7 @@ but built on-the-fly, allowing per-frequency refraction.
                     "obs_pos",
                     "obs_los",
                     "max_stepsize"},
-      .gin       = {"polarization", "max_tau", "cutoff_tau", "hse_derivative", "N"},
+      .gin       = {"polarization", "max_tau", "cutoff_tau", "hse_jac", "N"},
       .gin_type  = {"Propmat", "Numeric", "Numeric", "Index", "Index"},
       .gin_value = {Propmat{0, 0, 0, 0, 0, 0, 0}, Numeric{0.01}, Numeric{14.0}, Index{0}, Index{1}},
       .gin_desc =
@@ -2143,6 +2128,8 @@ but built on-the-fly, allowing per-frequency refraction.
     wsm_data["spectral_radClearskyEmissionFrequencyDependentPropagation"] = {
         .desc =
             R"--(Wraps *single_radClearskyEmissionPropagation* for a vector of frequencies.
+
+It adds no derivatives through an *AtmModelField*.
 )--",
         .author         = {"Richard Larsson"},
         .out            = {"spectral_rad", "spectral_rad_jac"},
@@ -2153,7 +2140,7 @@ but built on-the-fly, allowing per-frequency refraction.
                            "freq_grid",
                            "jac_targets",
                            "single_rad_space_agenda",
-                           "single_rad_surface_agenda",
+                           "single_rad_surf_agenda",
                            "single_propmat_agenda",
                            "ray_point_back_propagation_agenda",
                            "subsurf_field",
@@ -2186,15 +2173,15 @@ but built on-the-fly, allowing per-frequency refraction.
       .desc           = R"--(Computes the background radiation.
 
 This method checks the back of the ray path and calls
-*spectral_rad_space_agenda* and *spectral_rad_surface_agenda* as needed.
+*spectral_rad_space_agenda* and *spectral_rad_surf_agenda* as needed.
 
 If the back of the path is still in the atmosphere, an
 error is raised.  As is it if the background position is unknown.
 
 .. tip::
-    To access subsurface emission, the *spectral_rad_surface_agenda* must be able to handle
+    To access subsurface emission, the *spectral_rad_surf_agenda* must be able to handle
     subsurface emission.  It will likely need the surface emission agenda as well,
-    but that would be circular.  Therefore, please consider using *spectral_rad_closed_surface_agenda*
+    but that would be circular.  Therefore, please consider using *spectral_rad_closed_surf_agenda*
     to compute the surface emission without invoking recursion.
 )--",
       .author         = {"Richard Larsson"},
@@ -2205,7 +2192,7 @@ error is raised.  As is it if the background position is unknown.
                          "surf_field",
                          "subsurf_field",
                          "spectral_rad_space_agenda",
-                         "spectral_rad_surface_agenda"},
+                         "spectral_rad_surf_agenda"},
       .pass_workspace = true,
   };
 
@@ -2235,6 +2222,8 @@ The Jacobian variable is all 0s, the background is [1 0 0 0] everywhere
   wsm_data["spectral_radSinglePathEmissionFrequencyLoop"] = {
       .desc =
           R"--(Computes the spectral radiance by looping over frequencies for a single path.
+
+It adds no derivatives through an *AtmModelField*.
 )--",
       .author    = {"Richard Larsson"},
       .out       = {"spectral_rad", "spectral_rad_jac"},
@@ -2247,7 +2236,7 @@ The Jacobian variable is all 0s, the background is [1 0 0 0] everywhere
                     "spectral_propmat_path",
                     "surf_field",
                     "atm_field"},
-      .gin       = {"hse_derivative"},
+      .gin       = {"hse_jac"},
       .gin_type  = {"Index"},
       .gin_value = {Index{0}},
       .gin_desc  = {"Flag to compute the hypsometric distance derivatives"},
@@ -2275,6 +2264,9 @@ where :math:`T_c` is the cosmic microwave background temperature.  :math:`\nu` i
     \vec{I} = \left[ \begin{array}{c} \frac{2h\vec{\nu}^3}{c^2} \frac{1}{e^{\frac{h\vec{\nu}}{kT_s}} - 1} \\ 0 \\ 0 \\ 0 \end{array}\right],
 
 where :math:`T_s` is the surface temperature extracted at the input *ray_point*.  :math:`\nu` is the frequency grid.
+
+If the surface temperature is the data of a *SurfaceModelField*, its derivatives are those that the
+model gives with respect to the stored values of its inputs, see *jac_targetsFinalize*.
 )--",
       .author = {"Richard Larsson"},
       .out    = {"spectral_rad", "spectral_rad_jac"},
@@ -2304,11 +2296,15 @@ spectral surface target of the factor is added.
 
 The input path point must be close to the surface.
 
-The *spectral_rad_closed_surface_agenda* should produce the surface emission,
+The *spectral_rad_closed_surf_agenda* should produce the surface emission,
 though pure surface emission is fine.
 
 The surface field must contain the surface refractive index.
 The refractive index lives under the *SurfacePropertyTag* key "scalar refractive index".
+
+The derivatives by the data of a *SurfaceModelField* are carried to the inputs of the model,
+with the derivatives that the model gives with respect to their stored values, see
+*jac_targetsFinalize*.
 )--",
       .author         = {"Richard Larsson"},
       .out            = {"spectral_rad", "spectral_rad_jac"},
@@ -2321,8 +2317,8 @@ The refractive index lives under the *SurfacePropertyTag* key "scalar refractive
                          "subsurf_spectral_field",
                          "jac_targets",
                          "ray_point",
-                         "spectral_rad_observer_agenda",
-                         "spectral_rad_closed_surface_agenda",
+                         "spectral_rad_obs_agenda",
+                         "spectral_rad_closed_surf_agenda",
                          "spectral_surf_refl_agenda"},
       .pass_workspace = true,
   };
@@ -2335,7 +2331,7 @@ The ``spectral_radSurfaceScattering`` methods add their contribution to *spectra
 and *spectral_rad_jac*.  This method must therefore be called before the first of them,
 and only once per agenda execution.  It is what makes it possible to chain several
 surface scattering methods, for example a diffuse and a specular one, into a single
-*spectral_rad_surface_agenda*.
+*spectral_rad_surf_agenda*.
 
 Sizes: *spectral_rad* is (*freq_grid*), *spectral_rad_jac* is (*jac_targets*, *freq_grid*).
 )--",
@@ -2373,12 +2369,12 @@ r/pi in [1/sr]), so for physical flux conservation the weights must carry the
 projected solid angle factor cos(za_in) dOmega; with pure sin(za) dza daa weights a
 uniform incoming radiance field reflects with effective reflectance 2*pi*r.
 
-The *spectral_rad_closed_surface_agenda* should produce the surface emission,
+The *spectral_rad_closed_surf_agenda* should produce the surface emission,
 though pure surface emission is fine.
 
 The surface field must contain at least one surface mask for a surface type.
 The surface masks lives under the *SurfacePropertyTag* keys, which must be the same as in
-*surface_models*.
+*surf_models*.
 
 If ``exclude_suns`` is 1, an incoming direction that falls inside the solar disc of a
 sun in *suns* is dropped from the integration (no trace, no contribution).  Use it
@@ -2393,7 +2389,7 @@ without a ``…Direct`` method needs.
                          "atm_field",
                          "surf_field",
                          "subsurf_field",
-                         "surface_models",
+                         "surf_models",
                          "jac_targets",
                          "ray_point",
                          "suns",
@@ -2402,7 +2398,7 @@ without a ``…Direct`` method needs.
                          "zen_grid_weights",
                          "az_grid_weights",
                          "spectral_rad_incoming_agenda",
-                         "spectral_rad_closed_surface_agenda"},
+                         "spectral_rad_closed_surf_agenda"},
       .gin            = {"exclude_suns"},
       .gin_type       = {"Index"},
       .gin_value      = {Index{0}},
@@ -2410,7 +2406,7 @@ without a ``…Direct`` method needs.
                          "from the integration, because the sun beams are added separately "
                          "by the ``…Direct`` methods.  Set to 1 "
                          "when a Direct method is chained in the same "
-                         "*spectral_rad_surface_agenda*, 0 otherwise."},
+                         "*spectral_rad_surf_agenda*, 0 otherwise."},
       .pass_workspace = true,
   };
 
@@ -2434,12 +2430,12 @@ outgoing (ray) direction about the local surface normal, so only a single
 incoming direction is traced. The specular BRDF and emissivity are evaluated
 at these exact directions; no angular quadrature is required.
 
-The *spectral_rad_closed_surface_agenda* should produce the surface emission,
+The *spectral_rad_closed_surf_agenda* should produce the surface emission,
 though pure surface emission is fine.
 
 The surface field must contain at least one surface mask for a surface type.
 The surface masks live under the *SurfacePropertyTag* keys, which must be the
-same as in *surface_models*.
+same as in *surf_models*.
 
 If ``exclude_suns`` is 1, an incoming direction that falls inside the solar disc of a
 sun in *suns* is dropped from the integration (no trace, no contribution).  Use it
@@ -2454,12 +2450,12 @@ chain without a ``…Direct`` method needs.
                          "atm_field",
                          "surf_field",
                          "subsurf_field",
-                         "surface_models",
+                         "surf_models",
                          "jac_targets",
                          "ray_point",
                          "suns",
                          "spectral_rad_incoming_agenda",
-                         "spectral_rad_closed_surface_agenda"},
+                         "spectral_rad_closed_surf_agenda"},
       .gin            = {"exclude_suns"},
       .gin_type       = {"Index"},
       .gin_value      = {Index{0}},
@@ -2467,7 +2463,7 @@ chain without a ``…Direct`` method needs.
                          "from the integration, because the sun beams are added separately "
                          "by the ``…Direct`` methods.  Set to 1 "
                          "when a Direct method is chained in the same "
-                         "*spectral_rad_surface_agenda*, 0 otherwise."},
+                         "*spectral_rad_surf_agenda*, 0 otherwise."},
       .pass_workspace = true,
   };
 
@@ -2486,13 +2482,13 @@ The sub-surface emission term is multiplied by the diffuse emissivity and added 
 *spectral_rad* unless ``include_emission`` is 0.  Every ``spectral_radSurfaceScattering``
 method adds its channel's emission term, so chaining *spectral_radSurfaceScatteringDiffuse*
 with this method without setting ``include_emission`` to 0 adds the diffuse emission
-twice.  The predefined *spectral_rad_surface_agenda* option ``SurfaceScatteringModel``
+twice.  The predefined *spectral_rad_surf_agenda* option ``SurfaceScatteringModel``
 sets it to 0 on the Direct methods for exactly this reason.
 
 The incoming radiation is one delta-function beam per sun in *suns*.  The beam
 direction is estimated internally at the surface point: first geometrically
 towards the sun, then refined to a refraction-aware line-of-sight using
-*ray_path_observer_agenda* (the same iterative sun-path search as
+*ray_path_obs_agenda* (the same iterative sun-path search as
 *sun_pathFromObserverAgenda*, with ``just_hit = 1``).  The control parameters
 ``angle_cut`` and ``refinement`` are passed to that search.  Only these single
 directions are traced and the diffuse BRDF and emissivity are evaluated at
@@ -2515,12 +2511,12 @@ surface normal at the point, it contributes nothing (no error); if all suns are
 below the horizon only the surface emission is returned.
 
 The *spectral_rad_incoming_agenda* produces the beam radiance along the
-estimated line-of-sight of each sun.  The *spectral_rad_closed_surface_agenda*
+estimated line-of-sight of each sun.  The *spectral_rad_closed_surf_agenda*
 should produce the surface emission, though pure surface emission is fine.
 
 The surface field must contain at least one surface mask for a surface type.
 The surface masks live under the *SurfacePropertyTag* keys, which must be the
-same as in *surface_models*.
+same as in *surf_models*.
 )--",
       .author         = {"Manfred Brath"},
       .out            = {"spectral_rad", "spectral_rad_jac"},
@@ -2528,13 +2524,13 @@ same as in *surface_models*.
                          "atm_field",
                          "surf_field",
                          "subsurf_field",
-                         "surface_models",
+                         "surf_models",
                          "jac_targets",
                          "ray_point",
                          "suns",
-                         "ray_path_observer_agenda",
+                         "ray_path_obs_agenda",
                          "spectral_rad_incoming_agenda",
-                         "spectral_rad_closed_surface_agenda"},
+                         "spectral_rad_closed_surf_agenda"},
       .gin            = {"angle_cut", "refinement", "include_emission"},
       .gin_type       = {"Numeric", "Index", "Index"},
       .gin_value      = {Numeric{0.0}, Index{1}, Index{1}},
@@ -2542,7 +2538,7 @@ same as in *surface_models*.
                          "The refinement of the sun-path search algorithm (twice the power of this is the resolution)",
                          "If 1 (default), the sub-surface emission multiplied by the diffuse emissivity is added "
                          "to *spectral_rad*.  Set to 0 when *spectral_radSurfaceScatteringDiffuse* is chained in "
-                         "the same *spectral_rad_surface_agenda* -- that method already adds the diffuse emission, "
+                         "the same *spectral_rad_surf_agenda* -- that method already adds the diffuse emission, "
                          "and adding it here as well double counts it."},
       .pass_workspace = true,
   };
@@ -2561,7 +2557,7 @@ The sub-surface emission term is multiplied by the specular emissivity and added
 *spectral_rad* unless ``include_emission`` is 0.  Every ``spectral_radSurfaceScattering``
 method adds its channel's emission term, so chaining *spectral_radSurfaceScatteringSpecular*
 with this method without setting ``include_emission`` to 0 adds the specular emission
-twice.  The predefined *spectral_rad_surface_agenda* option ``SurfaceScatteringModel``
+twice.  The predefined *spectral_rad_surf_agenda* option ``SurfaceScatteringModel``
 sets it to 0 on the Direct methods for exactly this reason.
 
 The incoming radiation is one delta-function beam per sun in *suns*.  The
@@ -2572,7 +2568,7 @@ between the specular direction and the sun centre is not larger than the
 angular radius ``alpha`` of the sun as seen from the point
 (alpha = asin(sun.radius / distance)).  The test is applied geometrically
 first, and again on the refraction-aware beam line-of-sight obtained from
-*ray_path_observer_agenda* (the same iterative sun-path search as
+*ray_path_obs_agenda* (the same iterative sun-path search as
 *sun_pathFromObserverAgenda*, with ``just_hit = 1``; control parameters
 ``angle_cut`` and ``refinement``).
 
@@ -2587,12 +2583,12 @@ The beam radiance is interpreted as a delta-weighted radiance: the scattered
 term of each sun is exactly BRDF * incoming radiance.
 
 The *spectral_rad_incoming_agenda* produces the beam radiance along the
-estimated line-of-sight of each sun.  The *spectral_rad_closed_surface_agenda*
+estimated line-of-sight of each sun.  The *spectral_rad_closed_surf_agenda*
 should produce the surface emission, though pure surface emission is fine.
 
 The surface field must contain at least one surface mask for a surface type.
 The surface masks live under the *SurfacePropertyTag* keys, which must be the
-same as in *surface_models*.
+same as in *surf_models*.
 )--",
       .author         = {"Manfred Brath"},
       .out            = {"spectral_rad", "spectral_rad_jac"},
@@ -2600,13 +2596,13 @@ same as in *surface_models*.
                          "atm_field",
                          "surf_field",
                          "subsurf_field",
-                         "surface_models",
+                         "surf_models",
                          "jac_targets",
                          "ray_point",
                          "suns",
-                         "ray_path_observer_agenda",
+                         "ray_path_obs_agenda",
                          "spectral_rad_incoming_agenda",
-                         "spectral_rad_closed_surface_agenda"},
+                         "spectral_rad_closed_surf_agenda"},
       .gin            = {"angle_cut", "refinement", "include_emission"},
       .gin_type       = {"Numeric", "Index", "Index"},
       .gin_value      = {Numeric{0.0}, Index{1}, Index{1}},
@@ -2614,7 +2610,7 @@ same as in *surface_models*.
                          "The refinement of the sun-path search algorithm (twice the power of this is the resolution)",
                          "If 1 (default), the sub-surface emission multiplied by the specular emissivity is added "
                          "to *spectral_rad*.  Set to 0 when *spectral_radSurfaceScatteringSpecular* is chained in "
-                         "the same *spectral_rad_surface_agenda* -- that method already adds the specular emission, "
+                         "the same *spectral_rad_surf_agenda* -- that method already adds the specular emission, "
                          "and adding it here as well double counts it."},
       .pass_workspace = true,
   };
@@ -2641,16 +2637,32 @@ Size : (*jac_targets*, *freq_grid*)
   wsm_data["spectral_rad_jacAddPathPropagation"] = {
       .desc =
           R"--(Adds the propagation variables to *spectral_rad_jac*.
+
+It adds no derivatives through an *AtmModelField*, see
+*spectral_rad_jacAddPathPropagationFromAtmPathJac*.
 )--",
       .author = {"Richard Larsson"},
       .out    = {"spectral_rad_jac"},
       .in     = {"spectral_rad_jac", "spectral_rad_jac_path", "jac_targets", "atm_field", "ray_path"},
   };
 
+  wsm_data["spectral_rad_jacAddPathPropagationFromAtmPathJac"] = {
+      .desc   = R"--(Adds the propagation variables to *spectral_rad_jac* by *atm_path_jac*.
+
+As *spectral_rad_jacAddPathPropagation*, but the derivatives of the atmosphere at the points
+with respect to *atm_field* are those of *atm_path_jac*, as kept when the path was
+extracted, so they are not computed again.  The derivatives of a key that an *AtmModelField*
+gives are added to the targets of its inputs, through the derivatives of the model.
+)--",
+      .author = {"Richard Larsson"},
+      .out    = {"spectral_rad_jac"},
+      .in     = {"spectral_rad_jac", "spectral_rad_jac_path", "atm_path_jac"},
+  };
+
   wsm_data["spectral_radApplyUnit"] = {
       .desc   = R"(Applies a unit to *spectral_rad*, returning a new field
 
-The unit is *spectral_rad_transform_operator*.  See *SpectralRadianceUnitType* for valid use cases and limitations.
+The unit is *spectral_rad_transform_op*.  See *SpectralRadianceUnitType* for valid use cases and limitations.
 
 .. warning::
   This is a destructive method.  Any use of it means that it is undefined behavior
@@ -2664,7 +2676,7 @@ The unit is *spectral_rad_transform_operator*.  See *SpectralRadianceUnitType* f
               "spectral_rad_jac",
               "freq_grid",
               "ray_point",
-              "spectral_rad_transform_operator",
+              "spectral_rad_transform_op",
           },
   };
 
@@ -2679,7 +2691,7 @@ The unit is *spectral_rad_transform_operator*.  See *SpectralRadianceUnitType* f
               "spectral_rad",
               "freq_grid",
               "ray_point",
-              "spectral_rad_transform_operator",
+              "spectral_rad_transform_op",
           },
   };
 
@@ -2840,7 +2852,7 @@ See :doc:`concept.absorption.lbl` for details.
                     "abs_ecs_data",
                     "atm_point",
                     "ray_point"},
-      .gin       = {"no_negative_absorption"},
+      .gin       = {"no_negative_abs"},
       .gin_type  = {"Index"},
       .gin_value = {Index{1}},
       .gin_desc  = {"Turn off to allow individual absorbers to have negative absorption"},
@@ -2861,7 +2873,7 @@ This is only for LTE lines in Voigt.
           {"Refractivity, n - 1, from the main component, i.e., -c imag(A) / (4 pi f) of the complex *Propmat* [-]",
            "Refractivity Jacobian matrix, n - 1, from the main component, i.e., -c imag(A) / (4 pi f) of the complex *Propmat*"},
       .in  = {"spectral_propmat", "freq_grid", "jac_targets", "select_species", "abs_bands", "atm_point", "ray_point"},
-      .gin = {"no_negative_absorption"},
+      .gin = {"no_negative_abs"},
       .gin_type  = {"Index"},
       .gin_value = {Index{1}},
       .gin_desc  = {"Turn off to allow individual absorbers to have negative absorption"},
@@ -2882,7 +2894,7 @@ This is only for LTE lines in Voigt.
           {"Refractivity, n - 1, from the main component, i.e., -c imag(A) / (4 pi f) of the complex *Propmat* [-]",
            "Refractivity Jacobian matrix, n - 1, from the main component, i.e., -c imag(A) / (4 pi f) of the complex *Propmat*"},
       .in  = {"spectral_propmat", "freq_grid", "jac_targets", "select_species", "abs_bands", "atm_point", "ray_point"},
-      .gin = {"no_negative_absorption"},
+      .gin = {"no_negative_abs"},
       .gin_type  = {"Index"},
       .gin_value = {Index{1}},
       .gin_desc  = {"Turn off to allow individual absorbers to have negative absorption"},
@@ -3063,26 +3075,22 @@ This is only for LTE lines in Voigt.
                     "abs_bands",
                     "atm_point",
                     "ray_point"},
-      .gin       = {"no_negative_absorption"},
+      .gin       = {"no_negative_abs"},
       .gin_type  = {"Index"},
       .gin_value = {Index{1}},
       .gin_desc  = {"Turn off to allow individual absorbers to have negative absorption"},
   };
 
   wsm_data["spectral_propmatAddLookup"] = {
-      .desc      = R"--(Add line-by-line absorption to the propagation matrix.
+      .desc   = R"--(Add line-by-line absorption to the propagation matrix.
 
 See :doc:`concept.absorption.lookup` for details.
 )--",
-      .author    = {"Richard Larsson"},
-      .out       = {"spectral_propmat"},
-      .in        = {"spectral_propmat", "freq_grid", "jac_targets", "select_species", "abs_lookup_data", "atm_point"},
-      .gin       = {"no_negative_absorption",
-                    "p_interp_order",
-                    "t_interp_order",
-                    "water_interp_order",
-                    "f_interp_order",
-                    "extpolfac"},
+      .author = {"Richard Larsson"},
+      .out    = {"spectral_propmat"},
+      .in     = {"spectral_propmat", "freq_grid", "jac_targets", "select_species", "abs_lookup_data", "atm_point"},
+      .gin =
+          {"no_negative_abs", "p_interp_order", "t_interp_order", "water_interp_order", "f_interp_order", "extpolfac"},
       .gin_type  = {"Index", "Index", "Index", "Index", "Index", "Numeric"},
       .gin_value = {Index{1}, Index{7}, Index{7}, Index{7}, Index{7}, Numeric{0.5}},
       .gin_desc  = {"Turn off to allow individual absorbers to have negative absorption",
@@ -3103,7 +3111,7 @@ Overwrites all other functional toggles.
 )--",
       .author                 = {"Richard Larsson"},
       .out                    = {"jac_targets"},
-      .in                     = {"jac_targets", "atm_field", "water_equivalent_pressure_operator"},
+      .in                     = {"jac_targets", "atm_field", "water_equivalent_pressure_op"},
       .gin                    = {"key", "nonnegative"},
       .gin_type               = {AtmKeyValStruct{}.str, "Index"},
       .python_generic_sorting = {AtmKeyValStruct{}.ord, {}},
@@ -3335,6 +3343,23 @@ regards to the model state, as it does for analytical derivatives.
 The finalization computes the size of the required *model_state_vec*.
 It is thus necessary if any *oemCalc* or other functionality that requires the
 building of an actual Jacobian matrix.
+
+If an input of a model of a field is a target, an internal target
+(``internal_only``) is added for the key of the model, so that the derivatives by
+it are computed.  The models are the *AtmModelField* of *atm_field*, the
+*SurfaceModelField* of *surf_field* and the *SubsurfaceModelField* of
+*subsurf_field*.  The internal target is not retrieved: it has no elements in
+*model_state_vec*, as the derivatives of the model carry them to its inputs.  Its
+perturbation is 0.1, as for the targets that are added by the methods.  Methods
+that compute derivatives by perturbing the atmosphere, such as propagation
+matrices from a lookup table, use that perturbation.  You might have to set the
+perturbation manually if you use such methods: change the perturbation ``d`` of
+the internal target in the finalized *jac_targets*.
+
+The data of a model cannot be retrieved, so any other target for the key of a
+model is an error.  Retrieve the inputs of the model instead.  Finalize the
+targets only once: an internal target that a second finalization finds without a
+retrieved input is an error.
 )--",
       .author = {"Richard Larsson"},
       .out    = {"jac_targets"},
@@ -3750,7 +3775,7 @@ be computed from the line strength, or simply read from the Hitran data.
       .author    = {"Richard Larsson"},
       .out       = {"abs_bands"},
       .in        = {},
-      .gin       = {"file", "frequency_range", "file_formatter", "line_strength_option", "zeeman_option"},
+      .gin       = {"file", "freq_range", "file_formatter", "line_strength_option", "zeeman_option"},
       .gin_type  = {"String", "Vector2", "ArrayOfString", "String", "String"},
       .gin_value = {std::nullopt,
                     Vector2{-std::numeric_limits<Numeric>::infinity(), std::numeric_limits<Numeric>::infinity()},
@@ -4001,7 +4026,7 @@ The pressure range is set up logarithmically and all other ranges are set linear
                  "water_vmr_range",
                  "isoratio_option",
                  "vmr_value",
-                 "atmospheric_steps",
+                 "atm_steps",
                  "temperature_perturbation_steps",
                  "water_vmr_perturbation_steps"},
       .gin_type =
@@ -4152,6 +4177,32 @@ This process is repeated until there are no more neighboring points for which th
       .in     = {"ray_path", "surf_field", "max_stepsize"},
   };
 
+  wsm_data["ray_pathFillGeometricByAbsorption"] = {
+      .desc =
+          R"--(Fill the path with geometric points where a step is optically too thick.
+
+The optical thickness of a step is its length times the larger of the absorption
+coefficients of *abs_estimate_op* at its two points.  Where it is larger
+than ``max_tau``, the step is halved, as by *ray_pathFillGeometricHalfStep*, until
+the steps are at most ``max_tau`` thick, but not shorter than ``min_stepsize``.
+At least 3 points are added to a step that is filled.
+
+The optical thicknesses are summed from the first point of the path.  Steps after
+the sum reaches ``cutoff_tau`` are not filled, as the path is opaque there.
+
+The absorption at the added points is not used, so each step is filled once.
+)--",
+      .author    = {"Richard Larsson"},
+      .out       = {"ray_path"},
+      .in        = {"ray_path", "surf_field", "abs_estimate_op"},
+      .gin       = {"max_tau", "cutoff_tau", "min_stepsize"},
+      .gin_type  = {"Numeric", "Numeric", "Numeric"},
+      .gin_value = {Numeric{0.1}, Numeric{3.0}, Numeric{100.0}},
+      .gin_desc  = {"The largest optical thickness of a step",
+                    "The optical thickness from the first point after which steps are not filled",
+                    "The shortest step [m]"},
+  };
+
   wsm_data["ray_pathFillGeometricStepwise"] = {
       .desc =
           R"--(Fill the path with geometric step points.
@@ -4265,9 +4316,9 @@ grids are kept.
                     "Whether or not to search for the surface intersection in a safer but slower manner"},
   };
 
-  wsm_data["ray_path_observer_agendaSetGeometric"] = {
+  wsm_data["ray_path_obs_agendaSetGeometric"] = {
       .desc =
-          R"--(Set *ray_path_observer_agenda* from programmable geometric settings.
+          R"--(Set *ray_path_obs_agenda* from programmable geometric settings.
 
 The default settings essentially call the default settings for *ray_pathGeometric*.
 
@@ -4284,22 +4335,39 @@ Options:
 - ``fix_updown_azi``: Fix the azimuth angle when looking at 0 or 180 degrees.
 - ``add_limb``: Add the limb point.
 - ``remove_non_atm``: Remove points in space or in the subsurface.
+- ``max_tau``, ``cutoff_tau`` and ``min_stepsize``: Fill optically thick steps by *ray_pathFillGeometricByAbsorption*,
+  after the removal of non-crossings.  Ignored if ``max_tau`` is 0 or less.
 )--",
-      .author = {"Richard Larsson"},
-      .out    = {"ray_path_observer_agenda"},
-      .gin    = {"max_step_option",
-                 "surf_search_accuracy",
-                 "remove_nearby",
-                 "atm_key",
-                 "surf_safe_search",
-                 "remove_nearby_first",
-                 "add_crossings",
-                 "remove_non_crossings",
-                 "fix_updown_azi",
-                 "add_limb",
-                 "remove_non_atm"},
-      .gin_type =
-          {"String", "Numeric", "Numeric", "AtmKey", "Index", "Index", "Index", "Index", "Index", "Index", "Index"},
+      .author    = {"Richard Larsson"},
+      .out       = {"ray_path_obs_agenda"},
+      .gin       = {"max_step_option",
+                    "surf_search_accuracy",
+                    "remove_nearby",
+                    "atm_key",
+                    "surf_safe_search",
+                    "remove_nearby_first",
+                    "add_crossings",
+                    "remove_non_crossings",
+                    "fix_updown_azi",
+                    "add_limb",
+                    "remove_non_atm",
+                    "max_tau",
+                    "cutoff_tau",
+                    "min_stepsize"},
+      .gin_type  = {"String",
+                    "Numeric",
+                    "Numeric",
+                    "AtmKey",
+                    "Index",
+                    "Index",
+                    "Index",
+                    "Index",
+                    "Index",
+                    "Index",
+                    "Index",
+                    "Numeric",
+                    "Numeric",
+                    "Numeric"},
       .gin_value = {String{"step"},
                     Numeric{0.1},
                     Numeric{0.0},
@@ -4310,8 +4378,11 @@ Options:
                     Index{0},
                     Index{1},
                     Index{0},
-                    Index{1}},
-      .gin_desc  = {"Option for max stepping.  See *ray_path_observer_agendaSetGeometricMaxStep*",
+                    Index{1},
+                    Numeric{0.0},
+                    Numeric{3.0},
+                    Numeric{100.0}},
+      .gin_desc  = {"Option for max stepping.  See *ray_path_obs_agendaSetGeometricMaxStep*",
                     "The accuracy to search for surface intersections",
                     "The minimum distance between points, ignored if 0 or less",
                     "The atmospheric field key for which the grid is expected if adding grid crossings is desired",
@@ -4321,7 +4392,10 @@ Options:
                     "Remove non-crossings",
                     "Fix the azimuth angle when looking at 0 or 180 degrees",
                     "Add the limb point",
-                    "Remove non-atmospheric points"},
+                    "Remove non-atmospheric points",
+                    "The largest optical thickness of a step, ignored if 0 or less",
+                    "The optical thickness from the first point after which steps are not filled",
+                    "The shortest step of the filling by absorption [m]"},
   };
 
   wsm_data["ray_pathGeometricUplooking"] = {
@@ -4348,9 +4422,9 @@ Options:
 The path is defined by the origo and the line of sight.
 
 The ``pos`` is either at the end or at the beginning of the path depending 
-on the ``as_observer`` flag.  A value that evaluates to true means that it is
-at the end of the path.  If ``as_observer`` is true, the ``los`` is therefore
-looking backwards along the path.  Basically, ``as_observer`` true means that
+on the ``as_obs`` flag.  A value that evaluates to true means that it is
+at the end of the path.  If ``as_obs`` is true, the ``los`` is therefore
+looking backwards along the path.  Basically, ``as_obs`` true means that
 ``pos`` and ``los`` behaves as sensor pos and los.
 
 The *max_stepsize* is the maximum step length in meters.  The path is first
@@ -4380,7 +4454,7 @@ bad angles if this is turned off.
       .gin       = {"pos",
                     "los",
                     "surf_search_accuracy",
-                    "as_observer",
+                    "as_obs",
                     "add_limb",
                     "remove_non_atm",
                     "fix_updown_azi",
@@ -4409,7 +4483,7 @@ bad angles if this is turned off.
       .gin_desc  = {"List of depths"},
   };
 
-  wsm_data["spectral_rad_operatorClearsky1D"] = {
+  wsm_data["spectral_rad_opClearsky1D"] = {
       .desc           = R"--(Set up a 1D spectral radiance operator
 
 The operator is set up to compute the spectral radiance at any point as seen from
@@ -4420,7 +4494,7 @@ predefined model data with the workspace (if they exist already when this method
 called).
 )--",
       .author         = {"Richard Larsson"},
-      .out            = {"spectral_rad_operator"},
+      .out            = {"spectral_rad_op"},
       .in             = {"atm_field", "surf_field", "alt_grid", "lat", "lon"},
       .gin            = {"cia_extrapolation", "cia_robust"},
       .gin_type       = {"Numeric", "Index"},
@@ -4467,7 +4541,7 @@ same mechanism as in *zen_gridProfilePseudo2D*.
           R"--(Computes the spectral radiance field assuming planar geometric paths
 
 A planar geometric path is just defined by a 1D atmospheric profile.  If the
-*spectral_rad_operator* contains more than one latitude and/or longitude
+*spectral_rad_op* contains more than one latitude and/or longitude
 point, their altitude profiles are treated independently.
 
 Limitations:
@@ -4476,7 +4550,7 @@ Limitations:
 )--",
       .author    = {"Richard Larsson"},
       .out       = {"spectral_rad_field"},
-      .in        = {"spectral_rad_operator", "freq_grid", "zen_grid"},
+      .in        = {"spectral_rad_op", "freq_grid", "zen_grid"},
       .gin       = {"azi_grid"},
       .gin_type  = {"AziGrid"},
       .gin_value = {std::nullopt},
@@ -4485,18 +4559,18 @@ Limitations:
 
   wsm_data["spectral_rad_fieldFromOperatorPath"] = {
       .desc =
-          R"--(Computes the spectral radiance field using *ray_path_observer_agenda*.
+          R"--(Computes the spectral radiance field using *ray_path_obs_agenda*.
 
 Each point is in computed individually, so there will be
 zenith x azimuth x altitude x latitude x longitude x frequency number of calculations.
-The positional arguments are taken from *spectral_rad_operator*.
+The positional arguments are taken from *spectral_rad_op*.
 
 If the code is not already in parallel operation mode when this method is called,
 the first 5 dimensions are computed in parallel.
 )--",
       .author         = {"Richard Larsson"},
       .out            = {"spectral_rad_field"},
-      .in             = {"spectral_rad_operator", "ray_path_observer_agenda", "freq_grid", "zen_grid"},
+      .in             = {"spectral_rad_op", "ray_path_obs_agenda", "freq_grid", "zen_grid"},
       .gin            = {"azi_grid"},
       .gin_type       = {"AziGrid"},
       .gin_value      = {std::nullopt},
@@ -4982,11 +5056,11 @@ The refractive index, :math:`n_{next}`, is 1 + *single_dispersion*.
       .desc =
           R"--(Sets measurement vector by looping over all sensor elements
 
-The core calculations happens inside the *spectral_rad_operator*.
+The core calculations happens inside the *spectral_rad_op*.
 )--",
       .author         = {"Richard Larsson"},
       .out            = {"measurement_vec"},
-      .in             = {"measurement_sensors", "spectral_rad_operator", "ray_path_observer_agenda"},
+      .in             = {"measurement_sensors", "spectral_rad_op", "ray_path_obs_agenda"},
       .pass_workspace = true,
   };
 
@@ -4994,7 +5068,7 @@ The core calculations happens inside the *spectral_rad_operator*.
       .desc =
           R"--(Sets measurement vector by looping over all sensor elements
 
-The core calculations happens inside the *spectral_rad_observer_agenda*.
+The core calculations happens inside the *spectral_rad_obs_agenda*.
 
 .. tip::
 
@@ -5016,8 +5090,8 @@ left as zero, see *measurement_jacPerturbationFromSensor*.
                     "atm_spectral_field",
                     "surf_spectral_field",
                     "subsurf_spectral_field",
-                    "spectral_rad_transform_operator",
-                    "spectral_rad_observer_agenda"},
+                    "spectral_rad_transform_op",
+                    "spectral_rad_obs_agenda"},
       .gin       = {"kernel"},
       .gin_type  = {"String"},
       .gin_value = {String{"Indexed"}},
@@ -5064,8 +5138,8 @@ same inputs, so call this method directly after it.
                          "atm_spectral_field",
                          "surf_spectral_field",
                          "subsurf_spectral_field",
-                         "spectral_rad_transform_operator",
-                         "spectral_rad_observer_agenda"},
+                         "spectral_rad_transform_op",
+                         "spectral_rad_obs_agenda"},
       .gin            = {"kernel"},
       .gin_type       = {"String"},
       .gin_value      = {String{"Indexed"}},
@@ -5075,15 +5149,15 @@ same inputs, so call this method directly after it.
 
   wsm_data["measurement_ray_pathsFromSensor"] = {
       .desc =
-          R"--(The propagation path of every geometry of *measurement_sensors*, by *ray_path_observer_agenda*.
+          R"--(The propagation path of every geometry of *measurement_sensors*, by *ray_path_obs_agenda*.
 
 These are the paths that *measurement_vecFromSensor* computes through
-*spectral_rad_observer_agenda* for its default options, computed here once so
+*spectral_rad_obs_agenda* for its default options, computed here once so
 that *measurement_vecFromRayPaths* can use them for many simulations.
 )--",
       .author         = {"Richard Larsson"},
       .out            = {"measurement_ray_paths"},
-      .in             = {"measurement_sensors", "ray_path_observer_agenda"},
+      .in             = {"measurement_sensors", "ray_path_obs_agenda"},
       .pass_workspace = true,
   };
 
@@ -5124,9 +5198,9 @@ that is not a *GeodeticField2*, the crossing is searched as
 
 The radiance of each geometry of each sensor is computed by
 *spectral_rad_path_agenda* along its path of *measurement_ray_paths*, instead
-of by *spectral_rad_observer_agenda*, so no path is computed for the
+of by *spectral_rad_obs_agenda*, so no path is computed for the
 geometries.  Rays that start within the calculation, such as the sky that a
-surface reflects, are still computed by *spectral_rad_observer_agenda*.
+surface reflects, are still computed by *spectral_rad_obs_agenda*.
 
 *measurement_ray_paths* must have one path per geometry of each sensor, and
 each path must start on the line of sight of its geometry, looking back
@@ -5145,7 +5219,7 @@ compute them again when anything that moves them changes.
                     "atm_spectral_field",
                     "surf_spectral_field",
                     "subsurf_spectral_field",
-                    "spectral_rad_transform_operator",
+                    "spectral_rad_transform_op",
                     "spectral_rad_path_agenda"},
       .gin       = {"kernel"},
       .gin_type  = {"String"},
@@ -5179,7 +5253,7 @@ same inputs, so call this method directly after it.
                          "atm_spectral_field",
                          "surf_spectral_field",
                          "subsurf_spectral_field",
-                         "spectral_rad_transform_operator",
+                         "spectral_rad_transform_op",
                          "spectral_rad_path_agenda"},
       .gin            = {"kernel"},
       .gin_type       = {"String"},
@@ -5527,7 +5601,7 @@ that just returns the first time a path hits the sun.
 )--",
       .author         = {"Richard Larsson"},
       .out            = {"sun_path"},
-      .in             = {"surf_field", "ray_path_observer_agenda", "sun"},
+      .in             = {"surf_field", "ray_path_obs_agenda", "sun"},
       .gin            = {"pos", "angle_cut", "refinement", "just_hit"},
       .gin_type       = {"Vector3", "Numeric", "Index", "Index"},
       .gin_value      = {std::nullopt, Numeric{0.0}, Index{1}, Index{0}},
@@ -5544,7 +5618,7 @@ that just returns the first time a path hits the sun.
 )--",
       .author         = {"Richard Larsson"},
       .out            = {"ray_path_suns_path"},
-      .in             = {"surf_field", "ray_path_observer_agenda", "ray_path", "suns"},
+      .in             = {"surf_field", "ray_path_obs_agenda", "ray_path", "suns"},
       .gin            = {"angle_cut", "refinement", "just_hit"},
       .gin_type       = {"Numeric", "Index", "Index"},
       .gin_value      = {Numeric{0.0}, Index{1}, Index{0}},
@@ -5651,9 +5725,9 @@ Hence, a temperature of 0 means 0s the edges of the *freq_grid*.
                     "freq_grid",
                     "atm_field",
                     "surf_field",
-                    "spectral_propmat_and_atm_path_agenda",
+                    "spectral_propmat_agenda",
                     "rte_option"},
-      .gin       = {"depolarization_factor", "hse_derivative"},
+      .gin       = {"depolarization_factor", "hse_jac"},
       .gin_type  = {"Numeric", "Index"},
       .gin_value = {Numeric{0.0}, Index{0}},
       .gin_desc  = {R"--(The depolarization factor to use.)--", "Flag to compute the hypsometric distance derivatives"},
@@ -5679,9 +5753,9 @@ supports gas, particulate, and mixed scattering species.
                          "atm_spectral_field",
                          "surf_field",
                          "atm_scat_species",
-                         "spectral_propmat_and_atm_path_agenda",
+                         "spectral_propmat_agenda",
                          "rte_option"},
-      .gin            = {"hse_derivative"},
+      .gin            = {"hse_jac"},
       .gin_type       = {"Index"},
       .gin_value      = {Index{0}},
       .gin_desc       = {"Flag to compute the hypsometric distance derivatives"},
@@ -5841,7 +5915,7 @@ the level before and one for the level after.
       .author    = {"Richard Larsson"},
       .out       = {"spectral_tramat_path"},
       .in        = {"spectral_propmat_path", "ray_path", "atm_path", "surf_field", "jac_targets", "rte_option"},
-      .gin       = {"hse_derivative"},
+      .gin       = {"hse_jac"},
       .gin_type  = {"Index"},
       .gin_value = {Index{0}},
       .gin_desc  = {"Flag to compute the hypsometric distance derivatives"},
@@ -5879,7 +5953,7 @@ then fits in the cache of the processor, and it does not need the memory of
                     "rte_option",
                     "spectral_rad_bkg",
                     "spectral_rad_bkg_jac"},
-      .gin       = {"hse_derivative"},
+      .gin       = {"hse_jac"},
       .gin_type  = {"Index"},
       .gin_value = {Index{0}},
       .gin_desc  = {"Flag to compute the hypsometric distance derivatives"},
@@ -6622,7 +6696,7 @@ Supply observations with *oemSetMeasurement* before calling this method.
                          "atm_spectral_field",
                          "surf_spectral_field",
                          "subsurf_spectral_field",
-                         "spectral_rad_observer_agenda"},
+                         "spectral_rad_obs_agenda"},
       .gin            = {"pol"},
       .gin_type       = {"Stokvec"},
       .gin_value      = {Stokvec{1.0, 0.0, 0.0, 0.0}},
@@ -6672,7 +6746,7 @@ A description of the options is given below.
         .author    = {"Richard Larsson"},
         .out       = {"disort_settings_agenda"},
         .gin       = {"layer_emission_setting",
-                      "scattering_setting",
+                      "scat_setting",
                       "space_setting",
                       "sun_setting",
                       "surf_setting",
@@ -6831,7 +6905,7 @@ with its "None" option.
 )--",
       .author    = {"Richard Larsson"},
       .out       = {"subsurf_vdisort_settings_agenda"},
-      .gin       = {"scattering_setting",
+      .gin       = {"scat_setting",
                     "layer_emission_setting",
                     "deep_setting",
                     "interface_setting",
@@ -6879,14 +6953,14 @@ s across the plane of incidence:
    direction in the local east-north-up frame, in the polarization basis of
    that direction, rotated into the facet's basis.  On flat ground the two
    frames are the same.
-2. The radiance of *spectral_rad_observer_agenda* along the specular direction
+2. The radiance of *spectral_rad_obs_agenda* along the specular direction
    of the facet, reflected by the Fresnel reflectance.  This is the sky, with
    the sun when it is in that direction.
 
 The sum is rotated into the basis of the outgoing ray.
 
 The derivatives are those of the reflected radiance by the targets of
-*spectral_rad_observer_agenda*.  It does not support analytical derivatives
+*spectral_rad_obs_agenda*.  It does not support analytical derivatives
 by surface, subsurface and spectral subsurface targets.
 )--",
       .author         = {"Richard Larsson"},
@@ -6903,7 +6977,7 @@ by surface, subsurface and spectral subsurface targets.
                          "quadrature_dimension",
                          "fourier_mode_dimension",
                          "legendre_polynomial_dimension",
-                         "spectral_rad_observer_agenda",
+                         "spectral_rad_obs_agenda",
                          "subsurf_vdisort_settings_agenda"},
       .gin            = {"depth_profile"},
       .gin_type       = {"DescendingGrid"},
@@ -6974,7 +7048,7 @@ single depth 0, except in longitude where its grid goes around the planet, its
 gap across +-180 degrees no wider than its widest step: such a grid is cyclic.
 
 The derivatives are those of the reflected radiance by the targets of
-*spectral_rad_observer_agenda*, those of the radiance within from
+*spectral_rad_obs_agenda*, those of the radiance within from
 *subsurf_spectral_rad_field_jac*, which must hold at least as many as
 *jac_targets* has elements, and those of the refraction and the Fresnel
 coefficients by the ``"refractive index"`` and ``"loss tangent"`` at the
@@ -6991,7 +7065,7 @@ interface, by perturbing them by the ``d`` of their targets.
                  "subsurf_spectral_field",
                  "jac_targets",
                  "ray_point",
-                 "spectral_rad_observer_agenda",
+                 "spectral_rad_obs_agenda",
                  "subsurf_spectral_rad_field",
                  "subsurf_spectral_rad_field_jac"},
       .pass_workspace = true,
@@ -7231,18 +7305,18 @@ The surface reflects the sun's beam at the sun's zenith angle, so set the sun fi
   wsm_data["vdisort_settingsSurfaceLambertian"] = vdisort_method("disort_settingsSurfaceLambertian");
 
   wsm_data["disort_settingsSurfaceHapke"] = {
-      .desc     = R"(Sets a Hapke surface BRDF and computes its DISORT cosine Fourier modes.
+      .desc      = R"(Sets a Hapke surface BRDF and computes its DISORT cosine Fourier modes.
 
 The raw physical BRDF is converted to the Fourier convention used by
 *DisortSettings*.  All parameters are frequency independent.
 
 The surface reflects the sun's beam at the sun's zenith angle, so set the sun first.
 )",
-      .author   = {"Richard Larsson"},
-      .out      = {"disort_settings"},
-      .in       = {"disort_settings"},
-      .gin      = {"opposition_amplitude", "opposition_width", "single_scattering_albedo", "azimuth_quadrature_points"},
-      .gin_type = {"Numeric", "Numeric", "Numeric", "Index"},
+      .author    = {"Richard Larsson"},
+      .out       = {"disort_settings"},
+      .in        = {"disort_settings"},
+      .gin       = {"opposition_amplitude", "opposition_width", "single_scat_albedo", "azimuth_quadrature_points"},
+      .gin_type  = {"Numeric", "Numeric", "Numeric", "Index"},
       .gin_value = {Numeric{1.0}, Numeric{0.06}, Numeric{0.6}, Index{100}},
       .gin_desc  = {"Opposition-effect amplitude",
                     "Opposition-effect angular width parameter",
@@ -7252,17 +7326,17 @@ The surface reflects the sun's beam at the sun's zenith angle, so set the sun fi
   wsm_data["vdisort_settingsSurfaceHapke"] = vdisort_method("disort_settingsSurfaceHapke");
 
   wsm_data["disort_settingsSurfaceHapkeSpectral"] = {
-      .desc     = R"(Sets a spectrally varying Hapke surface BRDF.
+      .desc      = R"(Sets a spectrally varying Hapke surface BRDF.
 
 Each parameter vector must have one value per frequency in *DisortSettings*.
 
 The surface reflects the sun's beam at the sun's zenith angle, so set the sun first.
 )",
-      .author   = {"Richard Larsson"},
-      .out      = {"disort_settings"},
-      .in       = {"disort_settings"},
-      .gin      = {"opposition_amplitude", "opposition_width", "single_scattering_albedo", "azimuth_quadrature_points"},
-      .gin_type = {"Vector", "Vector", "Vector", "Index"},
+      .author    = {"Richard Larsson"},
+      .out       = {"disort_settings"},
+      .in        = {"disort_settings"},
+      .gin       = {"opposition_amplitude", "opposition_width", "single_scat_albedo", "azimuth_quadrature_points"},
+      .gin_type  = {"Vector", "Vector", "Vector", "Index"},
       .gin_value = {std::nullopt, std::nullopt, std::nullopt, Index{100}},
       .gin_desc  = {"Spectral opposition-effect amplitude",
                     "Spectral opposition-effect angular width parameter",
@@ -7445,7 +7519,7 @@ As *vdisort_settingsSurfaceFresnel*, with one refractive index per frequency.
 )",
       .author = {"Richard Larsson"},
       .out    = {"disort_spectral_rad_field"},
-      .in     = {"disort_spectral_rad_field", "ray_point", "spectral_rad_transform_operator"},
+      .in     = {"disort_spectral_rad_field", "ray_point", "spectral_rad_transform_op"},
   };
   wsm_data["vdisort_spectral_rad_fieldApplyUnit"] = vdisort_method("disort_spectral_rad_fieldApplyUnit");
 
@@ -7610,7 +7684,7 @@ This is because of how non-LTE is implemented in ARTS.
           {"Normalization factor for the non-LTE field - all species of same isotopologue will be summed to this value (non-positive means no normalization)"},
   };
 
-  wsm_data["ray_path_observersFieldProfilePseudo2D"] = {
+  wsm_data["ray_path_obsFieldProfilePseudo2D"] = {
       .desc =
           R"(Get a list of observer positions and line of sights to represent observing all angles of a profile.
 
@@ -7635,8 +7709,8 @@ the smallest possible numerical offset from that angle in the signed direction.
     :func:`pyarts3.plots.ArrayOfPropagationPathPoint.plot` for a visualization of the geometry.
 )",
       .author         = {"Richard Larsson"},
-      .out            = {"ray_path_observers"},
-      .in             = {"atm_field", "surf_field", "ray_path_observer_agenda", "lat", "lon"},
+      .out            = {"ray_path_obs"},
+      .in             = {"atm_field", "surf_field", "ray_path_obs_agenda", "lat", "lon"},
       .gin            = {"azi", "nup", "nlimb", "ndown"},
       .gin_type       = {"Numeric", "Index", "Index", "Index"},
       .gin_value      = {Numeric{0.0}, std::nullopt, std::nullopt, std::nullopt},
@@ -7647,20 +7721,20 @@ the smallest possible numerical offset from that angle in the signed direction.
       .pass_workspace = true,
   };
 
-  wsm_data["ray_path_observersFromSensor"] = {
+  wsm_data["ray_path_obsFromSensor"] = {
       .desc =
           R"(Extract position and line of sights for a sensor.
 
 This is a simple wrapper method useful in conjunction with *ray_path_fieldFromObserverAgenda*
 to get the sensor geometry.  The 
 
-The output ``ray_path_observers_weights`` contains the weights for the ray path observers.
-It will have the dimension of *ray_path_observers* and sum to 1.  The values will be the summed weights
+The output ``ray_path_obs_weights`` contains the weights for the ray path observers.
+It will have the dimension of *ray_path_obs* and sum to 1.  The values will be the summed weights
 of the sensor element at ``idx`` at the chosen ``pol`` polarization.
 )",
       .author    = {"Richard Larsson"},
-      .out       = {"ray_path_observers"},
-      .gout      = {"ray_path_observers_weights"},
+      .out       = {"ray_path_obs"},
+      .gout      = {"ray_path_obs_weights"},
       .gout_type = {"Vector"},
       .gout_desc = {"The weights for the ray path field"},
       .in        = {"measurement_sensors"},
@@ -7670,14 +7744,14 @@ of the sensor element at ``idx`` at the chosen ``pol`` polarization.
       .gin_desc  = {"The index of the sensor element to extract", "The polarization to extract"},
   };
 
-  wsm_data["ray_path_observersFluxProfile"] = {
+  wsm_data["ray_path_obsFluxProfile"] = {
       .desc =
           R"(Add :math:`n` observers per altitude point.
 
 The number :math:`n` must be uneven and larger than 2.
 )",
       .author    = {"Richard Larsson"},
-      .out       = {"ray_path_observers"},
+      .out       = {"ray_path_obs"},
       .in        = {"atm_field"},
       .gin       = {"azi", "n", "atm_key"},
       .gin_type  = {"Numeric", "Index", "AtmKey"},
@@ -7702,7 +7776,7 @@ Additional work is requires if proper coverage of the limb is required
 )",
       .author         = {"Richard Larsson"},
       .out            = {"ray_path_field"},
-      .in             = {"atm_field", "ray_path_observer_agenda"},
+      .in             = {"atm_field", "ray_path_obs_agenda"},
       .gin            = {"azi", "dzen", "atm_key"},
       .gin_type       = {"Numeric", "Numeric", "AtmKey"},
       .gin_value      = {Numeric{0.0}, Numeric{180.0}, AtmKey::t},
@@ -7718,7 +7792,7 @@ Additional work is requires if proper coverage of the limb is required
 )",
       .author         = {"Richard Larsson"},
       .out            = {"ray_path_field"},
-      .in             = {"ray_path_observers", "ray_path_observer_agenda"},
+      .in             = {"ray_path_obs", "ray_path_obs_agenda"},
       .pass_workspace = true,
   };
 
@@ -7833,6 +7907,23 @@ respective internal altitude grids will contain the surface elevation as a grid 
       .pass_workspace = true,
   };
 
+  wsm_data["abs_estimate_opFromAltitude"] = {
+      .desc =
+          R"--(Sets *abs_estimate_op* from the absorption of a profile.
+
+The profile is that of *atm_field* at the altitudes of *alt_grid*, at *lat* and *lon*.
+*spectral_propmat_agenda* computes its propagation matrices at *freq_grid*, without
+Jacobian targets.  The estimate at each altitude is the largest absorption coefficient
+of the frequencies.  The operator is linear in altitude between the altitudes of
+*alt_grid*, and that of the nearest altitude outside them.  It is the same at all
+latitudes and longitudes.
+)--",
+      .author         = {"Richard Larsson"},
+      .out            = {"abs_estimate_op"},
+      .in             = {"spectral_propmat_agenda", "alt_grid", "atm_field", "freq_grid", "lat", "lon"},
+      .pass_workspace = true,
+  };
+
   wsm_data["ProfileFromAltitude"] = {
       .desc =
           R"(Computes the propagation matrices of a profile, once per altitude of *alt_grid*.
@@ -7873,7 +7964,7 @@ Polarization is not possible with this method.
       .desc           = R"--(Simulates active-radar returns using Monte Carlo antenna sampling.
 
 This ARTS3-native implementation uses *AtmField*, *SurfaceField*,
-*ArrayOfScatteringSpecies*, and *ray_path_observer_agenda*.  Every sampled
+*ArrayOfScatteringSpecies*, and *ray_path_obs_agenda*.  Every sampled
 antenna direction is solved with the same range gates, optical properties,
 and two-way rtepack transmission as *measurement_vecFromRadarSingleScattering*,
 so a pencil beam gives the same result.
@@ -7901,16 +7992,16 @@ added without changing the interface.
 )--",
       .author         = {"Richard Larsson", "OpenAI Codex"},
       .out            = {"radar_signal", "radar_error", "radar_time"},
-      .in             = {"atm_field",
+      .in             = {"freq",
+                         "atm_field",
                          "atm_spectral_field",
                          "surf_field",
                          "atm_scat_species",
                          "mc_antenna",
-                         "ray_path_observer_agenda",
+                         "ray_path_obs_agenda",
                          "spectral_propmat_agenda",
                          "rte_option"},
-      .gin            = {"frequency",
-                         "sensor_pos",
+      .gin            = {"sensor_pos",
                          "sensor_los",
                          "mc_y_tx",
                          "range_bins",
@@ -7922,8 +8013,7 @@ added without changing the interface.
                          "range_mode",
                          "ze_tref",
                          "pext_scaling"},
-      .gin_type       = {"Numeric",
-                         "Vector3",
+      .gin_type       = {"Vector3",
                          "Vector2",
                          "Stokvec",
                          "AscendingGrid",
@@ -7939,7 +8029,6 @@ added without changing the interface.
                          std::nullopt,
                          std::nullopt,
                          std::nullopt,
-                         std::nullopt,
                          Index{0},
                          Index{1000},
                          Index{1},
@@ -7948,8 +8037,7 @@ added without changing the interface.
                          RadarRangeMode::Distance,
                          Numeric{273.15},
                          Numeric{1.0}},
-      .gin_desc       = {"Radar frequency [Hz].",
-                         "Sensor position [alt, lat, lon].",
+      .gin_desc       = {"Sensor position [alt, lat, lon].",
                          "Sensor boresight [zenith, azimuth].",
                          "Transmitted Stokes vector.",
                          "Range-bin edges in the coordinate of range_mode.",
@@ -8032,6 +8120,7 @@ scale-aware default is selected when it is zero.  Gas propagation derivatives
 come from *spectral_propmat_agenda*, scattering derivatives come from
 *atm_scat_species*, and their ordered two-way transmission product is propagated
 analytically through rtepack.  There is no production finite-difference loop.
+Derivatives through an *AtmModelField* are not added.
 
 The auxiliary quantities are listed by *RadarAuxiliary*.  They are returned
 as rows of *radar_aux* in the requested order.  Extinction and background are
@@ -8050,7 +8139,7 @@ and V selectors.
                    "atm_spectral_field",
                    "surf_field",
                    "atm_scat_species",
-                   "ray_path_observer_agenda",
+                   "ray_path_obs_agenda",
                    "spectral_propmat_agenda",
                    "rte_option"},
       .gin      = {"transmitted_stokes", "range_mode", "unit", "ze_tref", "k2", "dbze_min", "pext_scaling", "aux_vars"},
@@ -8116,7 +8205,7 @@ and atmospheric state chosen by the caller.
                     "jac_targets",
                     "surf_field",
                     "atm_scat_species",
-                    "ray_path_observer_agenda",
+                    "ray_path_obs_agenda",
                     "spectral_propmat_agenda",
                     "rte_option"},
       .gin       = {"transmitted_stokes",
@@ -8179,7 +8268,7 @@ and atmospheric state chosen by the caller.
   };
 
   wsm_data["MCGeneral"] = {
-      .desc           = R"--(Backward passive Monte Carlo radiative-transfer calculation.
+      .desc     = R"--(Backward passive Monte Carlo radiative-transfer calculation.
 
 This ARTS3-native implementation samples antenna directions, extinction
 collisions, thermal absorption, repeated particle scattering, and space or
@@ -8187,39 +8276,31 @@ surface background agendas.  It transports all four Stokes components using
 laboratory-frame phase matrices, including the required polarization-basis
 rotations.  Scattering directions use uniform solid-angle importance sampling.
 )--",
-      .author         = {"Cory Davis", "Patrick Eriksson", "OpenAI Codex"},
-      .out            = {"mc_spectral_rad", "mc_error", "mc_iteration_count"},
-      .in             = {"atm_field",
-                         "atm_spectral_field",
-                         "surf_field",
-                         "subsurf_field",
-                         "atm_scat_species",
-                         "mc_antenna",
-                         "ray_path_observer_agenda",
-                         "spectral_propmat_agenda",
-                         "spectral_rad_space_agenda",
-                         "spectral_rad_surface_agenda"},
-      .gin            = {"frequency",
-                         "sensor_pos",
-                         "sensor_los",
-                         "mc_seed",
-                         "mc_min_iter",
-                         "mc_max_iter",
-                         "mc_max_scatorder",
-                         "mc_std_err",
-                         "mc_max_time"},
-      .gin_type       = {"Numeric", "Vector3", "Vector2", "Index", "Index", "Index", "Index", "Numeric", "Numeric"},
-      .gin_value      = {std::nullopt,
-                         std::nullopt,
-                         std::nullopt,
-                         Index{0},
-                         Index{100},
-                         Index{10000},
-                         Index{20},
-                         Numeric{0.0},
-                         Numeric{0.0}},
-      .gin_desc       = {"Frequency [Hz].",
-                         "Sensor position [alt, lat, lon].",
+      .author   = {"Cory Davis", "Patrick Eriksson", "OpenAI Codex"},
+      .out      = {"mc_spectral_rad", "mc_error", "mc_iteration_count"},
+      .in       = {"freq",
+                   "atm_field",
+                   "atm_spectral_field",
+                   "surf_field",
+                   "subsurf_field",
+                   "atm_scat_species",
+                   "mc_antenna",
+                   "ray_path_obs_agenda",
+                   "spectral_propmat_agenda",
+                   "spectral_rad_space_agenda",
+                   "spectral_rad_surf_agenda"},
+      .gin      = {"sensor_pos",
+                   "sensor_los",
+                   "mc_seed",
+                   "mc_min_iter",
+                   "mc_max_iter",
+                   "mc_max_scatorder",
+                   "mc_std_err",
+                   "mc_max_time"},
+      .gin_type = {"Vector3", "Vector2", "Index", "Index", "Index", "Index", "Numeric", "Numeric"},
+      .gin_value =
+          {std::nullopt, std::nullopt, Index{0}, Index{100}, Index{10000}, Index{20}, Numeric{0.0}, Numeric{0.0}},
+      .gin_desc       = {"Sensor position [alt, lat, lon].",
                          "Sensor boresight [zenith, azimuth].",
                          "Random seed.",
                          "Minimum histories.",
@@ -8233,7 +8314,7 @@ rotations.  Scattering directions use uniform solid-angle importance sampling.
   wsm_data["spectral_radMonteCarlo"] = {
       .desc           = R"--(Computes pencil-beam spectral radiance with passive Monte Carlo.
 
-This is the observer-level interface used by *spectral_rad_observer_agenda* and
+This is the observer-level interface used by *spectral_rad_obs_agenda* and
 therefore by *measurement_vecFromSensor*. Frequency, polarization, and antenna
 weighting are owned by *measurement_sensors*, so this method deliberately uses
 a pencil beam internally. One Monte Carlo calculation is performed for every
@@ -8256,10 +8337,10 @@ source derivatives, without modifying global catalogue state.
                          "surf_field",
                          "subsurf_field",
                          "atm_scat_species",
-                         "ray_path_observer_agenda",
+                         "ray_path_obs_agenda",
                          "spectral_propmat_agenda",
                          "spectral_rad_space_agenda",
-                         "spectral_rad_surface_agenda"},
+                         "spectral_rad_surf_agenda"},
       .gin            = {"mc_seed", "mc_min_iter", "mc_max_iter", "mc_max_scatorder", "mc_std_err", "mc_max_time"},
       .gin_type       = {"Index", "Index", "Index", "Index", "Numeric", "Numeric"},
       .gin_value      = {Index{0}, Index{100}, Index{10000}, Index{20}, Numeric{0.0}, Numeric{0.0}},

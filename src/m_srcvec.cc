@@ -38,7 +38,7 @@ void spectral_rad_srcvec_pathZero(SourceVector&                 spectral_rad_src
     return;
   }
 
-  const auto shp = spectral_propmat_path.front().shape();
+  const auto  shp = spectral_propmat_path.front().shape();
   const Index nf  = shp[0];
   const Index nq  = shp[1];
 

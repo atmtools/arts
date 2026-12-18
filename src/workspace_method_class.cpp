@@ -163,17 +163,16 @@ void Method::operator()(Workspace& ws) const try {
 } catch (std::out_of_range&) {
   throw std::runtime_error(arts::format("No method named \"{}\"", name));
 } catch (std::exception& e) {
-  throw std::runtime_error(
-      arts::format(R"(Cannot execute method {}
+  throw std::runtime_error(arts::format(R"(Cannot execute method {}
         
 Method outputs: {:B,}
 Method inputs:  {:B,}
 
 {})",
-                   name,
-                   outargs | stdv::transform(unprefixed) | std::ranges::to<std::vector<std::string>>(),
-                   inargs | stdv::transform(unprefixed) | std::ranges::to<std::vector<std::string>>(),
-                   std::string_view(e.what())));
+                                        name,
+                                        outargs | stdv::transform(unprefixed) | stdr::to<std::vector<std::string>>(),
+                                        inargs | stdv::transform(unprefixed) | stdr::to<std::vector<std::string>>(),
+                                        std::string_view(e.what())));
 }
 
 void Method::add_defaults_to_agenda(Agenda& agenda) const {

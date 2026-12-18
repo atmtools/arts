@@ -176,7 +176,7 @@ Numeric frequency_value(const lags<grid_identity> &f, const auto &value, const b
   return std::visit(
       [&value, log](const auto &l) {
         Numeric out = 0.0;
-        for (Size j = 0; j < l.size(); j++) {
+        for (Index j = 0; j < l.size(); j++) {
           // The term is its own expression, so that it is not contracted with the sum
           const Numeric term  = l.data[j] * (log ? std::log(value(l.indx[j])) : value(l.indx[j]));
           out                += term;
@@ -209,12 +209,12 @@ void check_sizes(const Size n, ConstVectorView alt, ConstVectorView lat, ConstVe
  * All coordinates are extrapolated first, so that None throws even where another coordinate gives zero.
  */
 const field_interp::points<4> &valid_points(const SpectralData           &d,
-                                     const SpectralGeodeticField4 &field,
-                                     const Size                    nf,
-                                     const auto                   &freq,
-                                     ConstVectorView               alt,
-                                     ConstVectorView               lat,
-                                     ConstVectorView               lon) {
+                                            const SpectralGeodeticField4 &field,
+                                            const Size                    nf,
+                                            const auto                   &freq,
+                                            const ConstVectorView        &alt,
+                                            const ConstVectorView        &lat,
+                                            const ConstVectorView        &lon) {
   return field_interp::valid_points<4>(alt.size() * nf, [&](Size ij) -> std::optional<std::array<Numeric, 4>> {
     const Size i = ij / nf, j = ij % nf;
     const auto f = extrapolate(field.grid<0>(), freq(i, j), d.frq_low, d.frq_upp, "frequency"sv);
@@ -240,13 +240,13 @@ auto flat_lags(const SpectralGeodeticField4 &field, const field_interp::points<4
  * and then to the frequencies of each point, by flat interpolation over the pairs of point and frequency.  Irregular
  * data finds the horizontal weights of a point once for all its frequencies.
  */
-void values_(auto                &&value,
-             const SpectralData   &d,
-             const Size            nf,
-             const auto           &freq,
-             ConstVectorView       alt,
-             ConstVectorView       lat,
-             ConstVectorView       lon) {
+void values_(auto              &&value,
+             const SpectralData &d,
+             const Size          nf,
+             const auto         &freq,
+             ConstVectorView     alt,
+             ConstVectorView     lat,
+             ConstVectorView     lon) {
   const Size n = alt.size();
   check_sizes(n, alt, lat, lon);
 
@@ -273,14 +273,15 @@ void values_(auto                &&value,
             for (Size j = 0; j < nf; j++) value(i, j) = 0.0;
 
           // The data at each of its frequencies and each point, spatial[k, ip]
-          const Size  nk = field.grid<0>().size();
-          auto       &sb = field_interp::buffer<Numeric, 1>();
+          const Size nk = field.grid<0>().size();
+          auto      &sb = field_interp::buffer<Numeric, 1>();
           sb.resize(nk * p.index.size());
           MatrixView spatial = VectorView{sb}.view_as(nk, p.index.size());
           const auto al      = field_interp::lags<grid_identity, 0>(field.grid<1>(), p.coordinate(0));
           const auto la      = field_interp::lags<grid_identity, 1>(field.grid<2>(), p.coordinate(1));
           const auto lo      = field_interp::lags<loncross, 2>(field.grid<3>(), p.coordinate(2));
-          for (Size k = 0; k < nk; k++) field_interp::values(spatial[k], field.data[k], d.log_interpolation, al, la, lo);
+          for (Size k = 0; k < nk; k++)
+            field_interp::values(spatial[k], field.data[k], d.log_interpolation, al, la, lo);
 
           // The spatial index of each point with values
           auto &where = field_interp::buffer<Index, 0>();
@@ -316,10 +317,11 @@ void values_(auto                &&value,
             const auto al = lag<grid_identity>(alts, *a);
             const auto w  = std::get<2>(field.grids).weights({lat[i], lon[i]});
             for (Size j = 0; j < nf; j++) {
-              value(i, j) =
-                  f[j] ? frequency_value(
-                             *f[j], [&](Index k) { return spatial_value(field, k, al, w, d.log_interpolation); }, d.log_interpolation)
-                       : 0.0;
+              value(i, j) = f[j] ? frequency_value(
+                                       *f[j],
+                                       [&](Index k) { return spatial_value(field, k, al, w, d.log_interpolation); },
+                                       d.log_interpolation)
+                                 : 0.0;
             }
           }
         } else if constexpr (std::same_as<T, Numeric>) {
@@ -347,7 +349,12 @@ void values_(auto                &&value,
 }
 
 //! The flat weights of the data at the frequency frq[i] and point i, weights(i), see flat_weight
-void weights_(auto &&weights, const SpectralData &d, ConstVectorView frq, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) {
+void weights_(auto              &&weights,
+              const SpectralData &d,
+              ConstVectorView     frq,
+              ConstVectorView     alt,
+              ConstVectorView     lat,
+              ConstVectorView     lon) {
   const Size n = alt.size();
   check_sizes(n, alt, lat, lon);
   if (frq.size() != n) arts::user_error("{} frequencies for {} points", frq.size(), n);
@@ -356,7 +363,8 @@ void weights_(auto &&weights, const SpectralData &d, ConstVectorView frq, ConstV
       [&]<typename T>(const T &x) {
         if constexpr (std::same_as<T, SpectralGeodeticField4>) {
           const SpectralGeodeticField4 &field = checked(x);
-          const auto &p = valid_points(d, field, 1, [&](Size i, Size) { return frq[i]; }, alt, lat, lon);
+          const auto                    freq  = [&](Size i, Size) { return frq[i]; };
+          const auto                   &p     = valid_points(d, field, 1, freq, alt, lat, lon);
 
           const auto point = [&](Size k) -> FlatWeights & { return weights(p.index[k]); };
           std::apply([&](const auto &...l) { field_interp::weights<4>(point, field.data.shape(), l...); },
@@ -405,7 +413,8 @@ void weights_(auto &&weights, const SpectralData &d, ConstVectorView frq, ConstV
 }
 }  // namespace
 
-void SpectralData::at(MatrixView values, ConstMatrixView freqs, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const {
+void SpectralData::at(
+    MatrixView values, ConstMatrixView freqs, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const {
   if (values.shape() != freqs.shape() or static_cast<Size>(values.nrows()) != alt.size())
     arts::user_error("Cannot compute {:B,} values of the spectral data at {:B,} frequencies of {} points",
                      values.shape(),
@@ -455,11 +464,8 @@ void SpectralData::flat_weight(std::vector<FlatWeights> &weights,
   weights_([&](Size i) -> FlatWeights & { return weights[i]; }, *this, frq, alt, lat, lon);
 }
 
-void SpectralData::flat_weight(FlatWeights  &weights,
-                               const Numeric frq,
-                               const Numeric alt,
-                               const Numeric lat,
-                               const Numeric lon) const {
+void SpectralData::flat_weight(
+    FlatWeights &weights, const Numeric frq, const Numeric alt, const Numeric lat, const Numeric lon) const {
   weights.clear();
   weights_([&](Size) -> FlatWeights & { return weights; },
            *this,
@@ -548,7 +554,10 @@ std::vector<SubsurfaceSpectralPropertyTag> SpectralField::keys() const {
 
 Size SpectralField::size() const { return props.size(); }
 
-Array<SpectralPoint> SpectralField::at(ConstMatrixView freqs, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const {
+Array<SpectralPoint> SpectralField::at(ConstMatrixView freqs,
+                                       ConstVectorView alt,
+                                       ConstVectorView lat,
+                                       ConstVectorView lon) const {
   Array<SpectralPoint> out(alt.size());
   for (auto &point : out) point.props.reserve(props.size());
 

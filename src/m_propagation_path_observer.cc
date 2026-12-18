@@ -5,7 +5,7 @@
 namespace {
 Numeric surf_tangent_zenithFromAgenda(const Workspace& ws,
                                       const Vector3&   pos,
-                                      const Agenda&    ray_path_observer_agenda,
+                                      const Agenda&    ray_path_obs_agenda,
                                       const Numeric    azimuth) {
   ARTS_TIME_REPORT
 
@@ -13,7 +13,7 @@ Numeric surf_tangent_zenithFromAgenda(const Workspace& ws,
   Numeric                     za0 = 180.0, za1 = 90.0;
   while (std::nextafter(za0, za1) != za1) {
     const Numeric za = std::midpoint(za0, za1);
-    ray_path_observer_agendaExecute(ws, ray_path, pos, {za, azimuth}, ray_path_observer_agenda);
+    ray_path_obs_agendaExecute(ws, ray_path, pos, {za, azimuth}, ray_path_obs_agenda);
 
     // za0 points at surface, za1 points at space
     ((ray_path.back().los_type == PathPositionType::surface) ? za0 : za1) = za;
@@ -23,29 +23,29 @@ Numeric surf_tangent_zenithFromAgenda(const Workspace& ws,
 }
 }  // namespace
 
-void ray_path_observersFieldProfilePseudo2D(const Workspace&             ws,
-                                            ArrayOfPropagationPathPoint& ray_path_observers,
-                                            const AtmField&              atm_field,
-                                            const SurfaceField&          surf_field,
-                                            const Agenda&                ray_path_observer_agenda,
-                                            const Numeric&               lat,
-                                            const Numeric&               lon,
-                                            const Numeric&               azi,
-                                            const Index&                 nup,
-                                            const Index&                 nlimb,
-                                            const Index&                 ndown) {
+void ray_path_obsFieldProfilePseudo2D(const Workspace&             ws,
+                                      ArrayOfPropagationPathPoint& ray_path_obs,
+                                      const AtmField&              atm_field,
+                                      const SurfaceField&          surf_field,
+                                      const Agenda&                ray_path_obs_agenda,
+                                      const Numeric&               lat,
+                                      const Numeric&               lon,
+                                      const Numeric&               azi,
+                                      const Index&                 nup,
+                                      const Index&                 nlimb,
+                                      const Index&                 ndown) {
   ARTS_TIME_REPORT
 
   if (nup < 2 or nlimb < 2 or ndown < 2) arts::user_error("Must have at least 2 observers per meta-direction.");
 
   const Vector3 top_pos = {atm_field.top_of_atmosphere, lat, lon};
-  const Vector3 bot_pos = {surf_field[SurfaceKey::h].at(lat, lon), lat, lon};
+  const Vector3 bot_pos = {surf_field.single_value(SurfaceKey::h, lat, lon), lat, lon};
 
-  const Numeric za_surf_limb = surf_tangent_zenithFromAgenda(ws, top_pos, ray_path_observer_agenda, azi);
+  const Numeric za_surf_limb = surf_tangent_zenithFromAgenda(ws, top_pos, ray_path_obs_agenda, azi);
 
   const Index N = nlimb + nup + ndown;
-  arr::resize(0, ray_path_observers);
-  arr::reserve(N, ray_path_observers);
+  arr::resize(0, ray_path_obs);
+  arr::reserve(N, ray_path_obs);
 
   const Numeric       miss_surf = std::nextafter(za_surf_limb, 0.0);
   const Numeric       hit_surf  = std::nextafter(za_surf_limb, 180.0);
@@ -54,27 +54,27 @@ void ray_path_observersFieldProfilePseudo2D(const Workspace&             ws,
   const AscendingGrid dwn       = nlinspace(hit_surf, 180.0, ndown);
 
   for (auto za : upp) {
-    ray_path_observers.push_back(
+    ray_path_obs.push_back(
         {.pos_type = PathPositionType::surface, .los_type = PathPositionType::atm, .pos = bot_pos, .los = {za, azi}});
   }
 
   // Skip 90.0
   for (auto za : lmb | stdv::drop(1)) {
-    ray_path_observers.push_back(
+    ray_path_obs.push_back(
         {.pos_type = PathPositionType::atm, .los_type = PathPositionType::atm, .pos = top_pos, .los = {za, azi}});
   }
 
   for (auto za : dwn) {
-    ray_path_observers.push_back(
+    ray_path_obs.push_back(
         {.pos_type = PathPositionType::atm, .los_type = PathPositionType::atm, .pos = top_pos, .los = {za, azi}});
   }
 }
 
-void ray_path_observersFromSensor(ArrayOfPropagationPathPoint& ray_path_observers,
-                                  Vector&                      ray_path_observers_weights,
-                                  const ArrayOfSensor&         measurement_sensors,
-                                  const Index&                 idx,
-                                  const Stokvec&               pol) {
+void ray_path_obsFromSensor(ArrayOfPropagationPathPoint& ray_path_obs,
+                            Vector&                      ray_path_obs_weights,
+                            const ArrayOfSensor&         measurement_sensors,
+                            const Index&                 idx,
+                            const Stokvec&               pol) {
   if (idx < 0) arts::user_error("Sensor element index out of bounds: {}", idx);
 
   const auto [isensor, ie] = measurement_element(measurement_sensors, static_cast<Size>(idx));
@@ -83,32 +83,33 @@ void ray_path_observersFromSensor(ArrayOfPropagationPathPoint& ray_path_observer
   const auto& poslos       = sensor.geometry;
   const Size  n            = poslos.size();
 
-  ray_path_observers.clear();
-  ray_path_observers_weights.clear();
+  ray_path_obs.clear();
+  ray_path_obs_weights.clear();
 
-  ray_path_observers.reserve(n);
-  ray_path_observers_weights.reserve(n);
+  ray_path_obs.reserve(n);
+  ray_path_obs_weights.reserve(n);
 
   // The lines of sight that the element weights; the weights are sorted by line of sight
-  for (auto it = weights.begin(); it != weights.end();) {
-    const Size i = it->irow;
+  const auto runs = weights.runs();
+  for (auto it = runs.begin(); it != runs.end();) {
+    const Size i = it->ip;
 
     const auto& pl = poslos[i];
-    ray_path_observers.push_back({.pos = pl.pos, .los = pl.los});
-    ray_path_observers_weights.push_back(sensor::sumup(weights, pol, i));
+    ray_path_obs.push_back({.pos = pl.pos, .los = pl.los});
+    ray_path_obs_weights.push_back(sensor::sumup(weights, pol, i));
 
-    it = std::find_if(it, weights.end(), [i](const sensor::SparseStokvec& w) { return w.irow != i; });
+    it = std::find_if(it, runs.end(), [i](const sensor::SparseStokvecMatrix::Run& r) { return r.ip != i; });
   }
 
-  ray_path_observers_weights /= sum(ray_path_observers_weights);
+  ray_path_obs_weights /= sum(ray_path_obs_weights);
 }
 
-void ray_path_observersFluxProfile(ArrayOfPropagationPathPoint& ray_path_observers,
-                                   const AtmField&              atm_field,
-                                   const Numeric&               azimuth,
-                                   const Index&                 n,
-                                   const AtmKey&                atm_key) {
-  ray_path_observers.clear();
+void ray_path_obsFluxProfile(ArrayOfPropagationPathPoint& ray_path_obs,
+                             const AtmField&              atm_field,
+                             const Numeric&               azimuth,
+                             const Index&                 n,
+                             const AtmKey&                atm_key) {
+  ray_path_obs.clear();
 
   if (n < 3 or (n % 2) == 0) arts::user_error("Must have at least 3 observers, and an uneven number of them.");
 
@@ -121,7 +122,7 @@ void ray_path_observersFluxProfile(ArrayOfPropagationPathPoint& ray_path_observe
 
   if (data.data.size() != alt_g.size()) arts::user_error("Data size does not match altitude grid size");
 
-  ray_path_observers.reserve(n * alt_g.size() + 2);
+  ray_path_obs.reserve(n * alt_g.size() + 2);
   for (Index i = 0; i < n; i++) {
     for (PropagationPathPoint p : alt_g | stdv::transform([za = zas_g[i + 1], lat, lon, azimuth](Numeric alt) {
                                     return PropagationPathPoint{.pos_type = PathPositionType::atm,
@@ -129,17 +130,17 @@ void ray_path_observersFluxProfile(ArrayOfPropagationPathPoint& ray_path_observe
                                                                 .pos      = {alt, lat, lon},
                                                                 .los      = {za, azimuth}};
                                   })) {
-      ray_path_observers.push_back(p);
+      ray_path_obs.push_back(p);
     }
   }
-  ray_path_observers.push_back({.pos_type = PathPositionType::atm,
-                                .los_type = PathPositionType::atm,
-                                .pos      = {alt_g.front(), lat, lon},
-                                .los      = {0.0, azimuth}});
-  ray_path_observers.push_back({.pos_type = PathPositionType::atm,
-                                .los_type = PathPositionType::atm,
-                                .pos      = {alt_g.back(), lat, lon},
-                                .los      = {180.0, azimuth}});
+  ray_path_obs.push_back({.pos_type = PathPositionType::atm,
+                          .los_type = PathPositionType::atm,
+                          .pos      = {alt_g.front(), lat, lon},
+                          .los      = {0.0, azimuth}});
+  ray_path_obs.push_back({.pos_type = PathPositionType::atm,
+                          .los_type = PathPositionType::atm,
+                          .pos      = {alt_g.back(), lat, lon},
+                          .los      = {180.0, azimuth}});
 }
 
 namespace {
@@ -165,7 +166,7 @@ Vector half_grid(const Numeric x0, const Numeric x1, const Numeric dx) {
 void ray_path_fieldFluxProfile(const Workspace&                    ws,
                                ArrayOfArrayOfPropagationPathPoint& ray_path_field,
                                const AtmField&                     atm_field,
-                               const Agenda&                       ray_path_observer_agenda,
+                               const Agenda&                       ray_path_obs_agenda,
                                const Numeric&                      azimuth,
                                const Numeric&                      dzen,
                                const AtmKey&                       atm_key) try {
@@ -179,8 +180,7 @@ void ray_path_fieldFluxProfile(const Workspace&                    ws,
   const auto& lat = data.grid<1>()[0];
   const auto& lon = data.grid<2>()[0];
 
-  const Numeric za_limb =
-      surf_tangent_zenithFromAgenda(ws, {alt_g.back(), lat, lon}, ray_path_observer_agenda, azimuth);
+  const Numeric za_limb = surf_tangent_zenithFromAgenda(ws, {alt_g.back(), lat, lon}, ray_path_obs_agenda, azimuth);
   const Numeric za_limb_miss = std::nextafter(za_limb, 0.0);
   const Numeric za_limb_hit  = std::nextafter(za_limb, 180.0);
 
@@ -190,15 +190,14 @@ void ray_path_fieldFluxProfile(const Workspace&                    ws,
   // 4 extra points already added by
   ray_path_field.resize(looking_down.size() + looking_up.size());
 
-  ray_path_observer_agendaExecute(
-      ws, ray_path_field.front(), {alt_g.front(), lat, lon}, {0, azimuth}, ray_path_observer_agenda);
+  ray_path_obs_agendaExecute(ws, ray_path_field.front(), {alt_g.front(), lat, lon}, {0, azimuth}, ray_path_obs_agenda);
 
   String error;
 #pragma omp parallel for if (not arts_omp_in_parallel())
   for (Size i = 1; i < looking_up.size() - 1; i++) {
     try {
-      ray_path_observer_agendaExecute(
-          ws, ray_path_field[i], {alt_g.front(), lat, lon}, {looking_up[i], azimuth}, ray_path_observer_agenda);
+      ray_path_obs_agendaExecute(
+          ws, ray_path_field[i], {alt_g.front(), lat, lon}, {looking_up[i], azimuth}, ray_path_obs_agenda);
     } catch (const std::exception& e) {
 #pragma omp critical
       if (error.empty()) error = e.what();
@@ -206,26 +205,23 @@ void ray_path_fieldFluxProfile(const Workspace&                    ws,
   }
   if (not error.empty()) throw std::runtime_error(error);
 
-  ray_path_observer_agendaExecute(ws,
-                                  ray_path_field[looking_up.size() - 1],
-                                  {alt_g.back(), lat, lon},
-                                  {za_limb_miss, azimuth},
-                                  ray_path_observer_agenda);
+  ray_path_obs_agendaExecute(ws,
+                             ray_path_field[looking_up.size() - 1],
+                             {alt_g.back(), lat, lon},
+                             {za_limb_miss, azimuth},
+                             ray_path_obs_agenda);
 
-  ray_path_observer_agendaExecute(ws,
-                                  ray_path_field[looking_up.size()],
-                                  {alt_g.back(), lat, lon},
-                                  {za_limb_hit, azimuth},
-                                  ray_path_observer_agenda);
+  ray_path_obs_agendaExecute(
+      ws, ray_path_field[looking_up.size()], {alt_g.back(), lat, lon}, {za_limb_hit, azimuth}, ray_path_obs_agenda);
 
 #pragma omp parallel for if (not arts_omp_in_parallel())
   for (Size i = 1; i < looking_down.size() - 1; i++) {
     try {
-      ray_path_observer_agendaExecute(ws,
-                                      ray_path_field[looking_up.size() + i],
-                                      {alt_g.back(), lat, lon},
-                                      {looking_down[i], azimuth},
-                                      ray_path_observer_agenda);
+      ray_path_obs_agendaExecute(ws,
+                                 ray_path_field[looking_up.size() + i],
+                                 {alt_g.back(), lat, lon},
+                                 {looking_down[i], azimuth},
+                                 ray_path_obs_agenda);
     } catch (const std::exception& e) {
 #pragma omp critical
       if (error.empty()) error = e.what();
@@ -233,8 +229,7 @@ void ray_path_fieldFluxProfile(const Workspace&                    ws,
   }
   if (not error.empty()) throw std::runtime_error(error);
 
-  ray_path_observer_agendaExecute(
-      ws, ray_path_field.back(), {alt_g.back(), lat, lon}, {180, azimuth}, ray_path_observer_agenda);
+  ray_path_obs_agendaExecute(ws, ray_path_field.back(), {alt_g.back(), lat, lon}, {180, azimuth}, ray_path_obs_agenda);
 
   std::erase_if(ray_path_field, [](const auto& x) { return x.size() < 2; });
 }
@@ -242,11 +237,11 @@ ARTS_METHOD_ERROR_CATCH
 
 void ray_path_fieldFromObserverAgenda(const Workspace&                    ws,
                                       ArrayOfArrayOfPropagationPathPoint& ray_path_field,
-                                      const ArrayOfPropagationPathPoint&  ray_path_observers,
-                                      const Agenda&                       ray_path_observer_agenda) {
+                                      const ArrayOfPropagationPathPoint&  ray_path_obs,
+                                      const Agenda&                       ray_path_obs_agenda) {
   ARTS_TIME_REPORT
 
-  const Size N = ray_path_observers.size();
+  const Size N = ray_path_obs.size();
   if (N == 0) arts::user_error("Must have at least one observer.");
 
   ray_path_field.resize(N);
@@ -255,8 +250,7 @@ void ray_path_fieldFromObserverAgenda(const Workspace&                    ws,
 #pragma omp parallel for if (not arts_omp_in_parallel())
   for (Size i = 0; i < N; i++) {
     try {
-      ray_path_observer_agendaExecute(
-          ws, ray_path_field[i], ray_path_observers[i].pos, ray_path_observers[i].los, ray_path_observer_agenda);
+      ray_path_obs_agendaExecute(ws, ray_path_field[i], ray_path_obs[i].pos, ray_path_obs[i].los, ray_path_obs_agenda);
     } catch (const std::exception& e) {
 #pragma omp critical
       error = e.what();

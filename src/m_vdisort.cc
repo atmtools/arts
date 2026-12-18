@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <functional>
 #include <numeric>
+#include <ranges>
 
 /* The VDISORT counterparts of the DISORT solver methods (m_disort.cc), one for one, with Stokes vectors. */
 
@@ -148,11 +149,11 @@ void spectral_radFromVDisort(StokvecVector&              spectral_rad,
 
 void vdisort_spectral_rad_fieldApplyUnit(VDisortRadiance&                vdisort_spectral_rad_field,
                                          const PropagationPathPoint&     ray_point,
-                                         const SpectralRadianceUnitType& spectral_rad_transform_operator) try {
+                                         const SpectralRadianceUnitType& spectral_rad_transform_op) try {
   ARTS_TIME_REPORT
 
   StokvecVector spectral_rad(vdisort_spectral_rad_field.freq_grid.size());
-  StokvecMatrix spectral_rad_jac(0, vdisort_spectral_rad_field.freq_grid.size());
+  StokvecMatrix spectral_rad_jac(vdisort_spectral_rad_field.freq_grid.size(), 0);
 
   const Index nv = vdisort_spectral_rad_field.data.nbooks();
   const Index np = vdisort_spectral_rad_field.data.npages();
@@ -173,7 +174,7 @@ void vdisort_spectral_rad_fieldApplyUnit(VDisortRadiance&                vdisort
                                        spectral_rad_jac,
                                        vdisort_spectral_rad_field.freq_grid,
                                        ray_point,
-                                       spectral_rad_transform_operator);
+                                       spectral_rad_transform_op);
 
           for (Index v = 0; v < nv; v++) vdisort_spectral_rad_field.data[v, i, j, k] = spectral_rad[v];
         } catch (std::exception& e) {
@@ -258,23 +259,23 @@ void reflected_sky(const Workspace&               ws,
                    const SubsurfaceSpectralField& subsurf_spectral_field,
                    const JacobianTargets&         jac_targets,
                    const PropagationPathPoint&    ray_point,
-                   const Agenda&                  spectral_rad_observer_agenda) {
+                   const Agenda&                  spectral_rad_obs_agenda) {
   ArrayOfPropagationPathPoint sky_path;
-  spectral_rad_observer_agendaExecute(ws,
-                                      sky,
-                                      sky_jac,
-                                      sky_path,
-                                      freq_grid,
-                                      jac_targets,
-                                      ray_point.pos,
-                                      view.sky_los,
-                                      atm_field,
-                                      surf_field,
-                                      subsurf_field,
-                                      atm_spectral_field,
-                                      surf_spectral_field,
-                                      subsurf_spectral_field,
-                                      spectral_rad_observer_agenda);
+  spectral_rad_obs_agendaExecute(ws,
+                                 sky,
+                                 sky_jac,
+                                 sky_path,
+                                 freq_grid,
+                                 jac_targets,
+                                 ray_point.pos,
+                                 view.sky_los,
+                                 atm_field,
+                                 surf_field,
+                                 subsurf_field,
+                                 atm_spectral_field,
+                                 surf_spectral_field,
+                                 subsurf_spectral_field,
+                                 spectral_rad_obs_agenda);
 }
 
 /** VDISORT's radiance within the subsurface towards the interface at frequency index iv
@@ -361,7 +362,7 @@ void spectral_radSubsurfaceVDisort(const Workspace&               ws,
                                    const Index&                   quadrature_dimension,
                                    const Index&                   fourier_mode_dimension,
                                    const Index&                   legendre_polynomial_dimension,
-                                   const Agenda&                  spectral_rad_observer_agenda,
+                                   const Agenda&                  spectral_rad_obs_agenda,
                                    const Agenda&                  subsurf_vdisort_settings_agenda,
                                    const DescendingGrid&          depth_profile) try {
   ARTS_TIME_REPORT
@@ -384,7 +385,7 @@ void spectral_radSubsurfaceVDisort(const Workspace&               ws,
                 subsurf_spectral_field,
                 jac_targets,
                 ray_point,
-                spectral_rad_observer_agenda);
+                spectral_rad_obs_agenda);
 
   const VDisortSettings vdisort_settings = column_settings(ws,
                                                            freq_grid,
@@ -399,7 +400,7 @@ void spectral_radSubsurfaceVDisort(const Workspace&               ws,
       subsurface_spectral_point(subsurf_spectral_field, surf_field, freq_grid, ray_point), nf);
 
   spectral_rad.resize(nf);
-  spectral_rad_jac.resize(jac_targets.x_size(), nf);
+  spectral_rad_jac.resize(nf, jac_targets.x_size());
 
   vdisort::main_data dis = vdisort_settings.init();
 
@@ -414,7 +415,7 @@ void spectral_radSubsurfaceVDisort(const Workspace&               ws,
                                                         Vector{Conversion::cosd(interface.within[0])},
                                                         vdisort_azimuth(interface.within[1]))[0];
       spectral_rad[iv]                = interface.R * sky[iv] + interface.T * inside;
-      for (Index ix = 0; ix < spectral_rad_jac.nrows(); ix++) spectral_rad_jac[ix, iv] = interface.R * sky_jac[ix, iv];
+      for (Index ix = 0; ix < spectral_rad_jac.ncols(); ix++) spectral_rad_jac[iv, ix] = interface.R * sky_jac[iv, ix];
     } catch (const std::exception& e) {
 #pragma omp critical
       if (error.empty()) error = e.what();
@@ -608,14 +609,13 @@ void subsurf_spectral_rad_fieldVDisort(const Workspace&               ws,
 
     std::vector<std::vector<std::vector<Size>>> uses;
     for (const auto& key : keys) {
-      uses.push_back(using_nodes(
-          subsurf[key].flat_view().size(),
-          lat_grid,
-          lon_grid,
-          depth_profile,
-          [&](auto& w, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) {
-            subsurf[key].flat_weight(w, alt, lat, lon);
-          }));
+      uses.push_back(using_nodes(subsurf[key].flat_view().size(),
+                                 lat_grid,
+                                 lon_grid,
+                                 depth_profile,
+                                 [&](auto& w, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) {
+                                   subsurf[key].flat_weight(w, alt, lat, lon);
+                                 }));
     }
 
     const auto data = [keys](SubsurfaceField& field, SubsurfaceSpectralField&) {
@@ -626,35 +626,31 @@ void subsurf_spectral_rad_fieldVDisort(const Workspace&               ws,
     for (Size k = 0; k < target.x_size; k++) {
       std::vector<Size> nodes;
       for (const auto& use : uses) nodes.insert(nodes.end(), use[k].begin(), use[k].end());
-      std::ranges::sort(nodes);
+      stdr::sort(nodes);
       nodes.erase(std::unique(nodes.begin(), nodes.end()), nodes.end());
       add(data, k, target.x_start + k, target.d, nodes);
     }
   }
 
   for (const auto& target : jac_targets.subsurf_spectral) {
-    const std::vector<std::vector<Size>> uses = using_nodes(spectral[target.type].flat_view().size(),
-                                                            lat_grid,
-                                                            lon_grid,
-                                                            depth_profile,
-                                                            [&](auto&           w,
-                                                                ConstVectorView alt,
-                                                                ConstVectorView lat,
-                                                                ConstVectorView lon) {
-                                                              // The settings use all frequencies, so the weights are
-                                                              // those at any of them
-                                                              std::vector<FlatWeights> wf;
-                                                              w.assign(alt.size(), {});
-                                                              for (const Numeric f : freq_grid) {
-                                                                spectral[target.type].flat_weight(
-                                                                    wf, Vector(alt.size(), f), alt, lat, lon);
-                                                                for (Size p = 0; p < alt.size(); p++)
-                                                                  w[p].insert(w[p].end(), wf[p].begin(), wf[p].end());
-                                                              }
-                                                            });
+    const std::vector<std::vector<Size>> uses =
+        using_nodes(spectral[target.type].flat_view().size(),
+                    lat_grid,
+                    lon_grid,
+                    depth_profile,
+                    [&](auto& w, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) {
+                      // The settings use all frequencies, so the weights are
+                      // those at any of them
+                      std::vector<FlatWeights> wf;
+                      w.assign(alt.size(), {});
+                      for (const Numeric f : freq_grid) {
+                        spectral[target.type].flat_weight(wf, Vector(alt.size(), f), alt, lat, lon);
+                        for (Size p = 0; p < alt.size(); p++) w[p].insert(w[p].end(), wf[p].begin(), wf[p].end());
+                      }
+                    });
 
     const auto data = [key = target.type](SubsurfaceField&, SubsurfaceSpectralField& field) {
-      return std::vector<VectorView>{field[key].flat_view()};
+      return std::vector<VectorView>(std::from_range, stdv::single(field[key].flat_view()));
     };
     for (Size k = 0; k < target.x_size; k++) add(data, k, target.x_start + k, target.d, uses[k]);
   }
@@ -782,7 +778,7 @@ void spectral_radSubsurfaceFromField(const Workspace&                    ws,
                                      const SubsurfaceSpectralField&      subsurf_spectral_field,
                                      const JacobianTargets&              jac_targets,
                                      const PropagationPathPoint&         ray_point,
-                                     const Agenda&                       spectral_rad_observer_agenda,
+                                     const Agenda&                       spectral_rad_obs_agenda,
                                      const GriddedSpectralField6&        subsurf_spectral_rad_field,
                                      const ArrayOfGriddedSpectralField6& subsurf_spectral_rad_field_jac) try {
   ARTS_TIME_REPORT
@@ -790,7 +786,7 @@ void spectral_radSubsurfaceFromField(const Workspace&                    ws,
   const Size nf = freq_grid.size();
   const Size nx = jac_targets.x_size();
 
-  if (not std::ranges::equal(subsurf_spectral_rad_field.grid<5>(), freq_grid))
+  if (not stdr::equal(subsurf_spectral_rad_field.grid<5>(), freq_grid))
     arts::user_error(
         "The subsurface spectral radiance field is at the frequencies {:B,}, but the radiance is wanted at {:B,}",
         subsurf_spectral_rad_field.grid<5>(),
@@ -821,7 +817,7 @@ void spectral_radSubsurfaceFromField(const Workspace&                    ws,
                 subsurf_spectral_field,
                 jac_targets,
                 ray_point,
-                spectral_rad_observer_agenda);
+                spectral_rad_obs_agenda);
 
   const Numeric                 lat   = ray_point.latitude();
   const Numeric                 lon   = ray_point.longitude();
@@ -831,7 +827,7 @@ void spectral_radSubsurfaceFromField(const Workspace&                    ws,
   const ComplexVector n = subsurface_refractive_index(point, nf);
 
   spectral_rad.resize(nf);
-  spectral_rad_jac.resize(nx, nf);
+  spectral_rad_jac.resize(nf, nx);
 
   for (Size iv = 0; iv < nf; iv++) {
     const facet_interface interface = interface_of(view, n[iv].real());
@@ -839,8 +835,8 @@ void spectral_radSubsurfaceFromField(const Workspace&                    ws,
     spectral_rad[iv]                = interface.R * sky[iv] + interface.T * at(subsurf_spectral_rad_field, iv);
 
     for (Size ix = 0; ix < nx; ix++) {
-      spectral_rad_jac[ix, iv] =
-          interface.R * sky_jac[ix, iv] + interface.T * at(subsurf_spectral_rad_field_jac[ix], iv);
+      spectral_rad_jac[iv, ix] =
+          interface.R * sky_jac[iv, ix] + interface.T * at(subsurf_spectral_rad_field_jac[ix], iv);
     }
   }
 
@@ -868,7 +864,7 @@ void spectral_radSubsurfaceFromField(const Workspace&                    ws,
           locate(subsurf_spectral_rad_field, lat, lon, interface.within)(subsurf_spectral_rad_field, iv);
       const Stokvec dy = (interface.R * sky[iv] + interface.T * inside - spectral_rad[iv]) / target.d;
 
-      for (const auto& [j, w] : frequency_weights[iv]) spectral_rad_jac[target.x_start + j, iv] += w * dy;
+      for (const auto& [j, w] : frequency_weights[iv]) spectral_rad_jac[iv, target.x_start + j] += w * dy;
     }
   }
 }

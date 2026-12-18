@@ -43,6 +43,59 @@ void atm_pathFromPath(ArrayOfAtmPoint                   &atm_path,
 }
 ARTS_METHOD_ERROR_CATCH
 
+void atm_pathFromPathWithJac(ArrayOfAtmPoint                   &atm_path,
+                             Sparse                            &atm_path_jac,
+                             const ArrayOfPropagationPathPoint &ray_path,
+                             const AtmField                    &atm_field,
+                             const JacobianTargets             &jac_targets) try {
+  ARTS_TIME_REPORT
+
+  const std::vector<AtmKeyVal> keys{std::from_range, jac_targets.atm | stdv::transform(&Jacobian::AtmTarget::type)};
+
+  ArrayOfArrayOfAtmKeyedFlatWeights derivatives;
+  forward_atm_path(atm_path_resize(atm_path, ray_path), derivatives, ray_path, atm_field, keys);
+
+  for (auto &p : atm_path) p.check();
+
+  //! The target whose state a stored value of the key is part of, or nullptr if it is not retrieved
+  const auto state_target = [&atm = jac_targets.atm](const AtmKeyVal &key) -> const Jacobian::AtmTarget * {
+    const auto it = stdr::find(atm, key, &Jacobian::AtmTarget::type);
+    return it == atm.end() ? nullptr : &*it;
+  };
+
+  //! Element [x, ip * nt + it] is the derivative of the value of target it at point ip by element x of the state
+  const Size           np = ray_path.size();
+  const Size           nt = jac_targets.target_count();
+  ArrayOfIndex         state, point_target;
+  std::vector<Numeric> weights;
+  for (Size k = 0; k < keys.size(); k++) {
+    const Size it = jac_targets.atm[k].target_pos;
+    for (Size ip = 0; ip < np; ip++) {
+      for (const auto &[key, index, weight] : derivatives[k][ip]) {
+        if (weight == 0.0) continue;
+
+        const Jacobian::AtmTarget *target = state_target(key);
+        if (target == nullptr) continue;
+
+        if (index < 0 or static_cast<Size>(index) >= target->x_size)
+          arts::user_error("A derivative of {} is with respect to stored value {} of {}, which has {} stored values",
+                           keys[k],
+                           index,
+                           key,
+                           target->x_size);
+
+        state.push_back(target->x_start + index);
+        point_target.push_back(ip * nt + it);
+        weights.push_back(weight);
+      }
+    }
+  }
+
+  atm_path_jac = Sparse(jac_targets.x_size(), np * nt);
+  atm_path_jac.insert_elements(weights.size(), state, point_target, ConstVectorView{weights});
+}
+ARTS_METHOD_ERROR_CATCH
+
 void freq_grid_pathFromPath(ArrayOfAscendingGrid              &freq_grid_path,
                             ArrayOfVector3                    &freq_wind_shift_jac_path,
                             const AscendingGrid               &freq_grid,

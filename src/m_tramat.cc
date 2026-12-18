@@ -7,13 +7,13 @@ void spectral_tramat_pathFromPath(TransmittanceMatrix&               spectral_tr
                                   const SurfaceField&                surf_field,
                                   const JacobianTargets&             jac_targets,
                                   const TransmittanceOption&         rte_option,
-                                  const Index&                       hse_derivative) try {
+                                  const Index&                       hse_jac) try {
   ARTS_TIME_REPORT
 
   const Index  it = jac_targets.target_position(AtmKey::t);
   const Vector r  = distance(ray_path, surf_field.ellipsoid);
   Tensor3      dr(2, r.size(), jac_targets.target_count(), 0.0);
-  if (hse_derivative and it >= 0) {
+  if (hse_jac and it >= 0) {
     for (Size ip = 0; ip < r.size(); ip++) {
       dr[0, ip, it] = r[ip] / (2.0 * atm_path[ip].temperature);
       dr[1, ip, it] = r[ip] / (2.0 * atm_path[ip + 1].temperature);

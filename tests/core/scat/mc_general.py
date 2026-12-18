@@ -10,15 +10,15 @@ ws.surf_field[A.SurfaceKey("t")] = 280.0
 ws.atm_fieldRead(toa=30e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
 ws.abs_speciesSet(species=[])
 ws.spectral_propmat_agendaAuto()
-ws.ray_path_observer_agendaSetGeometric(
+ws.ray_path_obs_agendaSetGeometric(
     max_step_option="step", add_crossings=1, remove_non_atm=1
 )
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
 ws.mc_antenna.set_pencil_beam()
 
 common = dict(
-    frequency=230e9,
+    freq=230e9,
     sensor_pos=[20e3, 0.0, 0.0],
     sensor_los=[180.0, 0.0],
     mc_seed=1729,
@@ -33,7 +33,7 @@ ws.MCGeneral(**common)
 surface = np.asarray(ws.mc_spectral_rad)
 assert ws.mc_iteration_count == 32
 assert np.allclose(np.asarray(ws.mc_error), np.zeros(4), atol=1e-22)
-assert np.isclose(surface[0], A.physics.planck(common["frequency"], 280.0))
+assert np.isclose(surface[0], A.physics.planck(common["freq"], 280.0))
 assert np.array_equal(surface[1:], np.zeros(3))
 
 # Exercise collision, scattering, uncertainty, and deterministic seed behavior.
@@ -47,7 +47,7 @@ def spectral(values):
     return A.SpectralGeodeticField4(
         data=values[None, :, None, None],
         grid_names=["frequency", "altitude", "latitude", "longitude"],
-        grids=[[common["frequency"]], *grids],
+        grids=[[common["freq"]], *grids],
     )
 
 
@@ -92,9 +92,9 @@ def constant_nlte(freq, wind_jac, jac, species, path_point, atm):
     return (local.spectral_propmat,)
 
 
-ws.spectral_propmat_agendaSetOperator(f=constant_nlte)
+ws.spectral_propmat_agendaSetOp(f=constant_nlte)
 ws.MCGeneral(**(common | {"mc_min_iter": 16, "mc_max_iter": 16}))
 expected = nlte_emission / alpha
-expected[0] += A.physics.planck(common["frequency"], temperature)
+expected[0] += A.physics.planck(common["freq"], temperature)
 assert np.allclose(np.asarray(ws.mc_spectral_rad), expected, rtol=1e-14)
 assert np.all(np.asarray(ws.mc_error) <= 1e-8 * np.abs(expected))

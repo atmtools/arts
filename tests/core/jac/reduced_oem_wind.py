@@ -45,9 +45,9 @@ def run():
     ws.atm_field["wind_u"] = PRIOR_WIND
     ws.atm_field["wind_v"] = 0.0
     ws.atm_field["wind_w"] = 0.0
-    ws.spectral_rad_transform_operator = "Tb"
+    ws.spectral_rad_transform_op = "Tb"
     ws.max_stepsize = 10e3
-    ws.ray_path_observer_agendaSetGeometric(add_limb=1)
+    ws.ray_path_obs_agendaSetGeometric(add_limb=1)
     pos = [600e3, 0.0, 0.0]
 
     def los(tangent_altitude):

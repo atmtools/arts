@@ -116,7 +116,7 @@ def setup_workspace_base(freq_grid, suns=None):
     # the sun; the geometric observer agenda makes the refractive LOS search
     # of the Direct methods reduce to the geometric LOS
     set_cmb_incoming_agenda(ws)
-    ws.ray_path_observer_agendaSetGeometric()
+    ws.ray_path_obs_agendaSetGeometric()
 
     return ws
 
@@ -154,19 +154,19 @@ def run_method(freq_grid, method, models, tag_key, exclude_suns, suns=None):
     """Init + a single non-Direct method with the given exclude_suns gin."""
     ws = setup_workspace_base(freq_grid, suns=suns)
     add_surface_mask(ws, tag_key)
-    ws.surface_models = models
+    ws.surf_models = models
     ws.spectral_radSurfaceScatteringInit()
     getattr(ws, f"spectral_radSurfaceScattering{method}")(exclude_suns=exclude_suns)
     return stokes_array(ws, len(freq_grid))
 
 
 def run_option(freq_grid, option, models, tag_key, suns=None):
-    """Run a predefined spectral_rad_surface_agenda option, return (rad, jac)."""
+    """Run a predefined spectral_rad_surf_agenda option, return (rad, jac)."""
     ws = setup_workspace_base(freq_grid, suns=suns)
     add_surface_mask(ws, tag_key)
-    ws.surface_models = models
-    ws.spectral_rad_surface_agendaSet(option=option)
-    ws.spectral_rad_surface_agendaExecute()
+    ws.surf_models = models
+    ws.spectral_rad_surf_agendaSet(option=option)
+    ws.spectral_rad_surf_agendaExecute()
     return stokes_array(ws, len(freq_grid)), jac_array(ws)
 
 
@@ -367,13 +367,13 @@ def test_jacobian_zero_with_pure_reflectors():
         assert x_size > 0, "Expected a non-empty jacobian with a surface target"
 
         add_surface_mask(ws, tag_key)
-        ws.surface_models = models
+        ws.surf_models = models
         ws.spectral_radSurfaceScatteringInit()
         method = "Specular" if tag_key == "flat_scalar" else "Diffuse"
         getattr(ws, f"spectral_radSurfaceScattering{method}")(exclude_suns=1)
 
         jac = jac_array(ws)
-        assert jac.shape == (x_size, nf, 4), f"{tag_key}: jacobian shape mismatch: {jac.shape} != {(x_size, nf, 4)}"
+        assert jac.shape == (nf, x_size, 4), f"{tag_key}: jacobian shape mismatch: {jac.shape} != {(nf, x_size, 4)}"
         assert np.all(jac == 0.0), f"{tag_key}: jacobian must be exactly zero:\n{jac}"
 
     print("Test 7 passed: jacobian keeps its shape and is exactly zero for eps = 0")

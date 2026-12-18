@@ -73,7 +73,7 @@ Layout layout(const std::vector<Block>& blocks, std::string_view name, const Lay
   if (result.diagonal.empty()) throw std::runtime_error(arts::format("{} needs diagonal blocks.", name));
 
   std::vector<std::pair<Index, const Block*>> ordered(result.diagonal.begin(), result.diagonal.end());
-  std::ranges::sort(ordered, {}, [](const auto& item) { return item.second->get_row_range().offset; });
+  stdr::sort(ordered, {}, [](const auto& item) { return item.second->get_row_range().offset; });
   Index end = 0;
   for (const auto& [index, block] : ordered) {
     const auto row = block->get_row_range();

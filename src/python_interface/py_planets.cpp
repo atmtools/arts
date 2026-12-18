@@ -11,7 +11,7 @@ namespace Python {
   PLANET.attr("ellipsoid") = Vector2{Body::PLANET::a, Body::PLANET::b};            \
   PLANET.attr("GM")        = Body::PLANET::GM;                                     \
   PLANET.attr("day")       = Body::PLANET::day;                                    \
-  PLANET.def("gravity_operator",                                                   \
+  PLANET.def("gravity_op",                                                         \
              &EllipsoidGravity::PLANET,                                            \
              "Get " #PLANET "'s gravity object.\n\n.. :class:`~pyarts3.arts.EllipsoidGravity`");
 

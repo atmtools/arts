@@ -317,6 +317,22 @@ Usage: Output of radiative transfer methods.
       .dims = {"NPATH"},
   };
 
+  wsv_data["atm_path_jac"] = {
+      .desc = R"--(The derivatives of the atmospheric values along the propagation path.
+
+Element ``[x, ip * nt + it]`` is the derivative of the value of the Jacobian target at
+target position ``it`` at path point ``ip`` with respect to element ``x`` of the state, for
+the ``nt`` targets of *jac_targets*.  For a key that a model gives from other keys of
+*atm_field* (see *AtmModelField*), these are the derivatives the model gives with respect
+to the stored values of its inputs, from the same call that gives its values.
+
+The columns of the targets that are not atmospheric are empty.
+
+Usage: Output of *atm_pathFromPathWithJac*.
+)--",
+      .type = "Sparse",
+  };
+
   wsv_data["atm_point"] = {
       .desc =
           R"--(An atmospheric point in ARTS.
@@ -561,9 +577,11 @@ will lead to undefined behavior with possibly bad values being computed.
 
   wsv_data["spectral_rad_bkg_jac"] = {
       .desc = R"--(Spectral radiance derivative from the background
+
+The same layout as *spectral_rad_jac*.
 )--",
       .type = "StokvecMatrix",
-      .dims = {"NSTATE", "NFREQ"},
+      .dims = {"NFREQ", "NSTATE"},
   };
 
   wsv_data["spectral_rad_field"] = {
@@ -579,11 +597,12 @@ will lead to undefined behavior with possibly bad values being computed.
       .desc =
           R"--(Jacobian of *spectral_rad* with respect to *jac_targets*.
 
-The size of this variable should be the local *jac_targets* as rows times the
-size of the local *spectral_rad* as columns.
+The size of this variable should be the size of the local *spectral_rad* as rows
+times the local *jac_targets* as columns.  Element ``[f, x]`` is the derivative
+of the spectral radiance at frequency ``f`` with respect to state element ``x``.
 )--",
       .type = "StokvecMatrix",
-      .dims = {"NSTATE", "NFREQ"},
+      .dims = {"NFREQ", "NSTATE"},
   };
 
   wsv_data["spectral_rad_jac_path"] = {
@@ -613,7 +632,7 @@ The dimensions of the internal arrays are:
       .dims = {"NFREQ", "NPATH", "NTARGET"},
   };
 
-  wsv_data["spectral_rad_transform_operator"] = {
+  wsv_data["spectral_rad_transform_op"] = {
       .desc          = R"(The unit that the spectral radiance is transformed to
 
 This is responsible for things like converting the spectral radiance
@@ -779,7 +798,7 @@ For more information, see :doc:`user.subsurf_field`.
       .dims = {"NDEPTH"},
   };
 
-  wsv_data["surface_models"] = {
+  wsv_data["surf_models"] = {
       .desc =
           R"--(A Map of surface scattering models.
 )--",
@@ -788,10 +807,10 @@ For more information, see :doc:`user.subsurf_field`.
 
   //! Operators
 
-  wsv_data["gravity_operator"] = {
+  wsv_data["gravity_op"] = {
       .desc = R"--(The gravity operator.
 
-Usage: *gravity_operator* ( gravity, *alt*, *lat*, *lon* ), all lists of the
+Usage: *gravity_op* ( gravity, *alt*, *lat*, *lon* ), all lists of the
 same length, one element per point.
 
 Parameters
@@ -808,7 +827,29 @@ lon : Vector
       .type = "Geodetic3Operator",
   };
 
-  wsv_data["spectral_rad_operator"] = {.desc = R"--(The spectral radiance operator.
+  wsv_data["abs_estimate_op"] = {
+      .desc = R"--(An estimate of the absorption coefficient, to make the steps of a path optically thin.
+
+Usage: absorption = *abs_estimate_op* ( *alt*, *lat*, *lon* ), all lists of the
+same length, one element per point.
+
+It is the same for all frequencies, so it should be the largest absorption
+coefficient of the frequencies of the calculation, in :math:`\textrm{m}^{-1}`.
+See *ray_pathFillGeometricByAbsorption*.
+
+Parameters
+----------
+alt : Vector
+    Altitude in meters.
+lat : Vector
+    Latitude in degrees.
+lon : Vector
+    Longitude in degrees.
+)--",
+      .type = "Geodetic3Operator",
+  };
+
+  wsv_data["spectral_rad_op"] = {.desc = R"--(The spectral radiance operator.
 
 This is a class that can compute the spectral radiance
 along a path for a single viewing direction and frequency.
@@ -816,13 +857,13 @@ along a path for a single viewing direction and frequency.
 It provides several methods to get the path of the spectral
 radiance.
 )--",
-                                       .type = "SpectralRadianceOperator",
-                                       .dims = {"NALT", "NLAT", "NLON"}};
+                                 .type = "SpectralRadianceOperator",
+                                 .dims = {"NALT", "NLAT", "NLON"}};
 
-  wsv_data["water_equivalent_pressure_operator"] = {
+  wsv_data["water_equivalent_pressure_op"] = {
       .desc = R"--(The water equivalent pressure operator.
 
-Usage: water_equivalent_pressure_operator(psat, temperature), both lists of the
+Usage: water_equivalent_pressure_op(psat, temperature), both lists of the
 same length, one element per point.
 
 Parameters
@@ -1050,7 +1091,7 @@ This is used by some methods to set up representative fields to help speed up co
       .type = "ArrayOfArrayOfPropagationPathPoint",
   };
 
-  wsv_data["ray_path_observers"] = {
+  wsv_data["ray_path_obs"] = {
       .desc =
           R"--(A list path points making up the observers of a propagation path.
 
@@ -1148,7 +1189,7 @@ the frequency grid or the geometries of one sensor.
 
 Dimensions: *measurement_sensors* x geometries of the sensor x points of the path.
 
-Each path is a *ray_path* as *ray_path_observer_agenda* gives it for the
+Each path is a *ray_path* as *ray_path_obs_agenda* gives it for the
 position and line of sight of its geometry.  *measurement_vecFromRayPaths*
 uses them instead of computing them, so they can be computed once for many
 simulations that do not change the paths, e.g., for all iterations of a

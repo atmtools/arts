@@ -73,14 +73,14 @@ Subsurface emission with VDISORT
 
 ``spectral_radSubsurfaceVDisort`` gives the radiance that leaves the surface
 at a point of a ray path from the emission and scattering of the subsurface
-below it.  It is meant for :attr:`~pyarts3.workspace.Workspace.spectral_rad_surface_agenda`:
+below it.  It is meant for :attr:`~pyarts3.workspace.Workspace.spectral_rad_surf_agenda`:
 
 .. code-block:: python
 
-   ws.subsurf_vdisort_settings_agendaSetup(scattering_setting="ScatteringSpecies")
+   ws.subsurf_vdisort_settings_agendaSetup(scat_setting="ScatteringSpecies")
 
    @pyarts.arts_agenda(ws=ws, fix=True)
-   def spectral_rad_surface_agenda(ws):
+   def spectral_rad_surf_agenda(ws):
        ws.spectral_radSubsurfaceVDisort(depth_profile=[0.0, -0.01, -0.1, -1.0])
        ws.spectral_radSurfaceDepolarization()
 
@@ -112,7 +112,7 @@ below it.  It is meant for :attr:`~pyarts3.workspace.Workspace.spectral_rad_surf
   The radiance within the subsurface that reaches the interface along the
   refracted direction is transmitted with one minus the Fresnel reflectance
   of each polarization.  To it is added the radiance of
-  :attr:`~pyarts3.workspace.Workspace.spectral_rad_observer_agenda` along the
+  :attr:`~pyarts3.workspace.Workspace.spectral_rad_obs_agenda` along the
   direction of specular reflection, reflected by the Fresnel reflectance: the
   sky, with the sun where it is in that direction.
 * **Depolarization.**  ``spectral_radSurfaceDepolarization`` scales the
@@ -151,7 +151,7 @@ sight of a ray point within, in degrees, in
    ws.subsurf_spectral_rad_fieldVDisort(depth_profile=[0.0, -0.01, -0.1, -1.0])
 
    @pyarts.arts_agenda(ws=ws, fix=True)
-   def spectral_rad_surface_agenda(ws):
+   def spectral_rad_surf_agenda(ws):
        ws.spectral_radSubsurfaceFromField()
        ws.spectral_radSurfaceDepolarization()
 

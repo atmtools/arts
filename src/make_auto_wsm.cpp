@@ -245,7 +245,7 @@ void call_function(std::ostream& os, const std::string& name, const WorkspaceMet
     }
 
     auto pre = method_input_invariants(wsmr);
-    std::ranges::move(method_input_size_checks(wsmr), std::back_inserter(pre));
+    stdr::move(method_input_size_checks(wsmr), std::back_inserter(pre));
     os << size_check_code(pre, "      ");
 
     bool first = true;
@@ -430,7 +430,7 @@ void scan_wsv_for_unused_variables(ArrayOfString& errors) {
     for (const auto& var : wsmr.out) used.insert(var);
   }
 
-  for (const auto& name : internal_workspace_variables() | std::views::keys) {
+  for (const auto& name : internal_workspace_variables() | stdv::keys) {
     if (used.contains(name)) continue;
 
     errors.push_back(arts::format(

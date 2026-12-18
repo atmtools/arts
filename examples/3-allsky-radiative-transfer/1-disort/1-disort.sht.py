@@ -130,22 +130,22 @@ ws.atm_field.top_of_atmosphere = 12.0e3
 ws.spectral_propmat_scat_spectral_agenda
 
 # %% Checks and settings
-ws.spectral_rad_transform_operator = "Tb"
+ws.spectral_rad_transform_op = "Tb"
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
 
-ws.disort_settings_agendaSetup(scattering_setting="ScatteringSpecies")
+ws.disort_settings_agendaSetup(scat_setting="ScatteringSpecies")
 ws.quadrature_dimension = 40
 ws.fourier_mode_dimension = 1
 ws.spectral_propmat_scat_spectral_agendaSet()
 ws.legendre_polynomial_dimension = 40
-ws.spectral_rad_transform_operator = "Tb"
+ws.spectral_rad_transform_op = "Tb"
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
 
 
 def calculate_tbs_disort():
-    ws.disort_settings_agendaSetup(scattering_setting="ScatteringSpecies")
+    ws.disort_settings_agendaSetup(scat_setting="ScatteringSpecies")
     ws.disort_spectral_rad_fieldProfile(
         lon=lon,
         lat=lat,

@@ -25,8 +25,8 @@ ws.atm_fieldInitializeNonLTE(normalization=0.75)
 ws.abs_bandsSetNonLTE()
 
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
-ws.ray_path_observer_agendaSetGeometric(add_crossings=True, remove_non_crossings=True)
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
+ws.ray_path_obs_agendaSetGeometric(add_crossings=True, remove_non_crossings=True)
 ws.spectral_propmat_agendaAuto()
 
 collision_data = pyarts.arts.QuantumIdentifierGriddedField1Map.fromxml("Cij.xml")

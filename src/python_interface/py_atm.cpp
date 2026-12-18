@@ -6,6 +6,7 @@
 #include <nanobind/stl/bind_vector.h>
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/string.h>
+#include <nanobind/stl/tuple.h>
 #include <nanobind/stl/unordered_map.h>
 #include <nanobind/stl/variant.h>
 #include <nanobind/stl/vector.h>
@@ -18,6 +19,7 @@
 #include "hpy_arts.h"
 #include "hpy_list_operator.h"
 #include "hpy_numpy.h"
+#include "hpy_python_callable.h"
 #include "python_interface.h"
 
 namespace Python {
@@ -109,6 +111,81 @@ void py_atm_functional(py::module_ &m) {
   atm_functional_call(rpr);
   rpr.doc() =
       "The eastward speed [m/s] of a rigidly rotating planet: its angular speed times the distance from its axis";
+
+  py::class_<Atm::ModelValues> amv(m, "AtmModelValues");
+  amv.doc() = "The values of a model at points, and their Jacobians by its inputs if asked for, see *AtmModelField*";
+  generic_interface(amv);
+  amv.def(
+         "__init__",
+         [](Atm::ModelValues *x, Vector values, std::unordered_map<AtmKeyVal, Matrix> derivatives) {
+           new (x) Atm::ModelValues{.values = std::move(values), .derivatives = std::move(derivatives)};
+         },
+         "values"_a,
+         "derivatives"_a = std::unordered_map<AtmKeyVal, Matrix>{})
+      .def_rw("values", &Atm::ModelValues::values, "The value at each point.\n\n.. :class:`~pyarts3.arts.Vector`")
+      .def_rw("derivatives",
+              &Atm::ModelValues::derivatives,
+              "The Jacobian of the values by the stored values of each input, a row per point and a column per "
+              "stored value; empty if not asked for.\n\n.. :class:`dict`");
+
+  using model_function = py::typed<py::callable, py::object(Vector, Vector, Vector, AtmField, bool)>;
+
+  py::class_<Atm::ModelField> amf(m, "AtmModelField");
+  generic_interface(amf);
+  amf.def(
+         "__init__",
+         [](Atm::ModelField *x, std::vector<AtmKeyVal> inputs, const model_function &model) {
+           new (x) Atm::ModelField{
+               .inputs = std::move(inputs),
+               .model  = {[c = python_callable{model}](ConstVectorView alt,
+                                                       ConstVectorView lat,
+                                                       ConstVectorView lon,
+                                                       const AtmField &field,
+                                                       bool            derivatives) -> Atm::ModelValues {
+                 if (not derivatives)
+                   return {.values      = c.call<Vector>(Vector{alt}, Vector{lat}, Vector{lon}, &field, false),
+                           .derivatives = {}};
+
+                 auto [values, d] = c.call<std::pair<Vector, std::unordered_map<AtmKeyVal, Matrix>>>(
+                     Vector{alt}, Vector{lat}, Vector{lon}, &field, true);
+                 return {.values = std::move(values), .derivatives = std::move(d)};
+               }}};
+         },
+         "inputs"_a,
+         "model"_a,
+         R"(Data that a model gives from the data of other keys of the field.
+
+The model must not read keys whose data is itself that of a model, and must not
+evaluate the whole field, as that evaluates the model again.
+
+Parameters
+----------
+inputs : list
+    The keys of the field whose data the model reads.
+model : Callable
+    ``model(alt, lat, lon, field, derivatives)`` with the coordinates of the points, one
+    :class:`~pyarts3.arts.Vector` each, and the field.  It returns the values at the points.  If
+    ``derivatives`` is true, it returns ``(values, derivatives)`` from the same evaluation, where
+    ``derivatives`` is a dict with the Jacobian by each input, and by nothing else: a matrix with a
+    row per point and a column per stored value of the input.  The column of a stored value is
+    its index in the flattened data of the input, such as ``data.ravel()`` of a gridded field.
+)")
+      .def_rw(
+          "inputs", &Atm::ModelField::inputs, "The keys of the field whose data the model reads.\n\n.. :class:`list`")
+      .def(
+          "__call__",
+          [](const Atm::ModelField &self,
+             const Vector          &alt,
+             const Vector          &lat,
+             const Vector          &lon,
+             const AtmField        &field,
+             bool                   derivatives) { return self.model(alt, lat, lon, field, derivatives); },
+          "alt"_a,
+          "lat"_a,
+          "lon"_a,
+          "field"_a,
+          "derivatives"_a = false,
+          "The values of the model at the points, and their derivatives if asked for");
 
   py::class_<Atm::HydrostaticPressure> hp(m, "AtmHydrostaticPressure");
   generic_interface(hp);
@@ -262,6 +339,12 @@ extrapolation : InterpolationExtrapolation
     The extrapolation method to use.  Defaults to Nearest
 )");
   py::implicitly_convertible<Atm::FunctionalData, Atm::Data>();
+  atmdata.def(
+      "__init__",
+      [](Atm::Data *a, const Atm::ModelField &model) { new (a) Atm::Data(Atm::FunctionalData{.f = model}); },
+      "model"_a,
+      "Initialize with the data of a model");
+  py::implicitly_convertible<Atm::ModelField, Atm::Data>();
   list_function_data(atmdata, std::type_identity<Atm::FunctionalData>{});
   py::implicitly_convertible<GriddedField3, Atm::Data>();
   py::implicitly_convertible<SortedGriddedField3, Atm::Data>();

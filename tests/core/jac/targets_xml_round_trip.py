@@ -21,7 +21,7 @@ ws = pyarts.workspace.Workspace()
 
 ws.abs_bands = pyarts.arts.AbsorptionBands()
 ws.abs_speciesSet(species=["H2O", "O3", "CO2"])
-ws.water_equivalent_pressure_operatorMK05()
+ws.water_equivalent_pressure_opMK05()
 ws.measurement_sensorsSimpleGaussian(
     freq_grid=f, std=1, pos=[100e3, 0, 0], los=[180.0, 0.0], pol="I"
 )

@@ -278,7 +278,7 @@ auto PhaseMatrixData<Format::TRO, Representation::Gridded>::to_lab_frame(
       weight0         = 1.0;
       weight1         = 0.0;
     } else {
-      const auto upper = std::ranges::upper_bound(source_angles, scat_angle);
+      const auto upper = stdr::upper_bound(source_angles, scat_angle);
       angle1           = static_cast<Index>(upper - source_angles.begin());
       angle0           = angle1 - 1;
       weight1          = (scat_angle - source_angles[angle0]) / (source_angles[angle1] - source_angles[angle0]);

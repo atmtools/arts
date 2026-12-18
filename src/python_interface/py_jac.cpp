@@ -32,11 +32,15 @@ void py_jac(py::module_& m) try {
       "type",
       &Jacobian::AtmTarget::type,
       "Type of target\n\n.. :class:`~pyarts3.arts.AtmKey | ~pyarts3.arts.SpeciesEnum | ~pyarts3.arts.SpeciesIsotope | ~pyarts3.arts.QuantumLevelIdentifier | ~pyarts3.arts.ScatteringSpeciesProperty`");
-  atm.def_ro("d", &Jacobian::AtmTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
+  atm.def_rw("d", &Jacobian::AtmTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
   atm.def_ro(
       "manual",
       &Jacobian::AtmTarget::manual,
       "Whether *measurement_jacPerturbationFromSensor* computes the derivative by perturbing the field, see *jac_targetsSetManualAtmTarget*\n\n.. :class:`bool`");
+  atm.def_ro(
+      "internal_only",
+      &Jacobian::AtmTarget::internal_only,
+      "Whether *jac_targetsFinalize* added the target for the data of an *AtmModelField* with a retrieved input, so that the derivatives by it are computed; it is not retrieved\n\n.. :class:`bool`");
   atm.def_ro("target_pos", &Jacobian::AtmTarget::target_pos, "Target position\n\n.. :class:`~pyarts3.arts.Index`");
   atm.def_ro("x_start",
              &Jacobian::AtmTarget::x_start,
@@ -50,11 +54,15 @@ void py_jac(py::module_& m) try {
   surf.def_ro("type",
               &Jacobian::SurfaceTarget::type,
               "Type of target\n\n.. :class:`~pyarts3.arts.SurfaceKey | ~pyarts3.arts.SurfacePropertyTag`");
-  surf.def_ro("d", &Jacobian::SurfaceTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
+  surf.def_rw("d", &Jacobian::SurfaceTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
   surf.def_ro(
       "manual",
       &Jacobian::SurfaceTarget::manual,
       "Whether *measurement_jacPerturbationFromSensor* computes the derivative by perturbing the field, see *jac_targetsSetManualSurfaceTarget*\n\n.. :class:`bool`");
+  surf.def_ro(
+      "internal_only",
+      &Jacobian::SurfaceTarget::internal_only,
+      "Whether *jac_targetsFinalize* added the target for the data of a *SurfaceModelField* with a retrieved input, so that the derivatives by it are computed; it is not retrieved\n\n.. :class:`bool`");
   surf.def_ro("target_pos", &Jacobian::SurfaceTarget::target_pos, "Target position\n\n.. :class:`~pyarts3.arts.Index`");
   surf.def_ro("x_start",
               &Jacobian::SurfaceTarget::x_start,
@@ -68,11 +76,15 @@ void py_jac(py::module_& m) try {
   subsurf.def_ro("type",
                  &Jacobian::SubsurfaceTarget::type,
                  "Type of target\n\n.. :class:`~pyarts3.arts.SubsurfaceKey | ~pyarts3.arts.SubsurfacePropertyTag`");
-  subsurf.def_ro("d", &Jacobian::SubsurfaceTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
+  subsurf.def_rw("d", &Jacobian::SubsurfaceTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
   subsurf.def_ro(
       "manual",
       &Jacobian::SubsurfaceTarget::manual,
       "Whether *measurement_jacPerturbationFromSensor* computes the derivative by perturbing the field, see *jac_targetsSetManualSubsurfaceTarget*\n\n.. :class:`bool`");
+  subsurf.def_ro(
+      "internal_only",
+      &Jacobian::SubsurfaceTarget::internal_only,
+      "Whether *jac_targetsFinalize* added the target for the data of a *SubsurfaceModelField* with a retrieved input, so that the derivatives by it are computed; it is not retrieved\n\n.. :class:`bool`");
   subsurf.def_ro(
       "target_pos", &Jacobian::SubsurfaceTarget::target_pos, "Target position\n\n.. :class:`~pyarts3.arts.Index`");
   subsurf.def_ro("x_start",
@@ -90,7 +102,7 @@ void py_jac(py::module_& m) try {
         generic_interface(c);
         c.doc() = doc;
         c.def_ro("type", &T::type, type_doc);
-        c.def_ro("d", &T::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
+        c.def_rw("d", &T::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
         c.def_ro("manual", &T::manual, manual_doc);
         c.def_ro("target_pos", &T::target_pos, "Target position\n\n.. :class:`~pyarts3.arts.Index`");
         c.def_ro("x_start", &T::x_start, "Start index of target in state vector\n\n.. :class:`~pyarts3.arts.Index`");
@@ -119,7 +131,7 @@ void py_jac(py::module_& m) try {
   generic_interface(line);
   line.doc() = "Line target";
   line.def_ro("type", &Jacobian::LineTarget::type, "Type of target\n\n.. :class:`~pyarts3.arts.lbl.line_key`");
-  line.def_ro("d", &Jacobian::LineTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
+  line.def_rw("d", &Jacobian::LineTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
   line.def_ro("target_pos", &Jacobian::LineTarget::target_pos, "Target position\n\n.. :class:`~pyarts3.arts.Index`");
   line.def_ro("x_start",
               &Jacobian::LineTarget::x_start,
@@ -131,7 +143,7 @@ void py_jac(py::module_& m) try {
   generic_interface(sensor);
   sensor.doc() = "Sensor target";
   sensor.def_ro("type", &Jacobian::SensorTarget::type, "Type of target\n\n.. :class:`~pyarts3.arts.SensorKey`");
-  sensor.def_ro("d", &Jacobian::SensorTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
+  sensor.def_rw("d", &Jacobian::SensorTarget::d, "Perturbation magnitude\n\n.. :class:`~pyarts3.arts.Numeric`");
   sensor.def_ro(
       "target_pos", &Jacobian::SensorTarget::target_pos, "Target position\n\n.. :class:`~pyarts3.arts.Index`");
   sensor.def_ro("x_start",

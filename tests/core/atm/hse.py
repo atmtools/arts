@@ -13,7 +13,7 @@ G, R, P0, Z0 = 9.81, 287.0, 90000.0, 1200.0
 def column(altitudes, temperatures, option, fixed=False):
     ws = pa.Workspace()
     ws.atm_field.top_of_atmosphere = float(altitudes[-1])
-    ws.gravity_operator = A.Geodetic3Operator.from_ternary(lambda z, lat, lon: G)
+    ws.gravity_op = A.Geodetic3Operator.from_ternary(lambda z, lat, lon: G)
     ws.atm_field['t'] = A.GeodeticField3(
         data=np.asarray(temperatures)[:, None, None],
         grids=[altitudes, [0.0], [0.0]],
@@ -25,7 +25,7 @@ def column(altitudes, temperatures, option, fixed=False):
                              grid_names=['Latitude', 'Longitude'])
     ws.atm_fieldHydrostaticPressure(
         alt_grid=altitudes, p0=p0, fixed_specific_gas_constant=R,
-        fixed_atmospheric_temperature=float(temperatures[0]) if fixed else -1,
+        fixed_atm_temperature=float(temperatures[0]) if fixed else -1,
         hydrostatic_option=option,
     )
     return ws.atm_field['p']

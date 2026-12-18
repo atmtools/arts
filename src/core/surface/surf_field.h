@@ -3,6 +3,7 @@
 #include <enumsInterpolationExtrapolation.h>
 #include <enumsSurfaceKey.h>
 #include <field_concepts.h>
+#include <field_model.h>
 #include <irregular_spherical_grid.h>
 #include <matpack.h>
 #include <mystring.h>
@@ -84,9 +85,25 @@ struct Point {
   }
 };
 
+//! The derivative of a value at a point with respect to stored values: their key, flat index into its flat_view(), and weight
+using KeyedFlatWeights = field_model::KeyedFlatWeights<SurfaceKeyVal>;
+
+//! The values of a model at points, and their Jacobians by its inputs if asked for, see ModelField
+struct ModelValues {
+  //! The value at each point
+  Vector values;
+
+  //! The Jacobian of the values by the stored values of each input, a row per point and a column per stored value of
+  //! its data, see Data::flat_view(); empty if not asked for
+  std::unordered_map<SurfaceKeyVal, Matrix> derivatives;
+};
+
+//! Data that a model gives from the data of other keys of the field, model(lat, lon, field, derivatives)
+using ModelField = field_model::ModelField<SurfaceKeyVal, SurfaceModelOperator, ConstVectorView, ConstVectorView>;
+
 using FunctionalDataNumeric = binary::Geodetic2FunctionalNumeric;
 using FunctionalData        = Geodetic2Operator;
-using FieldData      = std::variant<GeodeticField2, IrregularSphericalData2, Numeric, FunctionalData>;
+using FieldData             = std::variant<GeodeticField2, IrregularSphericalData2, Numeric, FunctionalData>;
 
 //! Hold all atmospheric data
 struct Data {
@@ -153,6 +170,9 @@ struct Data {
   [[nodiscard]] bool ok() const;
 };
 
+//! The model of the data, if it is the data of a model, else nullptr
+[[nodiscard]] const ModelField *model_of(const Data &data);
+
 struct Field final {
   using KeyVal = std::variant<SurfaceKey, SurfacePropertyTag>;
 
@@ -207,6 +227,13 @@ struct Field final {
 
   [[nodiscard]] Numeric single_value(const KeyVal &key, Numeric lat, Numeric lon) const;
 
+  /** As single_value, and the derivatives of the value with respect to the stored values of the field, into derivatives
+   *
+   * They are the flat weights of the data of the key, or, for the data of a model, the derivatives with respect to the
+   * stored values of the inputs of the model, which the model gives with its value in the same call, see ModelField.
+   */
+  [[nodiscard]] Numeric single_value(KeyedFlatWeights &derivatives, const KeyVal &key, Numeric lat, Numeric lon) const;
+
   [[nodiscard]] std::pair<Numeric, Numeric> minmax_single_value(const KeyVal &key) const;
 
   [[nodiscard]] bool constant_value(const KeyVal &key) const;
@@ -225,6 +252,10 @@ using SurfaceData         = Surf::Data;
 using SurfacePoint        = Surf::Point;
 using SurfaceField        = Surf::Field;
 using ArrayOfSurfacePoint = Array<SurfacePoint>;
+using SurfaceModelField   = Surf::ModelField;
+
+using SurfaceKeyedFlatWeights        = Surf::KeyedFlatWeights;
+using ArrayOfSurfaceKeyedFlatWeights = Array<SurfaceKeyedFlatWeights>;
 
 bool operator==(const SurfaceKeyVal &, SurfaceKey);
 bool operator==(SurfaceKey, const SurfaceKeyVal &);

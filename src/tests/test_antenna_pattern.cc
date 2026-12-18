@@ -109,7 +109,7 @@ void test_camera_pixel_directions() try {
       const Numeric v  = std::hypot(dx, d_i, dy);
 
       const Size k = i * n_cols + j;
-      if (sensor.elements[k].size() != 1 or sensor.elements[k].vector().front().irow != k)
+      if (sensor.elements[k].size() != 1 or sensor.elements[k].runs().front().ip != k)
         throw std::runtime_error(arts::format("Pixel ({}, {}) must weight its own line of sight", i, j));
       const Vector2 los = sensor.geometry[k].los;
       assert_close(los[0], Conversion::acosd(-dy / v), 1e-12, arts::format("zenith of pixel ({}, {})", i, j));

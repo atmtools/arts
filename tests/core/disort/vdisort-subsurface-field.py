@@ -51,10 +51,10 @@ ws.atm_fieldInit(toa=1000.0)
 ws.abs_speciesSet(species=[])
 ws.abs_bands = {}
 ws.spectral_propmat_agendaAuto()
-ws.ray_path_observer_agendaSetGeometric()
+ws.ray_path_obs_agendaSetGeometric()
 ws.spectral_rad_path_agendaSet(option="Emission")
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
 
 # The temperature on depths reaching below the column, at the corners of a small square
 depth = np.sort(np.append(DEPTHS, -0.6))
@@ -84,7 +84,7 @@ ws.subsurf_scat_species = [
 ws.quadrature_dimension = 8
 ws.legendre_polynomial_dimension = 8
 ws.fourier_mode_dimension = 1
-ws.subsurf_vdisort_settings_agendaSetup(scattering_setting="ScatteringSpecies")
+ws.subsurf_vdisort_settings_agendaSetup(scat_setting="ScatteringSpecies")
 ws.lat_grid = LAT
 ws.lon_grid = LON
 ws.zen_grid = ZEN
@@ -153,17 +153,17 @@ reference = np.zeros_like(jac)
 flat = np.asarray(ws.subsurf_field[A.SubsurfaceKey("t")].data.data).reshape(-1)
 for k in range(temperature.size):
     flat[k] += D_T
-    reference[k] = (per_ray() - y0) / D_T
+    reference[:, k] = (per_ray() - y0) / D_T
     flat[k] -= D_T
 for name, d, start in [("refractive index", D_N, temperature.size), ("loss tangent", D_TAN, temperature.size + len(FREQ))]:
     data = np.asarray(ws.subsurf_spectral_field[name].data.data).reshape(-1)
     for iv in range(len(FREQ)):
         data[iv] += d
-        reference[start + iv] = (per_ray() - y0) / d
+        reference[:, start + iv] = (per_ray() - y0) / d
         data[iv] -= d
 
 for start, n in [(0, temperature.size), (temperature.size, len(FREQ)), (temperature.size + len(FREQ), len(FREQ))]:
-    block, ref = jac[start : start + n], reference[start : start + n]
+    block, ref = jac[:, start : start + n], reference[:, start : start + n]
     assert np.abs(ref).max() > 0, "every target must have derivatives for the test to mean anything"
     assert np.abs(block - ref).max() <= 2e-4 * np.abs(ref).max(), (start, np.abs(block - ref).max(), np.abs(ref).max())
 

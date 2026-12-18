@@ -59,7 +59,7 @@ def setup_workspace_base(freq_grid):
 
     # Agendas
     ws.spectral_rad_incoming_agendaSet(option="Emission")
-    ws.ray_path_observer_agendaSetGeometric()
+    ws.ray_path_obs_agendaSetGeometric()
 
     return ws
 
@@ -89,7 +89,7 @@ def test_spectral_rad_surface_scattering_specular_basic():
     ws = setup_workspace_base(freq_grid)
 
     add_surface_mask(ws, "lambertian")
-    ws.surface_models = create_surface_models(reflectivity=0.5)
+    ws.surf_models = create_surface_models(reflectivity=0.5)
 
     ws.spectral_radSurfaceScatteringInit()
     ws.spectral_radSurfaceScatteringSpecular()
@@ -116,7 +116,7 @@ def test_spectral_rad_surface_scattering_specular_zero_with_diffuse_model():
     ws = setup_workspace_base(freq_grid)
 
     add_surface_mask(ws, "lambertian")
-    ws.surface_models = create_surface_models(reflectivity=0.5)
+    ws.surf_models = create_surface_models(reflectivity=0.5)
 
     ws.spectral_radSurfaceScatteringInit()
     ws.spectral_radSurfaceScatteringSpecular()
@@ -143,16 +143,16 @@ def test_spectral_rad_surface_scattering_specular_jacobian():
     x_size = ws.jac_targets.x_size()
 
     add_surface_mask(ws, "lambertian")
-    ws.surface_models = create_surface_models(reflectivity=0.5)
+    ws.surf_models = create_surface_models(reflectivity=0.5)
 
     ws.spectral_radSurfaceScatteringInit()
     ws.spectral_radSurfaceScatteringSpecular()
 
     jac_array = np.array(ws.spectral_rad_jac)
-    assert jac_array.shape[0] == x_size, \
-        f"Jacobian first dimension mismatch: {jac_array.shape[0]} != {x_size}"
-    assert jac_array.shape[1] == len(freq_grid), \
-        f"Jacobian second dimension mismatch: {jac_array.shape[1]} != {len(freq_grid)}"
+    assert jac_array.shape[0] == len(freq_grid), \
+        f"Jacobian first dimension mismatch: {jac_array.shape[0]} != {len(freq_grid)}"
+    assert jac_array.shape[1] == x_size, \
+        f"Jacobian second dimension mismatch: {jac_array.shape[1]} != {x_size}"
 
     assert np.all(np.isfinite(jac_array)), \
         "Jacobian contains non-finite values"
@@ -173,7 +173,7 @@ def test_spectral_rad_surface_scattering_specular_unusable_sun():
     freq_grid = [10e9, 100e9, 183e9]
     ws = setup_workspace_base(freq_grid)
     add_surface_mask(ws, "lambertian")
-    ws.surface_models = create_surface_models(reflectivity=0.5)
+    ws.surf_models = create_surface_models(reflectivity=0.5)
 
     unusable_suns = [make_sun(100.0, 0.0),
                      make_sun(0.0, 400.0),
@@ -247,7 +247,7 @@ def test_spectral_rad_surface_scattering_specular_fresnel_mirror():
         ws.spectral_rad_jacEmpty()
 
     ws.surf_field[arts.SurfacePropertyTag("fresnel")] = 1.0
-    ws.surface_models = create_fresnel_models(n2)
+    ws.surf_models = create_fresnel_models(n2)
 
     ws.spectral_radSurfaceScatteringInit()
     ws.spectral_radSurfaceScatteringSpecular()
@@ -298,7 +298,7 @@ def test_spectral_rad_surface_scattering_specular_mirror_azimuth():
             ws.spectral_rad_jacEmpty()
 
         ws.surf_field[arts.SurfacePropertyTag("fresnel")] = 1.0
-        ws.surface_models = create_fresnel_models(2.0)
+        ws.surf_models = create_fresnel_models(2.0)
         ws.suns = [sun]
 
         ws.spectral_radSurfaceScatteringInit()

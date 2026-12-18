@@ -14,7 +14,8 @@
 #endif
 
 //! The python interface is too fragile to handle void return types
-template <typename T> concept not_void = not std::is_void_v<T>;
+template <typename T>
+concept not_void = not std::is_void_v<T>;
 
 template <not_void R, typename... Args> struct CustomOperator {
   using func_t = std::function<R(Args...)>;
@@ -60,14 +61,17 @@ using SpectralGeodetic3Operator =
 
 namespace Atm {
 struct Field;
+struct ModelValues;
 }  // namespace Atm
 
 namespace Surf {
 struct Field;
+struct ModelValues;
 }  // namespace Surf
 
 namespace Subsurface {
 struct Field;
+struct ModelValues;
 }  // namespace Subsurface
 
 namespace Quantum {
@@ -111,6 +115,28 @@ using SensorMatrixTransformOperator =
 //! Of another vector, the same type as Geodetic2Operator
 using VectorTransformOperator = CustomOperator<Vector, ConstVectorView, ConstVectorView>;
 using MatrixTransformOperator = CustomOperator<Matrix, ConstMatrixView, ConstVectorView, ConstVectorView>;
+
+/* Operators of models that give the data of a field from other data of the same field, see field_model.h
+ *
+ * model(coords..., field, derivatives) gives the values at the points, point i at the coordinates of index i, and, if
+ * derivatives, their derivatives with respect to the stored values of the data the model reads.
+ */
+
+//! Of the atmospheric field, model(alt, lat, lon, field, derivatives), see Atm::ModelField
+using AtmModelOperator =
+    CustomOperator<Atm::ModelValues, ConstVectorView, ConstVectorView, ConstVectorView, const Atm::Field &, bool>;
+
+//! Of the surface field, model(lat, lon, field, derivatives), see Surf::ModelField
+using SurfaceModelOperator =
+    CustomOperator<Surf::ModelValues, ConstVectorView, ConstVectorView, const Surf::Field &, bool>;
+
+//! Of the subsurface field, model(alt, lat, lon, field, derivatives), see Subsurface::ModelField
+using SubsurfaceModelOperator = CustomOperator<Subsurface::ModelValues,
+                                               ConstVectorView,
+                                               ConstVectorView,
+                                               ConstVectorView,
+                                               const Subsurface::Field &,
+                                               bool>;
 
 template <typename... WTs> struct std::formatter<CustomOperator<WTs...>> {
   format_tags tags;

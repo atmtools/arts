@@ -307,7 +307,7 @@ void disort_settingsDownwellingObserver(const Workspace&                   ws,
                                         const AtmSpectralField&            atm_spectral_field,
                                         const SurfaceSpectralField&        surf_spectral_field,
                                         const SubsurfaceSpectralField&     subsurf_spectral_field,
-                                        const Agenda&                      spectral_rad_observer_agenda,
+                                        const Agenda&                      spectral_rad_obs_agenda,
                                         const Stokvec&                     pol) {
   ARTS_TIME_REPORT
 
@@ -340,21 +340,21 @@ void disort_settingsDownwellingObserver(const Workspace&                   ws,
     firstprivate(spectral_rad, spectral_rad_jac, ray_path_up)
   for (Index i = 0; i < N; i++) {
     try {
-      spectral_rad_observer_agendaExecute(ws,
-                                          spectral_rad,
-                                          spectral_rad_jac,
-                                          ray_path_up,
-                                          freq_grid,
-                                          jac_targets,
-                                          ray_point.pos,
-                                          {Conversion::acosd(mu[i]), ray_point.azimuth()},
-                                          atm_field,
-                                          surf_field,
-                                          subsurf_field,
-                                          atm_spectral_field,
-                                          surf_spectral_field,
-                                          subsurf_spectral_field,
-                                          spectral_rad_observer_agenda);
+      spectral_rad_obs_agendaExecute(ws,
+                                     spectral_rad,
+                                     spectral_rad_jac,
+                                     ray_path_up,
+                                     freq_grid,
+                                     jac_targets,
+                                     ray_point.pos,
+                                     {Conversion::acosd(mu[i]), ray_point.azimuth()},
+                                     atm_field,
+                                     surf_field,
+                                     subsurf_field,
+                                     atm_spectral_field,
+                                     surf_spectral_field,
+                                     subsurf_spectral_field,
+                                     spectral_rad_obs_agenda);
 
       for (Index iv = 0; iv < nv; iv++) { limit[iv, 0, i] = dot(spectral_rad[iv], pol); }
     } catch (std::exception& e) {
@@ -657,33 +657,33 @@ void disort_settingsSurfaceLambertian(DisortSettings&                           
 void disort_settingsSurfaceHapke(DisortSettings& disort_settings,
                                  const Numeric&  opposition_amplitude,
                                  const Numeric&  opposition_width,
-                                 const Numeric&  single_scattering_albedo,
+                                 const Numeric&  single_scat_albedo,
                                  const Index&    azimuth_quadrature_points) {
   ARTS_TIME_REPORT
 
   set_brdf_surface(disort_settings,
                    disort::brdf::Hapke{.opposition_amplitude     = opposition_amplitude,
                                        .opposition_width         = opposition_width,
-                                       .single_scattering_albedo = single_scattering_albedo},
+                                       .single_scattering_albedo = single_scat_albedo},
                    azimuth_quadrature_points);
 }
 
 void disort_settingsSurfaceHapkeSpectral(DisortSettings& disort_settings,
                                          const Vector&   opposition_amplitude,
                                          const Vector&   opposition_width,
-                                         const Vector&   single_scattering_albedo,
+                                         const Vector&   single_scat_albedo,
                                          const Index&    azimuth_quadrature_points) {
   ARTS_TIME_REPORT
 
   check_spectral(disort_settings, opposition_amplitude, "opposition_amplitude");
   check_spectral(disort_settings, opposition_width, "opposition_width");
-  check_spectral(disort_settings, single_scattering_albedo, "single_scattering_albedo");
+  check_spectral(disort_settings, single_scat_albedo, "single_scat_albedo");
   set_spectral_brdf_surface(
       disort_settings,
       [&](const Index iv) -> disort::brdf::RawFunction {
         return disort::brdf::Hapke{.opposition_amplitude     = opposition_amplitude[iv],
                                    .opposition_width         = opposition_width[iv],
-                                   .single_scattering_albedo = single_scattering_albedo[iv]};
+                                   .single_scattering_albedo = single_scat_albedo[iv]};
       },
       azimuth_quadrature_points);
 }
@@ -957,7 +957,7 @@ ARTS_METHOD_ERROR_CATCH
 
 namespace {
 Agenda disort_settings_agendaSetup(const settings_agenda_setup_layer_emission_type& layer_emission_setting,
-                                   const settings_agenda_setup_scattering_type&     scattering_setting,
+                                   const settings_agenda_setup_scattering_type&     scat_setting,
                                    const settings_agenda_setup_space_type&          space_setting,
                                    const settings_agenda_setup_sun_type&            sun_setting,
                                    const settings_agenda_setup_surface_type&        surf_setting,
@@ -976,7 +976,7 @@ Agenda disort_settings_agendaSetup(const settings_agenda_setup_layer_emission_ty
 
   agenda.add("disort_settingsInit");
 
-  switch (scattering_setting) {
+  switch (scat_setting) {
     using enum settings_agenda_setup_scattering_type;
     case ScatteringSpecies:
       agenda.add("legendre_degreeFromDisortSettings");
@@ -1087,7 +1087,7 @@ Agenda disort_settings_agendaSubsurfaceSetup(const settings_agenda_setup_sun_typ
 
 void disort_settings_agendaSetup(Agenda&        disort_settings_agenda,
                                  const String&  layer_emission_setting,
-                                 const String&  scattering_setting,
+                                 const String&  scat_setting,
                                  const String&  space_setting,
                                  const String&  sun_setting,
                                  const String&  surf_setting,
@@ -1097,7 +1097,7 @@ void disort_settings_agendaSetup(Agenda&        disort_settings_agenda,
 
   disort_settings_agenda =
       disort_settings_agendaSetup(to<settings_agenda_setup_layer_emission_type>(layer_emission_setting),
-                                  to<settings_agenda_setup_scattering_type>(scattering_setting),
+                                  to<settings_agenda_setup_scattering_type>(scat_setting),
                                   to<settings_agenda_setup_space_type>(space_setting),
                                   to<settings_agenda_setup_sun_type>(sun_setting),
                                   to<settings_agenda_setup_surface_type>(surf_setting),

@@ -26,7 +26,7 @@ void abs_ecs_dataAddMeanAir(LinemixingEcsData& abs_ecs_data, const Vector& vmrs,
                       Numeric                       weight,
                       bool                          first) -> lbl::temperature::data {
     auto coefficients = source.X();
-    if (coefficients.empty() or not std::ranges::all_of(coefficients, [](Numeric x) { return std::isfinite(x); }))
+    if (coefficients.empty() or not stdr::all_of(coefficients, [](Numeric x) { return std::isfinite(x); }))
       arts::user_error("Mean-air averaging requires finite, nonempty temperature-model coefficients");
     if (not first) {
       if (source.Type() != accumulated.Type() or coefficients.size() != accumulated.X().size())
@@ -34,7 +34,7 @@ void abs_ecs_dataAddMeanAir(LinemixingEcsData& abs_ecs_data, const Vector& vmrs,
     }
     coefficients *= weight;
     if (not first) coefficients += accumulated.X();
-    if (not std::ranges::all_of(coefficients, [](Numeric x) { return std::isfinite(x); }))
+    if (not stdr::all_of(coefficients, [](Numeric x) { return std::isfinite(x); }))
       arts::user_error("Non-finite mean-air temperature-model coefficients");
     return {source.Type(), coefficients};
   };

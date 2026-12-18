@@ -11,8 +11,18 @@
 
 #include <workspace.h>
 
+#include <chrono>
+#include <thread>
+
 /* Workspace method: Doxygen documentation will be auto-generated */
 void Ignore(const Wsv) { ARTS_TIME_REPORT }
 
 /* Workspace method: Doxygen documentation will be auto-generated */
 void Touch(Wsv) { ARTS_TIME_REPORT }
+
+/* Workspace method: Doxygen documentation will be auto-generated */
+void Sleep(const Numeric& seconds) {
+  ARTS_TIME_REPORT
+
+  std::this_thread::sleep_for(std::chrono::duration<Numeric>(seconds));
+}

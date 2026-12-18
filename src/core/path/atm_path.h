@@ -2,6 +2,8 @@
 
 #include <atm.h>
 
+#include <span>
+
 #include "path_point.h"
 
 /** Helper function that resizes the input ArrayOfAtmPoint.
@@ -29,6 +31,17 @@ void forward_atm_path(ArrayOfAtmPoint                   &ppvar_atm,
  * @return ArrayOfAtmPoint As ppvar_atm WSV
  */
 ArrayOfAtmPoint forward_atm_path(const ArrayOfPropagationPathPoint &rad_path, const AtmField &atm_field);
+
+/** As forward_atm_path, and the derivatives of the values of the keys at the points, see AtmField::at
+ *
+ * derivatives[k][i] is the derivative of the value of keys[k] at point i with respect to the stored values of the
+ * field.
+ */
+void forward_atm_path(ArrayOfAtmPoint                   &ppvar_atm,
+                      ArrayOfArrayOfAtmKeyedFlatWeights &derivatives,
+                      const ArrayOfPropagationPathPoint &rad_path,
+                      const AtmField                    &atm_field,
+                      std::span<const AtmKeyVal>         keys);
 
 /** Frequency shift at a single ray path ppoint
  * 

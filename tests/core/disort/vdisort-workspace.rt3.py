@@ -92,7 +92,7 @@ def workspace(species, gas=True, spectral={}):
             key = A.SpeciesEnum(key)
         for point, value in zip(profile, values):
             point[key] = value
-    ws.atm_fieldFromProfile(atm_profile=profile[::-1], alt_grid=Z[::-1], altitude_extrapolation="Linear")
+    ws.atm_fieldFromProfile(atm_profile=profile[::-1], alt_grid=Z[::-1], alt_extrapolation="Linear")
     for key, values in {**HENYEY_GREENSTEIN, **spectral}.items():
         ws.atm_spectral_field[key] = spectral_profile(values)
     ws.atm_scat_species = species
@@ -213,7 +213,7 @@ ws.legendre_polynomial_dimension = LEGENDRE
 ws.fourier_mode_dimension = LEGENDRE
 ws.vdisort_settings_agendaSetup(
     layer_emission_setting="None",
-    scattering_setting="ScatteringSpecies",
+    scat_setting="ScatteringSpecies",
     space_setting="None",
     sun_setting="Sun",
     surf_setting="None",
@@ -343,14 +343,14 @@ def against_rt3(name, ws, aziorder, azimuths, ground, thermal, minimum):
 
 
 ws = workspace([rayleigh(), mie_drops()])
-ws.vdisort_settings_agendaSetup(scattering_setting="ScatteringSpecies", surf_setting="Thermal")
+ws.vdisort_settings_agendaSetup(scat_setting="ScatteringSpecies", surf_setting="Thermal")
 against_rt3("thermal", ws, 0, [0.0], A.polradtran.LambertianSurface(0.0), True, [1e-4, 0.0, 0.0])
 
 ws = workspace([rayleigh(), henyey_greenstein(), mie_drops()])
 sun(ws)
 ws.vdisort_settings_agendaSetup(
     layer_emission_setting="None",
-    scattering_setting="ScatteringSpecies",
+    scat_setting="ScatteringSpecies",
     space_setting="None",
     sun_setting="Sun",
     surf_setting="Lambertian",

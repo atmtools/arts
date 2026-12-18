@@ -234,7 +234,7 @@ void agenda_operators() {
         return arts::format("{0} = std::get<{1}>(std::move(_tup));\n ", v, stdr::distance(o.begin(), stdr::find(o, v)));
       });
 
-      const std::string op = ag.named_operator.empty() ? std::string(name + "Operator") : ag.named_operator;
+      const std::string op = ag.named_operator.empty() ? std::string(name + "Op") : ag.named_operator;
 
       arts::println(h,
                     R"(
@@ -249,19 +249,19 @@ using {0}
       const std::string spaces(5 + name.size() + 8 + 8, ' ');
 
       arts::print(cpp,
-                  R"(void {0}ExecuteOperator({1:,}{3}{2:,}, const {6}& {0}_operator) try {{
+                  R"(void {0}ExecuteOp({1:,}{3}{2:,}, const {6}& {0}_op) try {{
   ARTS_TIME_REPORT
   
-  auto _tup = {0}_operator({4:,});
+  auto _tup = {0}_op({4:,});
   {5} // end
 }}  ARTS_METHOD_ERROR_CATCH
 
-void {0}SetOperator(Agenda& {0}, const {6}& {0}_operator) {{
+void {0}SetOp(Agenda& {0}, const {6}& {0}_op) {{
   ARTS_TIME_REPORT
 
   AgendaCreator agenda("{0}");
-  agenda.add("{0}ExecuteOperator",
-             SetWsv{{"{0}_operator", {0}_operator}});
+  agenda.add("{0}ExecuteOp",
+             SetWsv{{"{0}_op", {0}_op}});
   {0} = std::move(agenda).finalize(false);
 }}
 

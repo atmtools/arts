@@ -3,6 +3,7 @@
 #include <debug.h>
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/array.h>
+#include <nanobind/stl/bind_vector.h>
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/unordered_map.h>
@@ -16,6 +17,7 @@
 
 #include "hpy_arts.h"
 #include "hpy_list_operator.h"
+#include "hpy_python_callable.h"
 
 namespace Python {
 void py_surf(py::module_ &m) try {
@@ -88,6 +90,78 @@ void py_surf(py::module_ &m) try {
           "month"_a = 0,
           "Read an original TELSEM2 monthly atlas file");
   generic_interface(telsem);
+
+  py::class_<Surf::ModelValues> smv(m, "SurfaceModelValues");
+  smv.doc() =
+      "The values of a model at points, and their Jacobians by its inputs if asked for, see *SurfaceModelField*";
+  generic_interface(smv);
+  smv.def(
+         "__init__",
+         [](Surf::ModelValues *x, Vector values, std::unordered_map<SurfaceKeyVal, Matrix> derivatives) {
+           new (x) Surf::ModelValues{.values = std::move(values), .derivatives = std::move(derivatives)};
+         },
+         "values"_a,
+         "derivatives"_a = std::unordered_map<SurfaceKeyVal, Matrix>{})
+      .def_rw("values", &Surf::ModelValues::values, "The value at each point.\n\n.. :class:`~pyarts3.arts.Vector`")
+      .def_rw("derivatives",
+              &Surf::ModelValues::derivatives,
+              "The Jacobian of the values by the stored values of each input, a row per point and a column per "
+              "stored value; empty if not asked for.\n\n.. :class:`dict`");
+
+  using surface_model_function = py::typed<py::callable, py::object(Vector, Vector, SurfaceField, bool)>;
+
+  py::class_<Surf::ModelField> smf(m, "SurfaceModelField");
+  generic_interface(smf);
+  smf.def(
+         "__init__",
+         [](Surf::ModelField *x, std::vector<SurfaceKeyVal> inputs, const surface_model_function &model) {
+           new (x) Surf::ModelField{
+               .inputs = std::move(inputs),
+               .model  = {[c = python_callable{model}](ConstVectorView     lat,
+                                                       ConstVectorView     lon,
+                                                       const SurfaceField &field,
+                                                       bool                derivatives) -> Surf::ModelValues {
+                 if (not derivatives)
+                   return {.values = c.call<Vector>(Vector{lat}, Vector{lon}, &field, false), .derivatives = {}};
+
+                 auto [values, d] = c.call<std::pair<Vector, std::unordered_map<SurfaceKeyVal, Matrix>>>(
+                     Vector{lat}, Vector{lon}, &field, true);
+                 return {.values = std::move(values), .derivatives = std::move(d)};
+               }}};
+         },
+         "inputs"_a,
+         "model"_a,
+         R"(Data that a model gives from the data of other keys of the field.
+
+The model must not read keys whose data is itself that of a model, and must not
+evaluate the whole field, as that evaluates the model again.
+
+Parameters
+----------
+inputs : list
+    The keys of the field whose data the model reads.
+model : Callable
+    ``model(lat, lon, field, derivatives)`` with the coordinates of the points, one
+    :class:`~pyarts3.arts.Vector` each, and the field.  It returns the values at the points.  If
+    ``derivatives`` is true, it returns ``(values, derivatives)`` from the same evaluation, where
+    ``derivatives`` is a dict with the Jacobian by each input, and by nothing else: a matrix with a
+    row per point and a column per stored value of the input.  The column of a stored value is
+    its index in the flattened data of the input, such as ``data.ravel()`` of a gridded field.
+)")
+      .def_rw(
+          "inputs", &Surf::ModelField::inputs, "The keys of the field whose data the model reads.\n\n.. :class:`list`")
+      .def(
+          "__call__",
+          [](const Surf::ModelField &self,
+             const Vector           &lat,
+             const Vector           &lon,
+             const SurfaceField     &field,
+             bool                    derivatives) { return self.model(lat, lon, field, derivatives); },
+          "lat"_a,
+          "lon"_a,
+          "field"_a,
+          "derivatives"_a = false,
+          "The values of the model at the points, and their derivatives if asked for");
 
   py::class_<Surf::Data> surfdata(m, "SurfaceData");
   surfdata.def(py::init_implicit<GeodeticField2>())
@@ -165,6 +239,12 @@ void py_surf(py::module_ &m) try {
       .def_prop_ro("data_type", &Surf::Data::data_type, "The data type\n\n.. :class:`~pyarts3.arts.String`");
   surfdata.doc() = "Surface data";
   py::implicitly_convertible<Surf::FunctionalData, Surf::Data>();
+  surfdata.def(
+      "__init__",
+      [](Surf::Data *a, const Surf::ModelField &model) { new (a) Surf::Data(Surf::FunctionalData{.f = model}); },
+      "model"_a,
+      "Initialize with the data of a model");
+  py::implicitly_convertible<Surf::ModelField, Surf::Data>();
   list_function_data(surfdata, std::type_identity<Surf::FunctionalData>{});
   py::implicitly_convertible<GriddedField2, Surf::Data>();
   generic_interface(surfdata);
@@ -178,6 +258,7 @@ void py_surf(py::module_ &m) try {
   generic_interface(spt);
   spt.def_rw("name", &SurfacePropertyTag::name, "Name of property\n\n.. :class:`~pyarts3.arts.String`");
   spt.def(py::init_implicit<String>());
+  spt.def("__hash__", [](const SurfacePropertyTag &x) { return std::hash<SurfacePropertyTag>{}(x); }, "Allows hashing");
 
   auto pnt = py::class_<SurfacePoint>(m, "SurfacePoint");
   generic_interface(pnt);
@@ -199,7 +280,15 @@ void py_surf(py::module_ &m) try {
               &SurfaceField::ellipsoid,
               "Ellipsoid parameters (semi-major axis, semi-minor axis)\n\n.. :class:`~pyarts3.arts.Vector2`");
   fld.def("keys", &SurfaceField::keys, "Available keys");
-  fld.def("single_value", &SurfaceField::single_value, "key"_a, "lat"_a, "lon"_a, "Get a single value at a position");
+  fld.def(
+      "single_value",
+      [](const SurfaceField &f, const SurfaceKeyVal &key, Numeric lat, Numeric lon) {
+        return f.single_value(key, lat, lon);
+      },
+      "key"_a,
+      "lat"_a,
+      "lon"_a,
+      "Get a single value at a position");
   generic_interface(fld);
 
   py::class_<SurfaceSpectralData> surfsd(m, "SurfaceSpectralData");
@@ -525,6 +614,84 @@ void py_surf(py::module_ &m) try {
   ssp.def("keys", &SubsurfacePoint::keys, "Available keys");
   generic_interface(ssp);
 
+  py::class_<Subsurface::ModelValues> ssmv(m, "SubsurfaceModelValues");
+  ssmv.doc() =
+      "The values of a model at points, and their Jacobians by its inputs if asked for, see *SubsurfaceModelField*";
+  generic_interface(ssmv);
+  ssmv.def(
+          "__init__",
+          [](Subsurface::ModelValues *x, Vector values, std::unordered_map<SubsurfaceKeyVal, Matrix> derivatives) {
+            new (x) Subsurface::ModelValues{.values = std::move(values), .derivatives = std::move(derivatives)};
+          },
+          "values"_a,
+          "derivatives"_a = std::unordered_map<SubsurfaceKeyVal, Matrix>{})
+      .def_rw(
+          "values", &Subsurface::ModelValues::values, "The value at each point.\n\n.. :class:`~pyarts3.arts.Vector`")
+      .def_rw("derivatives",
+              &Subsurface::ModelValues::derivatives,
+              "The Jacobian of the values by the stored values of each input, a row per point and a column per "
+              "stored value; empty if not asked for.\n\n.. :class:`dict`");
+
+  using subsurface_model_function = py::typed<py::callable, py::object(Vector, Vector, Vector, SubsurfaceField, bool)>;
+
+  py::class_<Subsurface::ModelField> ssmf(m, "SubsurfaceModelField");
+  generic_interface(ssmf);
+  ssmf.def(
+          "__init__",
+          [](Subsurface::ModelField *x, std::vector<SubsurfaceKeyVal> inputs, const subsurface_model_function &model) {
+            new (x) Subsurface::ModelField{
+                .inputs = std::move(inputs),
+                .model  = {[c = python_callable{model}](ConstVectorView        alt,
+                                                        ConstVectorView        lat,
+                                                        ConstVectorView        lon,
+                                                        const SubsurfaceField &field,
+                                                        bool                   derivatives) -> Subsurface::ModelValues {
+                  if (not derivatives)
+                    return {.values      = c.call<Vector>(Vector{alt}, Vector{lat}, Vector{lon}, &field, false),
+                            .derivatives = {}};
+
+                  auto [values, d] = c.call<std::pair<Vector, std::unordered_map<SubsurfaceKeyVal, Matrix>>>(
+                      Vector{alt}, Vector{lat}, Vector{lon}, &field, true);
+                  return {.values = std::move(values), .derivatives = std::move(d)};
+                }}};
+          },
+          "inputs"_a,
+          "model"_a,
+          R"(Data that a model gives from the data of other keys of the field.
+
+The model must not read keys whose data is itself that of a model, and must not
+evaluate the whole field, as that evaluates the model again.
+
+Parameters
+----------
+inputs : list
+    The keys of the field whose data the model reads.
+model : Callable
+    ``model(alt, lat, lon, field, derivatives)`` with the coordinates of the points, one
+    :class:`~pyarts3.arts.Vector` each, and the field.  It returns the values at the points.  If
+    ``derivatives`` is true, it returns ``(values, derivatives)`` from the same evaluation, where
+    ``derivatives`` is a dict with the Jacobian by each input, and by nothing else: a matrix with a
+    row per point and a column per stored value of the input.  The column of a stored value is
+    its index in the flattened data of the input, such as ``data.ravel()`` of a gridded field.
+)")
+      .def_rw("inputs",
+              &Subsurface::ModelField::inputs,
+              "The keys of the field whose data the model reads.\n\n.. :class:`list`")
+      .def(
+          "__call__",
+          [](const Subsurface::ModelField &self,
+             const Vector                 &alt,
+             const Vector                 &lat,
+             const Vector                 &lon,
+             const SubsurfaceField        &field,
+             bool                          derivatives) { return self.model(alt, lat, lon, field, derivatives); },
+          "alt"_a,
+          "lat"_a,
+          "lon"_a,
+          "field"_a,
+          "derivatives"_a = false,
+          "The values of the model at the points, and their derivatives if asked for");
+
   py::class_<SubsurfaceData> ssd(m, "SubsurfaceData");
   ssd.def(py::init_implicit<GeodeticField3>())
       .def(py::init_implicit<IrregularSphericalData3>())
@@ -600,6 +767,14 @@ void py_surf(py::module_ &m) try {
           "Get the weights of neighbors at a position")
       .def_prop_ro("data_type", &Subsurface::Data::data_type, "The data type\n\n.. :class:`~pyarts3.arts.String`");
   py::implicitly_convertible<Subsurface::FunctionalData, Subsurface::Data>();
+  ssd.def(
+      "__init__",
+      [](Subsurface::Data *a, const Subsurface::ModelField &model) {
+        new (a) Subsurface::Data(Subsurface::FunctionalData{.f = model});
+      },
+      "model"_a,
+      "Initialize with the data of a model");
+  py::implicitly_convertible<Subsurface::ModelField, Subsurface::Data>();
   list_function_data(ssd, std::type_identity<Subsurface::FunctionalData>{});
   py::implicitly_convertible<GriddedField3, Subsurface::Data>();
   generic_interface(ssd);

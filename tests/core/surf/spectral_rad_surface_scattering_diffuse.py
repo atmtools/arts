@@ -94,7 +94,7 @@ def setup_workspace_base(freq_grid, nza=5, za_max=85.0):
 
     # Agendas
     ws.spectral_rad_incoming_agendaSet(option="Emission")
-    ws.ray_path_observer_agendaSetGeometric()
+    ws.ray_path_obs_agendaSetGeometric()
 
     return ws
 
@@ -186,7 +186,7 @@ def test_spectral_rad_surface_scattering_diffuse_basic():
     ws = setup_workspace_base(freq_grid)
 
     add_surface_mask(ws, "lambertian")
-    ws.surface_models = create_surface_models(reflectivity=0.5)
+    ws.surf_models = create_surface_models(reflectivity=0.5)
 
     ws.spectral_radSurfaceScatteringInit()
     ws.spectral_radSurfaceScatteringDiffuse()
@@ -214,7 +214,7 @@ def test_spectral_rad_surface_scattering_diffuse_closed_form():
 
     set_cmb_incoming_agenda(ws)
     add_surface_mask(ws, "lambertian")
-    ws.surface_models = create_surface_models(reflectivity=1.0)
+    ws.surf_models = create_surface_models(reflectivity=1.0)
 
     frac = visible_weight_fraction(ws)
     assert np.isclose(frac, 1.0, rtol=1e-12, atol=0.0), \
@@ -248,7 +248,7 @@ def test_spectral_rad_surface_scattering_diffuse_tilted_subhorizon():
     ws1 = setup_workspace_base(freq_grid)
     set_cmb_incoming_agenda(ws1)
     add_surface_mask(ws1, "lambertian")
-    ws1.surface_models = create_surface_models(reflectivity=1.0)
+    ws1.surf_models = create_surface_models(reflectivity=1.0)
     ws1.spectral_radSurfaceScatteringInit()
     ws1.spectral_radSurfaceScatteringDiffuse()
     rad_flat = rad_array(ws1, len(freq_grid))
@@ -257,7 +257,7 @@ def test_spectral_rad_surface_scattering_diffuse_tilted_subhorizon():
     set_tilted_surface(ws2)
     set_cmb_incoming_agenda(ws2)
     add_surface_mask(ws2, "lambertian")
-    ws2.surface_models = create_surface_models(reflectivity=1.0)
+    ws2.surf_models = create_surface_models(reflectivity=1.0)
     ws2.spectral_radSurfaceScatteringInit()
     ws2.spectral_radSurfaceScatteringDiffuse()
     rad_diffuse = rad_array(ws2, len(freq_grid))
@@ -287,7 +287,7 @@ def test_spectral_rad_surface_scattering_diffuse_absorbing():
     ws = setup_workspace_base(freq_grid)
 
     add_surface_mask(ws, "lambertian")
-    ws.surface_models = create_surface_models(reflectivity=0.0)
+    ws.surf_models = create_surface_models(reflectivity=0.0)
 
     ws.spectral_radSurfaceScatteringInit()
     ws.spectral_radSurfaceScatteringDiffuse()
@@ -322,14 +322,14 @@ def test_spectral_rad_surface_scattering_diffuse_reflector():
 
     ws1 = setup_workspace_base(freq_grid)
     add_surface_mask(ws1, "lambertian")
-    ws1.surface_models = create_surface_models(reflectivity=0.0)
+    ws1.surf_models = create_surface_models(reflectivity=0.0)
     ws1.spectral_radSurfaceScatteringInit()
     ws1.spectral_radSurfaceScatteringDiffuse()
     rad_absorbing = rad_array(ws1, len(freq_grid))
 
     ws2 = setup_workspace_base(freq_grid)
     add_surface_mask(ws2, "lambertian")
-    ws2.surface_models = create_surface_models(reflectivity=1.0)
+    ws2.surf_models = create_surface_models(reflectivity=1.0)
     ws2.spectral_radSurfaceScatteringInit()
     ws2.spectral_radSurfaceScatteringDiffuse()
     rad_reflector = rad_array(ws2, len(freq_grid))
@@ -359,16 +359,16 @@ def test_spectral_rad_surface_scattering_diffuse_jacobian():
     x_size = ws.jac_targets.x_size()
 
     add_surface_mask(ws, "lambertian")
-    ws.surface_models = create_surface_models(reflectivity=0.5)
+    ws.surf_models = create_surface_models(reflectivity=0.5)
 
     ws.spectral_radSurfaceScatteringInit()
     ws.spectral_radSurfaceScatteringDiffuse()
 
     jac_array = np.array(ws.spectral_rad_jac)
-    assert jac_array.shape[0] == x_size, \
-        f"Jacobian first dimension mismatch: {jac_array.shape[0]} != {x_size}"
-    assert jac_array.shape[1] == len(freq_grid), \
-        f"Jacobian second dimension mismatch: {jac_array.shape[1]} != {len(freq_grid)}"
+    assert jac_array.shape[0] == len(freq_grid), \
+        f"Jacobian first dimension mismatch: {jac_array.shape[0]} != {len(freq_grid)}"
+    assert jac_array.shape[1] == x_size, \
+        f"Jacobian second dimension mismatch: {jac_array.shape[1]} != {x_size}"
 
     assert np.all(np.isfinite(jac_array)), "Jacobian contains non-finite values"
 
@@ -388,7 +388,7 @@ def test_spectral_rad_surface_scattering_diffuse_unusable_sun():
     freq_grid = [10e9, 100e9, 183e9]
     ws = setup_workspace_base(freq_grid)
     add_surface_mask(ws, "lambertian")
-    ws.surface_models = create_surface_models(reflectivity=0.5)
+    ws.surf_models = create_surface_models(reflectivity=0.5)
 
     unusable_suns = [make_sun(100.0, 0.0),
                      make_sun(0.0, 400.0),
@@ -419,7 +419,7 @@ def test_spectral_rad_surface_scattering_diffuse_weight_mismatch():
     freq_grid = [10e9, 100e9, 183e9]
     ws = setup_workspace_base(freq_grid)
     add_surface_mask(ws, "lambertian")
-    ws.surface_models = create_surface_models(reflectivity=0.5)
+    ws.surf_models = create_surface_models(reflectivity=0.5)
 
     ws.zen_grid = arts.ZenGrid([0.0, 45.0])
     ws.az_grid = arts.AziGrid([0.0])

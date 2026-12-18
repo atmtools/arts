@@ -184,7 +184,7 @@ Optics optics(const ArrayOfPropagationPathPoint& path,
         std::make_shared<scattering::ZenithAngleGrid>(scattering::IrregularZenithAngleGrid(receive_za));
 
     const auto& spectral_point = spectral_path[ip];
-    const auto bulk_out =
+    const auto  bulk_out =
         scattering_species.aro_gridded(atm_path[ip], spectral_point, freq_grid, transmit_za, delta_aa, receive_za_grid);
     const auto bulk_ret = scattering_species.aro_gridded(
         atm_path[ip], spectral_point, freq_grid, receive_za, Vector{0.0}, transmit_za_grid);

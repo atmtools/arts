@@ -47,7 +47,7 @@ def test_models():
         "disort_settingsSurfaceHapkeSpectral",
         opposition_amplitude=[0.9, 1.1],
         opposition_width=[0.05, 0.07],
-        single_scattering_albedo=[0.5, 0.7],
+        single_scat_albedo=[0.5, 0.7],
     )
     configure("disort_settingsSurfaceCoxMunk", shadowing=0)
     configure("disort_settingsSurfaceCoxMunk", shadowing=1)
@@ -75,7 +75,7 @@ def test_spectral_length_check():
             "disort_settingsSurfaceHapkeSpectral",
             opposition_amplitude=[1.0, 1.0],
             opposition_width=[0.06, 0.06],
-            single_scattering_albedo=[0.5],
+            single_scat_albedo=[0.5],
         )
     except RuntimeError:
         pass

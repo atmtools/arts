@@ -86,7 +86,7 @@ void test_rayleigh() {
 
   const auto q = polradtran::get_quadrature(8, polradtran::quadrature_type::double_gauss);
   Vector     mu(q.mu.size() + 2);
-  std::ranges::copy(q.mu, mu.begin());
+  stdr::copy(q.mu, mu.begin());
   mu[q.mu.size()]     = 0.35;
   mu[q.mu.size() + 1] = 1.0;
   const Index n       = static_cast<Index>(mu.size());
@@ -170,7 +170,7 @@ void test_forward_peaked_hg() {
   const auto atm = air(8e4, 260.0);
   const auto q   = polradtran::get_quadrature(8, polradtran::quadrature_type::double_gauss);
   Vector     mu(q.mu.size() + 1);
-  std::ranges::copy(q.mu, mu.begin());
+  stdr::copy(q.mu, mu.begin());
   mu[q.mu.size()]     = 1.0;
   const Index   n     = static_cast<Index>(mu.size());
   const Numeric sigma = 0.9e-4;
@@ -275,7 +275,7 @@ void test_path() {
   // Layer 1 is the mean of levels 1 and 2
   const auto q = polradtran::get_quadrature(6, polradtran::quadrature_type::double_gauss);
   Vector     mu(7);
-  std::ranges::copy(q.mu, mu.begin());
+  stdr::copy(q.mu, mu.begin());
   mu[6]        = 1.0;
   const auto a = rt4::scattering_optics(species, d.atm_path[1], AtmSpectralPoint{}, 89e9, mu, 2);
   const auto b = rt4::scattering_optics(species, d.atm_path[2], AtmSpectralPoint{}, 89e9, mu, 2);

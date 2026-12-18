@@ -57,9 +57,9 @@ ws.spectral_propmat_agendaAuto()
 ws.atm_fieldInit(toa=SUMMIT + 1000.0)
 ws.max_stepsize = 10e3
 
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_transform_operator = "Tb"
+ws.spectral_rad_transform_op = "Tb"
 
 # %% The camera, looking at the middle of the mountain
 

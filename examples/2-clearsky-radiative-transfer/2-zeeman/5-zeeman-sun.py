@@ -37,9 +37,9 @@ ws.sunBlackbody()
 ws.suns = [ws.sun]
 
 # %% Checks and settings
-ws.spectral_rad_transform_operator = "Tb"
+ws.spectral_rad_transform_op = "Tb"
 ws.spectral_rad_space_agendaSet(option="SunOrCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
 
 # %% Core calculations
 pos = [90e3, 0, 0]

@@ -121,7 +121,7 @@ Adding a new scattering model
 4. Register a ``py::class_`` in ``py_surface_scattering.cpp`` and call
    ``generic_interface(…)`` on it — the nanobind variant caster converts only
    registered alternatives, so an unregistered model cannot be passed to
-   ``surface_models.add``.
+   ``surf_models.add``.
 5. Rebuild.  The model is immediately usable from Python; add a per-model unit
    test under ``tests/core/surf/``.
 
@@ -154,14 +154,14 @@ implemented in ``src/m_surface.cc``:
      - ``angle_cut`` (0.0), ``refinement`` (1), ``include_emission`` (1)
 
 All scattering methods read ``freq_grid``, ``atm_field``, ``surf_field``,
-``subsurf_field``, ``surface_models``, ``jac_targets``, ``ray_point``,
+``subsurf_field``, ``surf_models``, ``jac_targets``, ``ray_point``,
 ``suns``, and both sub-agendas; the ``Direct`` methods additionally require
-``ray_path_observer_agenda`` for the refraction-aware sun-path search (the
+``ray_path_obs_agenda`` for the refraction-aware sun-path search (the
 same iterative solver as ``sun_pathFromObserverAgenda`` with ``just_hit = 1``;
 ``angle_cut`` and ``refinement`` are its control parameters).
 
 The predefined agenda options are assembled in
-``get_spectral_rad_surface_agenda`` in ``src/workspace_agenda_creator.cpp``:
+``get_spectral_rad_surf_agenda`` in ``src/workspace_agenda_creator.cpp``:
 
 - ``SurfaceScatteringModel``: Init, then Diffuse and Specular with
   ``SetWsv("exclude_suns", Index{1})``, then DiffuseDirect and SpecularDirect

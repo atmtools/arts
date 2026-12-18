@@ -63,6 +63,19 @@ int arts_omp_get_thread_num() {
   return thread_num;
 }
 
+//! Wrapper for omp_get_num_threads.
+/*!
+  This wrapper works with and without OMP support.
+  \return The number of threads of the current team, or 1 without OMP.
+*/
+int arts_omp_get_num_threads() {
+#ifdef _OPENMP
+  return omp_get_num_threads();
+#else
+  return 1;
+#endif
+}
+
 void arts_omp_set_num_threads(int i [[maybe_unused]]) {
 #ifdef _OPENMP
   omp_set_num_threads(i);

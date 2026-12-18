@@ -343,7 +343,7 @@ std::array<Index, 2> BlockMatrix::shape() const {
 //------------------------------------------------------------------------------
 // Correlations
 //------------------------------------------------------------------------------
-void mult(StridedMatrixView C, StridedConstMatrixView A, const Block &B) {
+void mult_add(StridedMatrixView C, StridedConstMatrixView A, const Block &B) {
   assert(B.not_null());
 
   StridedMatrixView      CView(C[joker, B.get_column_range()]);
@@ -355,25 +355,23 @@ void mult(StridedMatrixView C, StridedConstMatrixView A, const Block &B) {
   std::tie(i, j) = B.get_indices();
 
   if (B.is_dense()) {
-    mult(CView, AView, B.get_dense());
+    mult(CView, AView, B.get_dense(), 1.0, 1.0);
   } else {
-    mult(CView, AView, B.get_sparse());
+    mult(CView, AView, B.get_sparse(), 1.0, 1.0);
   }
 
   // Only upper blocks are stored, so if the correlation is between different RQs
   // we also need to account for the implicit lower block.
   if (i != j) {
     if (B.is_dense()) {
-      mult(CTView, ATView, transpose(B.get_dense()));
+      mult(CTView, ATView, transpose(B.get_dense()), 1.0, 1.0);
     } else {
-      Matrix D(CTView.ncols(), CTView.nrows());
-      mult(D, B.get_sparse(), transpose(ATView));
-      CTView += transpose(D);
+      mult(transpose(CTView), B.get_sparse(), transpose(ATView), 1.0, 1.0);
     }
   }
 }
 
-void mult(StridedMatrixView C, const Block &A, StridedConstMatrixView B) {
+void mult_add(StridedMatrixView C, const Block &A, StridedConstMatrixView B) {
   assert(A.not_null());
 
   StridedMatrixView      CView(C[A.get_row_range(), joker]);
@@ -382,9 +380,9 @@ void mult(StridedMatrixView C, const Block &A, StridedConstMatrixView B) {
   StridedConstMatrixView BTView(B[A.get_row_range(), joker]);
 
   if (A.is_dense()) {
-    mult(CView, A.get_dense(), BView);
+    mult(CView, A.get_dense(), BView, 1.0, 1.0);
   } else {
-    mult(CView, A.get_sparse(), BView);
+    mult(CView, A.get_sparse(), BView, 1.0, 1.0);
   }
 
   Index i, j;
@@ -394,23 +392,21 @@ void mult(StridedMatrixView C, const Block &A, StridedConstMatrixView B) {
   // we also need to account for the implicit lower block.
   if (i != j) {
     if (A.is_dense()) {
-      mult(CTView, transpose(A.get_dense()), BTView);
+      mult(CTView, transpose(A.get_dense()), BTView, 1.0, 1.0);
     } else {
-      Matrix D(CTView.ncols(), CTView.nrows());
-      mult(D, transpose(BTView), A.get_sparse());
-      CTView += transpose(D);
+      mult(transpose(CTView), transpose(BTView), A.get_sparse(), 1.0, 1.0);
     }
   }
 }
 
-void mult(StridedVectorView w, const Block &A, StridedConstVectorView v) {
+void mult_add(StridedVectorView w, const Block &A, StridedConstVectorView v) {
   StridedVectorView      wview(w[A.get_row_range()]), wtview(w[A.get_column_range()]);
   StridedConstVectorView vview(v[A.get_column_range()]), vtview(v[A.get_row_range()]);
 
   if (A.is_dense()) {
-    mult(wview, A.get_dense(), vview);
+    mult(wview, A.get_dense(), vview, 1.0, 1.0);
   } else {
-    mult(wview, A.get_sparse(), vview);
+    mult(wview, A.get_sparse(), vview, 1.0, 1.0);
   }
 
   Index i, j;
@@ -418,9 +414,9 @@ void mult(StridedVectorView w, const Block &A, StridedConstVectorView v) {
 
   if (i != j) {
     if (A.is_dense()) {
-      mult(wtview, transpose(A.get_dense()), vtview);
+      mult(wtview, transpose(A.get_dense()), vtview, 1.0, 1.0);
     } else {
-      transpose_mult(wtview, A.get_sparse(), vtview);
+      transpose_mult(wtview, A.get_sparse(), vtview, 1.0, 1.0);
     }
   }
 }
@@ -1099,12 +1095,7 @@ void mult(StridedMatrixView C, StridedConstMatrixView A, const CovarianceMatrix 
     return;
   }
   C = 0.0;
-  Matrix T(C);
-  for (const Block &c : B.correlations_) {
-    T = 0.0;
-    mult(T, A, c);
-    C += T;
-  }
+  for (const Block &c : B.correlations_) mult_add(C, A, c);
 }
 
 void mult(StridedMatrixView C, const CovarianceMatrix &A, StridedConstMatrixView B) {
@@ -1114,46 +1105,26 @@ void mult(StridedMatrixView C, const CovarianceMatrix &A, StridedConstMatrixView
     return;
   }
   C = 0.0;
-  Matrix T(C);
-  for (const Block &c : A.correlations_) {
-    T = 0.0;
-    mult(T, c, B);
-    C += T;
-  }
+  for (const Block &c : A.correlations_) mult_add(C, c, B);
 }
 
 void mult(StridedVectorView w, const CovarianceMatrix &A, StridedConstVectorView v) {
   w = 0.0;
-  Vector t(w);
-  for (const Block &c : A.correlations_) {
-    t = 0.0;
-    mult(t, c, v);
-    w += t;
-  }
+  for (const Block &c : A.correlations_) mult_add(w, c, v);
 }
 
 void mult_inv(StridedMatrixView C, StridedConstMatrixView A, const CovarianceMatrix &B) {
   if (B.solve_components(transpose(C), transpose(A))) return;
   B.compute_inverse();
   C = 0.0;
-  Matrix T(C);
-  for (const Block &c : B.inverses_) {
-    T = 0.0;
-    mult(T, A, c);
-    C += T;
-  }
+  for (const Block &c : B.inverses_) mult_add(C, A, c);
 }
 
 void mult_inv(StridedMatrixView C, const CovarianceMatrix &A, StridedConstMatrixView B) {
   if (A.solve_components(C, B)) return;
   A.compute_inverse();
   C = 0.0;
-  Matrix T(C);
-  for (const Block &c : A.inverses_) {
-    T = 0.0;
-    mult(T, c, B);
-    C += T;
-  }
+  for (const Block &c : A.inverses_) mult_add(C, c, B);
 }
 
 void solve(StridedVectorView w, const CovarianceMatrix &A, StridedConstVectorView v) {
@@ -1166,12 +1137,7 @@ void solve(StridedVectorView w, const CovarianceMatrix &A, StridedConstVectorVie
   }
   A.compute_inverse();
   w = 0.0;
-  Vector t(w);
-  for (const Block &c : A.inverses_) {
-    t = 0.0;
-    mult(t, c, v);
-    w += t;
-  }
+  for (const Block &c : A.inverses_) mult_add(w, c, v);
 }
 
 StridedMatrixView operator+=(StridedMatrixView A, const CovarianceMatrix &B) {

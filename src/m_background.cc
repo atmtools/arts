@@ -17,7 +17,7 @@ void spectral_rad_bkgAgendasAtEndOfPath(const Workspace&            ws,
                                         const SurfaceField&         surf_field,
                                         const SubsurfaceField&      subsurf_field,
                                         const Agenda&               spectral_rad_space_agenda,
-                                        const Agenda&               spectral_rad_surface_agenda) try {
+                                        const Agenda&               spectral_rad_surf_agenda) try {
   ARTS_TIME_REPORT
 
   using enum PathPositionType;
@@ -29,15 +29,15 @@ void spectral_rad_bkgAgendasAtEndOfPath(const Workspace&            ws,
           ws, spectral_rad_bkg, spectral_rad_bkg_jac, freq_grid, jac_targets, ray_point, spectral_rad_space_agenda);
       break;
     case surface:
-      spectral_rad_surface_agendaExecute(ws,
-                                         spectral_rad_bkg,
-                                         spectral_rad_bkg_jac,
-                                         freq_grid,
-                                         jac_targets,
-                                         ray_point,
-                                         surf_field,
-                                         subsurf_field,
-                                         spectral_rad_surface_agenda);
+      spectral_rad_surf_agendaExecute(ws,
+                                      spectral_rad_bkg,
+                                      spectral_rad_bkg_jac,
+                                      freq_grid,
+                                      jac_targets,
+                                      ray_point,
+                                      surf_field,
+                                      subsurf_field,
+                                      spectral_rad_surf_agenda);
       break;
   }
 }
@@ -101,28 +101,30 @@ void spectral_radSurfaceBlackbody(StokvecVector&              spectral_rad,
 
   if (not surf_field.contains(key)) arts::user_error("Surface field does not contain temperature");
 
-  const auto t = surf_field.single_value(key, ray_point.pos[1], ray_point.pos[2]);
-  spectral_rad = from_temp(freq_grid, t);
+  const Numeric lat = ray_point.pos[1], lon = ray_point.pos[2];
 
   spectral_rad_jacEmpty(spectral_rad_jac, freq_grid, jac_targets);
 
-  std::vector<std::pair<Index, Numeric>> weights;
-  for (auto& target : jac_targets.surf) {
-    if (target.type == SurfaceKey::t) {
-      const auto& data = surf_field[target.type];
+  if (jac_targets.find(SurfaceKeyVal{key}) == jac_targets.surf.end()) {
+    spectral_rad = from_temp(freq_grid, surf_field.single_value(key, lat, lon));
+    return;
+  }
 
-      data.flat_weight(weights, ray_point.pos[1], ray_point.pos[2]);
+  // The derivatives of the temperature, by its stored values or, for the data of a model, by those of its inputs
+  SurfaceKeyedFlatWeights derivatives;
+  const Numeric           t = surf_field.single_value(derivatives, key, lat, lon);
+  spectral_rad              = from_temp(freq_grid, t);
 
-      for (Size i = 0; i < freq_grid.size(); i++) {
-        const Numeric dBdt = dplanck_dt(freq_grid[i], t);
-        for (const auto& w : weights) { spectral_rad_jac[w.first + target.x_start, i] += w.second * Stokvec{dBdt}; }
-      }
-    }
+  FlatWeights weights;
+  jac_targets.state_weights(weights, derivatives);
+  for (Size i = 0; i < freq_grid.size(); i++) {
+    const Numeric dBdt = dplanck_dt(freq_grid[i], t);
+    for (const auto& [j, w] : weights) spectral_rad_jac[i, j] += w * Stokvec{dBdt};
   }
 }
 
 void spectral_radDefaultTransmission(StokvecVector&         spectral_rad,
-                                     StokvecMatrix&         spectral_rad_bkg,
+                                     StokvecMatrix&         spectral_rad_jac,
                                      const AscendingGrid&   freq_grid,
                                      const JacobianTargets& jac_targets) {
   ARTS_TIME_REPORT
@@ -130,8 +132,8 @@ void spectral_radDefaultTransmission(StokvecVector&         spectral_rad,
   const Index nf = freq_grid.size();
   const Index nq = jac_targets.x_size();
 
-  spectral_rad_bkg.resize(nq, nf);
-  spectral_rad_bkg = 0.0;
+  spectral_rad_jac.resize(nf, nq);
+  spectral_rad_jac = 0.0;
 
   spectral_rad.resize(nf);
   spectral_rad = 1;

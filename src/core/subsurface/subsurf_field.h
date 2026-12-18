@@ -1,8 +1,9 @@
 #pragma once
 
 #include <enumsInterpolationExtrapolation.h>
-#include <field_concepts.h>
 #include <enumsSubsurfaceKey.h>
+#include <field_concepts.h>
+#include <field_model.h>
 #include <irregular_spherical_grid.h>
 #include <matpack.h>
 #include <operators.h>
@@ -85,9 +86,26 @@ struct Point {
   [[nodiscard]] std::vector<KeyVal> keys() const;
 };
 
+//! The derivative of a value at a point with respect to stored values: their key, flat index into its flat_view(), and weight
+using KeyedFlatWeights = field_model::KeyedFlatWeights<KeyVal>;
+
+//! The values of a model at points, and their Jacobians by its inputs if asked for, see ModelField
+struct ModelValues {
+  //! The value at each point
+  Vector values;
+
+  //! The Jacobian of the values by the stored values of each input, a row per point and a column per stored value of
+  //! its data, see Data::flat_view(); empty if not asked for
+  std::unordered_map<KeyVal, Matrix> derivatives;
+};
+
+//! Data that a model gives from the data of other keys of the field, model(alt, lat, lon, field, derivatives)
+using ModelField =
+    field_model::ModelField<KeyVal, SubsurfaceModelOperator, ConstVectorView, ConstVectorView, ConstVectorView>;
+
 using FunctionalDataNumeric = ternary::Geodetic3FunctionalNumeric;
 using FunctionalData        = Geodetic3Operator;
-using FieldData      = std::variant<GeodeticField3, IrregularSphericalData3, Numeric, FunctionalData>;
+using FieldData             = std::variant<GeodeticField3, IrregularSphericalData3, Numeric, FunctionalData>;
 
 template <typename T>
 concept isGeodeticField3 = std::is_same_v<std::remove_cvref_t<T>, GeodeticField3>;
@@ -164,7 +182,10 @@ struct Data {
    *
    * weights is resized to the points, and each list cleared first, so a caller reuses its allocations.
    */
-  void flat_weight(std::vector<FlatWeights> &weights, ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const;
+  void flat_weight(std::vector<FlatWeights> &weights,
+                   ConstVectorView           alt,
+                   ConstVectorView           lat,
+                   ConstVectorView           lon) const;
 
   //! Flat weights for the positions in the subsurface, into weights, which is cleared first to reuse its allocation
   void flat_weight(FlatWeights &weights, const Numeric alt, const Numeric lat, const Numeric lon) const;
@@ -173,6 +194,9 @@ struct Data {
 
   [[nodiscard]] bool ok() const;
 };
+
+//! The model of the data, if it is the data of a model, else nullptr
+[[nodiscard]] const ModelField *model_of(const Data &data);
 
 //! The subsurface; its vertical coordinate is the altitude relative to the local surface, 0 there and negative below
 struct Field final {
@@ -215,11 +239,15 @@ struct Field final {
 };
 }  // namespace Subsurface
 
-using SubsurfaceField        = Subsurface::Field;
-using SubsurfacePoint        = Subsurface::Point;
-using SubsurfaceData         = Subsurface::Data;
-using SubsurfaceKeyVal       = Subsurface::KeyVal;
-using ArrayOfSubsurfacePoint = Array<SubsurfacePoint>;
+using SubsurfaceField      = Subsurface::Field;
+using SubsurfacePoint      = Subsurface::Point;
+using SubsurfaceData       = Subsurface::Data;
+using SubsurfaceKeyVal     = Subsurface::KeyVal;
+using SubsurfaceModelField = Subsurface::ModelField;
+
+using SubsurfaceKeyedFlatWeights        = Subsurface::KeyedFlatWeights;
+using ArrayOfSubsurfaceKeyedFlatWeights = Array<SubsurfaceKeyedFlatWeights>;
+using ArrayOfSubsurfacePoint            = Array<SubsurfacePoint>;
 
 template <> struct std::formatter<SubsurfacePropertyTag> {
   format_tags tags;

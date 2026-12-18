@@ -32,7 +32,7 @@ void spectral_rad_pathClearskyEmission(const Workspace&                   ws,
                                        const Agenda&                      spectral_propmat_agenda,
                                        const ArrayOfPropagationPathPoint& ray_path,
                                        const Agenda&                      spectral_rad_space_agenda,
-                                       const Agenda&                      spectral_rad_surface_agenda,
+                                       const Agenda&                      spectral_rad_surf_agenda,
                                        const SurfaceField&                surf_field,
                                        const SubsurfaceField&             subsurf_field,
                                        const TransmittanceOption&         rte_option) try {
@@ -51,7 +51,7 @@ void spectral_rad_pathClearskyEmission(const Workspace&                   ws,
                                      surf_field,
                                      subsurf_field,
                                      spectral_rad_space_agenda,
-                                     spectral_rad_surface_agenda);
+                                     spectral_rad_surf_agenda);
   ArrayOfAtmPoint atm_path;
   atm_pathFromPath(atm_path, ray_path, atm_field);
   ArrayOfAscendingGrid freq_grid_path;
@@ -83,7 +83,7 @@ void spectral_flux_profileFromPathField(const Workspace&                        
                                         const AtmField&                           atm_field,
                                         const Agenda&                             spectral_propmat_agenda,
                                         const Agenda&                             spectral_rad_space_agenda,
-                                        const Agenda&                             spectral_rad_surface_agenda,
+                                        const Agenda&                             spectral_rad_surf_agenda,
                                         const SurfaceField&                       surf_field,
                                         const SubsurfaceField&                    subsurf_field,
                                         const AscendingGrid&                      freq_grid,
@@ -111,7 +111,7 @@ void spectral_flux_profileFromPathField(const Workspace&                        
                                         spectral_propmat_agenda,
                                         ray_path_field[n],
                                         spectral_rad_space_agenda,
-                                        spectral_rad_surface_agenda,
+                                        spectral_rad_surf_agenda,
                                         surf_field,
                                         subsurf_field,
                                         rte_option);

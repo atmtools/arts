@@ -15,15 +15,15 @@
 
 #include "workspace_class.h"
 
-void spectral_rad_operatorClearsky1D(const Workspace&          ws,
-                                     SpectralRadianceOperator& spectral_rad_operator,
-                                     const AtmField&           atm_field,
-                                     const SurfaceField&       surf_field,
-                                     const AscendingGrid&      alt_grid,
-                                     const Numeric&            latitude,
-                                     const Numeric&            longitude,
-                                     const Numeric&            cia_extrapolation,
-                                     const Index&              cia_robust) {
+void spectral_rad_opClearsky1D(const Workspace&          ws,
+                               SpectralRadianceOperator& spectral_rad_op,
+                               const AtmField&           atm_field,
+                               const SurfaceField&       surf_field,
+                               const AscendingGrid&      alt_grid,
+                               const Numeric&            latitude,
+                               const Numeric&            longitude,
+                               const Numeric&            cia_extrapolation,
+                               const Index&              cia_robust) {
   ARTS_TIME_REPORT
 
   if (alt_grid.size() < 2) arts::user_error("Must have some type of path");
@@ -43,29 +43,29 @@ void spectral_rad_operatorClearsky1D(const Workspace&          ws,
   auto xsec   = ws.wsv_and_contains(xsec_str) ? ws.share(xsec_str).share<xsec_t>() : std::shared_ptr<xsec_t>{};
   auto predef = ws.wsv_and_contains(predef_str) ? ws.share(predef_str).share<predef_t>() : std::shared_ptr<predef_t>{};
 
-  spectral_rad_operator = SpectralRadianceOperator(alt_grid,
-                                                   Vector{latitude},
-                                                   Vector{longitude},
-                                                   atm_field,
-                                                   surf_field,
-                                                   lines,
-                                                   cia,
-                                                   xsec,
-                                                   predef,
-                                                   cia_extrapolation,
-                                                   cia_robust);
+  spectral_rad_op = SpectralRadianceOperator(alt_grid,
+                                             Vector{latitude},
+                                             Vector{longitude},
+                                             atm_field,
+                                             surf_field,
+                                             lines,
+                                             cia,
+                                             xsec,
+                                             predef,
+                                             cia_extrapolation,
+                                             cia_robust);
 }
 
 void spectral_rad_fieldFromOperatorPlanarGeometric(GriddedSpectralField6&          spectral_rad_field,
-                                                   const SpectralRadianceOperator& spectral_rad_operator,
+                                                   const SpectralRadianceOperator& spectral_rad_op,
                                                    const AscendingGrid&            freq_grid,
                                                    const ZenGrid&                  zen_grid,
                                                    const AziGrid&                  azi_grid) {
   ARTS_TIME_REPORT
 
-  const AscendingGrid& alt_grid = spectral_rad_operator.altitude();
-  const LatGrid&       lat_grid = spectral_rad_operator.latitude();
-  const LonGrid&       lon_grid = spectral_rad_operator.longitude();
+  const AscendingGrid& alt_grid = spectral_rad_op.altitude();
+  const LatGrid&       lat_grid = spectral_rad_op.latitude();
+  const LonGrid&       lon_grid = spectral_rad_op.longitude();
 
   const Index nza   = zen_grid.size();
   const Index naa   = azi_grid.size();
@@ -89,8 +89,8 @@ void spectral_rad_fieldFromOperatorPlanarGeometric(GriddedSpectralField6&       
   const Numeric lat      = lat_grid[0];
   const Numeric lon      = lon_grid[0];
 
-  const std::vector<fwd::path> upwards   = spectral_rad_operator.geometric_planar({alt_low, lat, lon}, {180, 0});
-  const std::vector<fwd::path> downwards = spectral_rad_operator.geometric_planar({alt_high, lat, lon}, {0, 0});
+  const std::vector<fwd::path> upwards   = spectral_rad_op.geometric_planar({alt_low, lat, lon}, {180, 0});
+  const std::vector<fwd::path> downwards = spectral_rad_op.geometric_planar({alt_high, lat, lon}, {0, 0});
 
   const auto pathstep = [&upwards, &downwards](const Numeric za, const Numeric az) {
     auto          path = (za > 90.0) ? upwards : downwards;
@@ -103,13 +103,12 @@ void spectral_rad_fieldFromOperatorPlanarGeometric(GriddedSpectralField6&       
     return path;
   };
 
-  const auto freqstep = [&spectral_rad_operator](
-                            const Numeric freq, const Numeric za, const std::vector<fwd::path>& path) {
+  const auto freqstep = [&spectral_rad_op](const Numeric freq, const Numeric za, const std::vector<fwd::path>& path) {
     StokvecVector srad;
     if (za < 90.0) {
-      srad = spectral_rad_operator(freq, path, SpectralRadianceOperator::as_vector{});
+      srad = spectral_rad_op(freq, path, SpectralRadianceOperator::as_vector{});
     } else {
-      srad = spectral_rad_operator(freq, path, SpectralRadianceOperator::as_vector{});
+      srad = spectral_rad_op(freq, path, SpectralRadianceOperator::as_vector{});
       stdr::reverse(srad);
     }
     return srad;
@@ -148,16 +147,16 @@ void spectral_rad_fieldFromOperatorPlanarGeometric(GriddedSpectralField6&       
 
 void spectral_rad_fieldFromOperatorPath(const Workspace&                ws,
                                         GriddedSpectralField6&          spectral_rad_field,
-                                        const SpectralRadianceOperator& spectral_rad_operator,
-                                        const Agenda&                   ray_path_observer_agenda,
+                                        const SpectralRadianceOperator& spectral_rad_op,
+                                        const Agenda&                   ray_path_obs_agenda,
                                         const AscendingGrid&            freq_grid,
                                         const ZenGrid&                  zen_grid,
                                         const AziGrid&                  azi_grid) {
   ARTS_TIME_REPORT
 
-  const AscendingGrid& alt_grid = spectral_rad_operator.altitude();
-  const LatGrid&       lat_grid = spectral_rad_operator.latitude();
-  const LonGrid&       lon_grid = spectral_rad_operator.longitude();
+  const AscendingGrid& alt_grid = spectral_rad_op.altitude();
+  const LatGrid&       lat_grid = spectral_rad_op.latitude();
+  const LonGrid&       lon_grid = spectral_rad_op.longitude();
 
   const Index nza   = zen_grid.size();
   const Index naa   = azi_grid.size();
@@ -179,15 +178,15 @@ void spectral_rad_fieldFromOperatorPath(const Workspace&                ws,
           for (Index iza = 0; iza < nza; ++iza) {
             for (Index iaa = 0; iaa < naa; ++iaa) {
               ArrayOfPropagationPathPoint ray_path;
-              ray_path_observer_agendaExecute(ws,
-                                              ray_path,
-                                              {alt_grid[ialt], lat_grid[ilat], lon_grid[ilon]},
-                                              {zen_grid[iza], azi_grid[iaa]},
-                                              ray_path_observer_agenda);
+              ray_path_obs_agendaExecute(ws,
+                                         ray_path,
+                                         {alt_grid[ialt], lat_grid[ilat], lon_grid[ilon]},
+                                         {zen_grid[iza], azi_grid[iaa]},
+                                         ray_path_obs_agenda);
               stdr::transform(freq_grid,
                               spectral_rad_field[ialt, ilat, ilon, iza, iaa, joker].begin(),
-                              [path = spectral_rad_operator.from_path(ray_path), &spectral_rad_operator](Numeric f) {
-                                return spectral_rad_operator(f, path);
+                              [path = spectral_rad_op.from_path(ray_path), &spectral_rad_op](Numeric f) {
+                                return spectral_rad_op(f, path);
                               });
             }
           }
@@ -205,15 +204,15 @@ void spectral_rad_fieldFromOperatorPath(const Workspace&                ws,
             for (Index iaa = 0; iaa < naa; ++iaa) {
               try {
                 ArrayOfPropagationPathPoint ray_path;
-                ray_path_observer_agendaExecute(ws,
-                                                ray_path,
-                                                {alt_grid[ialt], lat_grid[ilat], lon_grid[ilon]},
-                                                {zen_grid[iza], azi_grid[iaa]},
-                                                ray_path_observer_agenda);
+                ray_path_obs_agendaExecute(ws,
+                                           ray_path,
+                                           {alt_grid[ialt], lat_grid[ilat], lon_grid[ilon]},
+                                           {zen_grid[iza], azi_grid[iaa]},
+                                           ray_path_obs_agenda);
                 stdr::transform(freq_grid,
                                 spectral_rad_field[ialt, ilat, ilon, iza, iaa, joker].begin(),
-                                [path = spectral_rad_operator.from_path(ray_path), &spectral_rad_operator](Numeric f) {
-                                  return spectral_rad_operator(f, path);
+                                [path = spectral_rad_op.from_path(ray_path), &spectral_rad_op](Numeric f) {
+                                  return spectral_rad_op(f, path);
                                 });
               } catch (std::exception& e) {
 #pragma omp critical
@@ -232,8 +231,8 @@ void spectral_rad_fieldFromOperatorPath(const Workspace&                ws,
 void measurement_vecFromOperatorPath(const Workspace&                ws,
                                      Vector&                         measurement_vec,
                                      const ArrayOfSensor&            measurement_vec_sensor,
-                                     const SpectralRadianceOperator& spectral_rad_operator,
-                                     const Agenda&                   ray_path_observer_agenda) try {
+                                     const SpectralRadianceOperator& spectral_rad_op,
+                                     const Agenda&                   ray_path_obs_agenda) try {
   ARTS_TIME_REPORT
 
   measurement_vec.resize(measurement_size(measurement_vec_sensor));
@@ -250,12 +249,13 @@ void measurement_vecFromOperatorPath(const Workspace&                ws,
 
       ArrayOfPropagationPathPoint ray_path;
 
-      ray_path_observer_agendaExecute(ws, ray_path, poslos.pos, poslos.los, ray_path_observer_agenda);
+      ray_path_obs_agendaExecute(ws, ray_path, poslos.pos, poslos.los, ray_path_obs_agenda);
 
       const StokvecVector spectral_rad{
           std::from_range,
-          sensor.freq_grid | stdv::transform([path = spectral_rad_operator.from_path(ray_path), &spectral_rad_operator](
-                                                 Numeric f) { return spectral_rad_operator(f, path); })};
+          sensor.freq_grid | stdv::transform([path = spectral_rad_op.from_path(ray_path), &spectral_rad_op](Numeric f) {
+            return spectral_rad_op(f, path);
+          })};
 
       for (Size ie = 0; ie < sensor.elements.size(); ++ie) {
         measurement_vec[start + ie] += sensor::sumup(sensor.elements[ie], spectral_rad, iposlos);

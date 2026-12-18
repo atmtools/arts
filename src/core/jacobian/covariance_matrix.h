@@ -167,9 +167,35 @@ class Block {
   BlockMatrix matrix_;
 };
 
-void mult(StridedMatrixView, StridedConstMatrixView, const Block &);
-void mult(StridedMatrixView, const Block &, StridedConstMatrixView);
-void mult(StridedVectorView, const Block &, StridedConstVectorView);
+/** Adds A B to C, with B a block of a symmetric matrix of the size of the columns of A
+ *
+ * A block off the diagonal adds its implicit transposed block as well.
+ *
+ * @param[inout] C May not point at the same data as A
+ * @param A Any matrix
+ * @param B Any block
+ */
+void mult_add(StridedMatrixView C, StridedConstMatrixView A, const Block &B);
+
+/** Adds A B to C, with A a block of a symmetric matrix of the size of the rows of B
+ *
+ * A block off the diagonal adds its implicit transposed block as well.
+ *
+ * @param[inout] C May not point at the same data as B
+ * @param A Any block
+ * @param B Any matrix
+ */
+void mult_add(StridedMatrixView C, const Block &A, StridedConstMatrixView B);
+
+/** Adds A v to w, with A a block of a symmetric matrix of the size of v
+ *
+ * A block off the diagonal adds its implicit transposed block as well.
+ *
+ * @param[inout] w May not point at the same data as v
+ * @param A Any block
+ * @param v Any vector
+ */
+void mult_add(StridedVectorView w, const Block &A, StridedConstVectorView v);
 
 StridedMatrixView operator+=(StridedMatrixView, const Block &);
 void              add_inv(StridedMatrixView A, const Block &);

@@ -73,7 +73,7 @@ std::vector<PreparedSimulation> prepare_simulations(const Workspace&     ws,
                                                     const Matrix&        limits,
                                                     const RadarRangeMode range_mode,
                                                     const SurfaceField&  surf_field,
-                                                    const Agenda&        ray_path_observer_agenda) {
+                                                    const Agenda&        ray_path_obs_agenda) {
   std::vector<PreparedSimulation> out;
   for (Size is = 0; is < sensors.size(); ++is) {
     const auto& instrument = sensors[is];
@@ -81,7 +81,7 @@ std::vector<PreparedSimulation> prepare_simulations(const Workspace&     ws,
     for (Size iposlos = 0; iposlos < instrument.geometry.size(); ++iposlos) {
       const auto&        poslos = instrument.geometry[iposlos];
       PreparedSimulation simulation{.sensor = &instrument, .start = start, .iposlos = iposlos};
-      ray_path_observer_agendaExecute(ws, simulation.ray_path, poslos.pos, poslos.los, ray_path_observer_agenda);
+      ray_path_obs_agendaExecute(ws, simulation.ray_path, poslos.pos, poslos.los, ray_path_obs_agenda);
       simulation.range = radar::path_range(simulation.ray_path, poslos.pos, surf_field.ellipsoid);
 
       const Vector coordinate = radar::range_coordinate(simulation.range, simulation.ray_path, range_mode);
@@ -99,9 +99,14 @@ std::vector<PreparedSimulation> prepare_simulations(const Workspace&     ws,
 
 void geometry_weights(VectorView out, const sensor::SparseStokvecMatrix& weights, Size iposlos) {
   assert(out.size() == static_cast<Size>(weights.ncols()));
-  out = 0.0;
-  for (const auto& w : weights)
-    if (w.irow == iposlos) out[w.icol] = std::max(std::abs(w.data.I()), std::hypot(w.data.Q(), w.data.U(), w.data.V()));
+  out           = 0.0;
+  const auto ws = ::sensor::geometry_weights(weights, iposlos);
+  for (const auto& r : ws.runs) {
+    for (Size k = 0; k < r.n; k++) {
+      const Stokvec& w = ws.values[r.start + k];
+      out[r.f0 + k]    = std::max(std::abs(w.I()), std::hypot(w.Q(), w.U(), w.V()));
+    }
+  }
 }
 
 struct RadarResult {
@@ -404,7 +409,7 @@ void measurement_vecFromRadarSingleScattering(const Workspace&                ws
                                               const AtmSpectralField&         atm_spectral_field,
                                               const SurfaceField&             surf_field,
                                               const ArrayOfScatteringSpecies& scattering_species,
-                                              const Agenda&                   ray_path_observer_agenda,
+                                              const Agenda&                   ray_path_obs_agenda,
                                               const Agenda&                   spectral_propmat_agenda,
                                               const TransmittanceOption&      rte_option,
                                               const Stokvec&                  transmitted_stokes,
@@ -428,7 +433,7 @@ void measurement_vecFromRadarSingleScattering(const Workspace&                ws
   check_settings(measurement_sensors, radar_range_limits, scattering_species, settings);
 
   const auto simulations = prepare_simulations(
-      ws, measurement_sensors, radar_range_limits, settings.range_mode, surf_field, ray_path_observer_agenda);
+      ws, measurement_sensors, radar_range_limits, settings.range_mode, surf_field, ray_path_obs_agenda);
   RadarResult result = radar_forward(ws,
                                      measurement_sensors,
                                      simulations,
@@ -460,7 +465,7 @@ void model_state_vecFromRadarOnionPeeling(const Workspace&                ws,
                                           const JacobianTargets&          jac_targets,
                                           const SurfaceField&             surf_field,
                                           const ArrayOfScatteringSpecies& scattering_species,
-                                          const Agenda&                   ray_path_observer_agenda,
+                                          const Agenda&                   ray_path_obs_agenda,
                                           const Agenda&                   spectral_propmat_agenda,
                                           const TransmittanceOption&      rte_option,
                                           const Stokvec&                  transmitted_stokes,
@@ -519,7 +524,7 @@ void model_state_vecFromRadarOnionPeeling(const Workspace&                ws,
   // on the atmosphere that is being peeled.
   const auto calculate = [&]() {
     const auto simulations = prepare_simulations(
-        ws, measurement_sensors, radar_range_limits, settings.range_mode, surf_field, ray_path_observer_agenda);
+        ws, measurement_sensors, radar_range_limits, settings.range_mode, surf_field, ray_path_obs_agenda);
     RadarResult result  = radar_forward(ws,
                                         measurement_sensors,
                                         simulations,
@@ -613,7 +618,7 @@ void model_state_vecFromRadarOnionPeeling(const Workspace&                ws,
   // continuous-grid counterpart of ARTS2's layer-by-layer peeling and recover
   // mutual consistency without replacing the analytical Jacobian by a table.
   auto fit_is_converged = [&]() {
-    return std::ranges::all_of(gate_state, [&](const auto& pair) {
+    return stdr::all_of(gate_state, [&](const auto& pair) {
       const Size    iy       = pair.first;
       const Numeric residual = measurement_vec[iy] - measurement_vec_fit[iy];
       return std::abs(residual) <= tolerance * std::max(Numeric{1e-30}, std::abs(measurement_vec[iy]));

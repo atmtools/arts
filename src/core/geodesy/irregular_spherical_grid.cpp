@@ -48,7 +48,7 @@ std::pair<std::vector<Index>, std::vector<Numeric>> by_angle(const std::vector<V
 
   std::vector<Index> order(u.size());
   std::iota(order.begin(), order.end(), Index{0});
-  std::ranges::sort(order, [&angle](Index a, Index b) { return angle[a] < angle[b]; });
+  stdr::sort(order, [&angle](Index a, Index b) { return angle[a] < angle[b]; });
   return {order, angle};
 }
 }  // namespace
@@ -84,8 +84,7 @@ irregular_spherical_grid_t::irregular_spherical_grid_t(std::vector<value_type> p
     }
   }
   const Vector3 circle = cross(units[0], units[ib]);
-  if (std::ranges::all_of(units,
-                          [&](const Vector3& u) { return std::abs(dot(circle, u)) <= tolerance * hypot(circle); })) {
+  if (stdr::all_of(units, [&](const Vector3& u) { return std::abs(dot(circle, u)) <= tolerance * hypot(circle); })) {
     const auto [order, angle] = by_angle(units, circle, Vector3{0.0, 0.0, 0.0});
     Size    start             = 0;
     Numeric gap               = -1.0;
@@ -164,9 +163,9 @@ irregular_spherical_grid_t::irregular_spherical_grid_t(std::vector<value_type> p
         arts::user_error("The irregular position {} at {} is inside the convex hull of the others", p, positions[p]);
 
       // The horizon: the edges of the replaced faces whose other face stays, each the base of a new face to p
-      std::ranges::sort(edges);
+      stdr::sort(edges);
       for (const auto& [a, b] : edges) {
-        if (not std::ranges::binary_search(edges, std::pair{b, a}))
+        if (not stdr::binary_search(edges, std::pair{b, a}))
           kept.push_back(make_face(units, a, b, static_cast<Index>(p)));
       }
       faces = std::move(kept);
@@ -187,9 +186,9 @@ irregular_spherical_grid_t::irregular_spherical_grid_t(std::vector<value_type> p
         for (Size k = 0; k < 3; k++) edges.emplace_back(f.corners[k], f.corners[(k + 1) % 3]);
       }
     }
-    std::ranges::sort(edges);
+    stdr::sort(edges);
     for (const auto& [a, b] : edges) {
-      if (not std::ranges::binary_search(edges, std::pair{b, a})) boundary.push_back({a, b});
+      if (not stdr::binary_search(edges, std::pair{b, a})) boundary.push_back({a, b});
     }
   }
 

@@ -15,7 +15,7 @@ def check_kernel(option):
     ws.atm_fieldInit(toa=0.0)
     ws.abs_bands = arts.AbsorptionBands()
     ws.measurement_sensorsSimple(pos=[0, 0, 0], los=[180, 0])
-    ws.spectral_rad_transform_operator = "1"
+    ws.spectral_rad_transform_op = "1"
     ws.jac_targetsInit()
     ws.jac_targetsAddSurface(target="t")
     ws.jac_targetsAddErrorPolyFit(t=[-1, 0, 1], sensor_elem=0, polyorder=1)
@@ -38,13 +38,13 @@ def check_kernel(option):
             raise RuntimeError("deliberate value-only failure")
         radiance = np.zeros((nf, 4))
         radiance[:, 0] = temperature**2
-        derivative = np.zeros((nx, nf, 4))
+        derivative = np.zeros((nf, nx, 4))
         if nx:
-            derivative[0, :, 0] = 2 * temperature
+            derivative[:, 0, 0] = 2 * temperature
         return (arts.StokvecVector(radiance), arts.StokvecMatrix(derivative),
                 arts.ArrayOfPropagationPathPoint([arts.PropagationPathPoint()]))
 
-    ws.spectral_rad_observer_agendaSetOperator(f=forward)
+    ws.spectral_rad_obs_agendaSetOp(f=forward)
 
     def evaluate(with_jacobian, temperature, offset, slope):
         ws.model_state_vec = [temperature, offset, slope]

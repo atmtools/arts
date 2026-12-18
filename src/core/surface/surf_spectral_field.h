@@ -94,7 +94,10 @@ struct SpectralData {
   void flat_weight(FlatWeights &weights, const Numeric frq, const Numeric lat, const Numeric lon) const;
 
   //! Flat weights at the frequency frq[i] of each point i at (lat[i], lon[i]), into weights[i]
-  void flat_weight(std::vector<FlatWeights> &weights, ConstVectorView frq, ConstVectorView lat, ConstVectorView lon) const;
+  void flat_weight(std::vector<FlatWeights> &weights,
+                   ConstVectorView           frq,
+                   ConstVectorView           lat,
+                   ConstVectorView           lon) const;
 
   [[nodiscard]] ConstVectorView flat_view() const;
 

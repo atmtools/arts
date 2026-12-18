@@ -1,4 +1,4 @@
-"""Tests for the predefined SurfaceScatteringModel* options of *spectral_rad_surface_agenda*.
+"""Tests for the predefined SurfaceScatteringModel* options of *spectral_rad_surf_agenda*.
 
 The options chain the *spectral_radSurfaceScattering* methods:
 
@@ -48,21 +48,21 @@ def build_workspace(freq_grid, option, suns, with_jac=False):
     ws = setup_workspace_base(freq_grid, suns=suns)
     add_surface_mask(ws, "lambertian")
     add_surface_mask(ws, "flat_scalar")
-    ws.surface_models = blended_models(0.5, 0.3)
+    ws.surf_models = blended_models(0.5, 0.3)
 
     if with_jac:
         ws.measurement_sensorsInit()
         ws.jac_targetsAddSurface(target="t")
         ws.jac_targetsFinalize()
 
-    ws.spectral_rad_surface_agendaSet(option=option)
+    ws.spectral_rad_surf_agendaSet(option=option)
     return ws
 
 
 def run_option(freq_grid, option, suns, with_jac=False):
     """Build a workspace for the option, execute the agenda, return (rad, jac)."""
     ws = build_workspace(freq_grid, option, suns, with_jac)
-    ws.spectral_rad_surface_agendaExecute()
+    ws.spectral_rad_surf_agendaExecute()
     return stokes_array(ws, len(freq_grid)), jac_array(ws)
 
 
@@ -77,7 +77,7 @@ def test_options_build():
         # finalize() inserts anonymous set-methods (_angle_cut, _refinement) for gin
         # defaults, and the agenda creator presets gins via @-prefixed named inputs
         # (@exclude_suns); neither is part of the method chain proper
-        names = [m.name for m in ws.spectral_rad_surface_agenda.methods if not m.name.startswith(("_", "@"))]
+        names = [m.name for m in ws.spectral_rad_surf_agenda.methods if not m.name.startswith(("_", "@"))]
         assert names == expected, f"{option}: wrong method chain:\n  got      = {names}\n  expected = {expected}"
 
     print("Test 1 passed: all three options build with the expected method chains")
@@ -94,7 +94,7 @@ def test_options_execute():
         rad, jac = run_option(freq_grid, option, suns=[make_sun(0.0, 0.0)])
 
         assert rad.shape == (nf, 4), f"{option}: spectral_rad shape mismatch: {rad.shape}"
-        assert jac.shape[1] == nf, f"{option}: spectral_rad_jac shape mismatch: {jac.shape}"
+        assert jac.shape[0] == nf, f"{option}: spectral_rad_jac shape mismatch: {jac.shape}"
         assert np.all(np.isfinite(rad)), f"{option}: non-finite radiance:\n{rad}"
         assert np.all(rad[:, 0] > 0.0), f"{option}: no surface emission in radiance:\n{rad}"
 

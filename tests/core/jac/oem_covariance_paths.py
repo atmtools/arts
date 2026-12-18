@@ -94,7 +94,7 @@ def workspace():
         jac = K / SCALE if targets.x_size() else np.empty((0, 0))
         return atm, bands, sensors, surf, subsurf, atm_spectral, surf_spectral, subsurf_spectral, arts.Vector(fit), arts.Matrix(jac)
 
-    ws.inversion_iterate_agendaSetOperator(f=forward)
+    ws.inversion_iterate_agendaSetOp(f=forward)
     return ws, prior
 
 

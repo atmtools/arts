@@ -485,6 +485,10 @@ void py_scattering_species(py::module_& m) try {
 
   py::class_<ScatteringSpeciesProperty> ssp(m, "ScatteringSpeciesProperty");
   generic_interface(ssp);
+  ssp.def(
+      "__hash__",
+      [](const ScatteringSpeciesProperty& x) { return std::hash<ScatteringSpeciesProperty>{}(x); },
+      "Allows hashing");
   ssp.def(py::init<std::string, ParticulateProperty>(), "Constructor")
       .def_rw("species_name", &ScatteringSpeciesProperty::species_name, "Species name\n\n.. :class:`str`")
       .def_rw("pproperty",

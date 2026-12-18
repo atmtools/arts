@@ -149,23 +149,23 @@ def build_workspace():
     ws.surf_field[RED] = red_mask
     ws.surf_field[BLUE] = lambda lat, lon: 1.0 - red_mask(lat, lon)
 
-    ws.surface_models = surface_models()
+    ws.surf_models = surface_models()
 
     ws.sunBlackbody(lat=SUN_LAT, lon=SUN_LON)
     ws.suns = [ws.sun]
 
     ws.jac_targets = arts.JacobianTargets()
 
-    ws.ray_path_observer_agendaSetGeometric()
+    ws.ray_path_obs_agendaSetGeometric()
     ws.spectral_rad_space_agendaSet(option="SunOrCosmicBackground")
     ws.spectral_rad_incoming_agendaSet(option="Emission")
-    ws.spectral_rad_closed_surface_agendaSet(option="Blackbody")
+    ws.spectral_rad_closed_surf_agendaSet(option="Blackbody")
     # The sun is the only light source worth reflecting, so the agenda takes it
     # as a beam directly from the suns instead of integrating the sky over a
     # quadrature hemisphere.  What that drops is the diffuse sky, which in an
     # empty atmosphere is just the cosmic background.
-    ws.spectral_rad_surface_agendaSet(option="SurfaceScatteringModelDirectOnly")
-    ws.spectral_rad_observer_agendaSet(option="PathAndRadiance")
+    ws.spectral_rad_surf_agendaSet(option="SurfaceScatteringModelDirectOnly")
+    ws.spectral_rad_obs_agendaSet(option="PathAndRadiance")
 
     return ws
 

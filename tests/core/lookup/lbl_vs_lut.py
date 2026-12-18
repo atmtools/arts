@@ -63,9 +63,9 @@ def compare(name, hitran_s, freq_grid, build_table, temperature_offsets, interp)
     build_table(ws)
     print(round(1000 * (time() - t)), "ms to train the LUT")
 
-    ws.spectral_rad_transform_operator = "Tb"
+    ws.spectral_rad_transform_op = "Tb"
     ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-    ws.spectral_rad_surface_agendaSet(option="Blackbody")
+    ws.spectral_rad_surf_agendaSet(option="Blackbody")
 
     pos = [100e3, 0, 0]
     los = [180.0, 0.0]

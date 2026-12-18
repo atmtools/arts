@@ -49,7 +49,7 @@ def forward(freq_grid, targets, pos, los, atm, surf, subsurf, atm_spectral, surf
     poslos = np.concatenate([np.array(pos), np.array(los)])[None]
     freq = np.array(freq_grid)
     return (arts.StokvecVector(radiance(poslos, freq)[0]),
-            arts.StokvecMatrix(radiance_jac(poslos, freq, targets.x_size())[:, 0]),
+            arts.StokvecMatrix(radiance_jac(poslos, freq, targets.x_size())[:, 0].swapaxes(0, 1)),  # [frequency, target]
             arts.ArrayOfPropagationPathPoint([arts.PropagationPathPoint()]))
 
 
@@ -131,9 +131,9 @@ ws.surf_field["t"] = 280.0
 ws.atm_fieldInit(toa=0.0)
 ws.abs_bands = arts.AbsorptionBands()
 ws.measurement_sensors = [antenna, pencil]
-ws.spectral_rad_transform_operator = "1"
+ws.spectral_rad_transform_op = "1"
 
-ws.spectral_rad_observer_agendaSetOperator(f=forward)
+ws.spectral_rad_obs_agendaSetOp(f=forward)
 
 # Three targets, so that the Jacobian has rows to mix up
 ws.jac_targetsInit()

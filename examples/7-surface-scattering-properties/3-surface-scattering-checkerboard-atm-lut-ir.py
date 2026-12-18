@@ -248,7 +248,7 @@ def build_workspace():
     ws.surf_field[RED] = red_mask
     ws.surf_field[BLUE] = lambda lat, lon: 1.0 - red_mask(lat, lon)
 
-    ws.surface_models = surface_models()
+    ws.surf_models = surface_models()
 
     # No sun in the game, but the surface scattering methods take *suns* as a
     # hard input -- an empty list keeps the quadrature integration sun-free.
@@ -258,18 +258,18 @@ def build_workspace():
 
     ws.max_stepsize = MAX_STEPSIZE
 
-    ws.ray_path_observer_agendaSetGeometric()
+    ws.ray_path_obs_agendaSetGeometric()
     # No sun: space is just the (negligible at these frequencies) cosmic
     # background, and both the incoming and the observer paths are plain
     # clearsky emission -- no scattering source, no sun paths to recompute.
     ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-    ws.spectral_rad_closed_surface_agendaSet(option="Blackbody")
+    ws.spectral_rad_closed_surf_agendaSet(option="Blackbody")
     ws.spectral_rad_incoming_agendaSet(option="Emission")
     # The diffuse-only option integrates the sky over the quadrature hemisphere
     # and adds each channel's thermal emission (emissivity * blackbody at the
     # local surface temperature); with no sun there is no direct part to chain.
-    ws.spectral_rad_surface_agendaSet(option="SurfaceScatteringModelDiffuseOnly")
-    ws.spectral_rad_observer_agendaSet(option="PathAndRadiance")
+    ws.spectral_rad_surf_agendaSet(option="SurfaceScatteringModelDiffuseOnly")
+    ws.spectral_rad_obs_agendaSet(option="PathAndRadiance")
 
     return ws
 

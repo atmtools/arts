@@ -129,6 +129,52 @@ void ray_pathFillGeometricStepwise(ArrayOfPropagationPathPoint& ray_path,
   path::fill_geometric_stepwise(ray_path, surf_field, max_step);
 }
 
+void ray_pathFillGeometricByAbsorption(ArrayOfPropagationPathPoint& ray_path,
+                                       const SurfaceField&          surf_field,
+                                       const Geodetic3Operator&     abs_estimate_op,
+                                       const Numeric&               max_tau,
+                                       const Numeric&               cutoff_tau,
+                                       const Numeric&               min_stepsize) try {
+  ARTS_TIME_REPORT
+
+  if (not(max_tau > 0.0)) arts::user_error("max_tau must be positive, it is {}", max_tau);
+  if (not(min_stepsize > 0.0)) arts::user_error("min_stepsize must be positive, it is {}", min_stepsize);
+
+  const Size np = ray_path.size();
+  if (np < 2) return;
+
+  const auto [alt, lat, lon] = path::coordinates(ray_path);
+  const Vector absorption    = abs_estimate_op(alt, lat, lon);
+  if (absorption.size() != np)
+    arts::user_error("*abs_estimate_op* gives {} values for the {} points of the path", absorption.size(), np);
+
+  const Vector r = path::distance(ray_path, surf_field.ellipsoid);
+
+  ArrayOfPropagationPathPoint filled;
+  filled.reserve(np);
+  ArrayOfPropagationPathPoint step;
+  Numeric                     tau = 0.0;
+  for (Size ip = 0; ip < np - 1; ip++) {
+    filled.push_back(ray_path[ip]);
+
+    // The optical thickness of the step by the larger absorption of its points, refined while the path is not opaque
+    const Numeric dtau = std::max(absorption[ip], absorption[ip + 1]) * r[ip];
+    if (tau < cutoff_tau and dtau > max_tau) {
+      // At least 3 points are added, and otherwise the steps are not shorter than min_stepsize
+      const Numeric new_r = std::min(std::nextafter(0.5 * r[ip], 0.0), std::max(min_stepsize, max_tau / dtau * r[ip]));
+      step                = {ray_path[ip], ray_path[ip + 1]};
+      path::fill_geometric_by_half_steps(step, surf_field, new_r);
+      filled.insert_range(filled.end(), step | stdv::drop(1) | stdv::take(step.size() - 2));
+    }
+
+    tau += dtau;
+  }
+  filled.push_back(ray_path.back());
+
+  ray_path = std::move(filled);
+}
+ARTS_METHOD_ERROR_CATCH
+
 void ray_pathFixUpdownAzimuth(ArrayOfPropagationPathPoint& ray_path) {
   ARTS_TIME_REPORT
 
@@ -147,21 +193,24 @@ void ray_pathRemoveNonAtm(ArrayOfPropagationPathPoint& ray_path) {
   path::keep_only_atm(ray_path);
 }
 
-void ray_path_observer_agendaSetGeometric(Agenda&        ray_path_observer_agenda,
-                                          const String&  max_step_option,
-                                          const Numeric& surf_search_accuracy,
-                                          const Numeric& remove_nearby,
-                                          const AtmKey&  atm_key,
-                                          const Index&   surf_safe_search,
-                                          const Index&   remove_nearby_first,
-                                          const Index&   add_crossings,
-                                          const Index&   remove_non_crossings,
-                                          const Index&   fix_updown_azimuth,
-                                          const Index&   add_limb,
-                                          const Index&   remove_non_atm) {
+void ray_path_obs_agendaSetGeometric(Agenda&        ray_path_obs_agenda,
+                                     const String&  max_step_option,
+                                     const Numeric& surf_search_accuracy,
+                                     const Numeric& remove_nearby,
+                                     const AtmKey&  atm_key,
+                                     const Index&   surf_safe_search,
+                                     const Index&   remove_nearby_first,
+                                     const Index&   add_crossings,
+                                     const Index&   remove_non_crossings,
+                                     const Index&   fix_updown_azimuth,
+                                     const Index&   add_limb,
+                                     const Index&   remove_non_atm,
+                                     const Numeric& max_tau,
+                                     const Numeric& cutoff_tau,
+                                     const Numeric& min_stepsize) {
   ARTS_TIME_REPORT
 
-  AgendaCreator creator("ray_path_observer_agenda");
+  AgendaCreator creator("ray_path_obs_agenda");
 
   creator.add("ray_pathInit", SetWsv{"pos", "obs_pos"}, SetWsv{"los", "obs_los"}, SetWsv("as_sensor", Index{1}));
 
@@ -171,13 +220,20 @@ void ray_path_observer_agendaSetGeometric(Agenda&        ray_path_observer_agend
 
   if (add_crossings) { creator.add("ray_pathAddGeometricGridCrossings", SetWsv("atm_key", atm_key)); }
 
-  switch (to<ray_path_observer_agendaSetGeometricMaxStep>(max_step_option)) {
-    case ray_path_observer_agendaSetGeometricMaxStep::half: creator.add("ray_pathFillGeometricMaxStep"); break;
-    case ray_path_observer_agendaSetGeometricMaxStep::step: creator.add("ray_pathFillGeometricStepwise"); break;
-    case ray_path_observer_agendaSetGeometricMaxStep::None: break;
+  switch (to<ray_path_obs_agendaSetGeometricMaxStep>(max_step_option)) {
+    case ray_path_obs_agendaSetGeometricMaxStep::half: creator.add("ray_pathFillGeometricHalfStep"); break;
+    case ray_path_obs_agendaSetGeometricMaxStep::step: creator.add("ray_pathFillGeometricStepwise"); break;
+    case ray_path_obs_agendaSetGeometricMaxStep::None: break;
   }
 
   if (remove_non_crossings) { creator.add("ray_pathRemoveNonGeometricGridCrossings", SetWsv("atm_key", atm_key)); }
+
+  if (max_tau > 0.0) {
+    creator.add("ray_pathFillGeometricByAbsorption",
+                SetWsv("max_tau", max_tau),
+                SetWsv("cutoff_tau", cutoff_tau),
+                SetWsv("min_stepsize", min_stepsize));
+  }
 
   if (fix_updown_azimuth) creator.add("ray_pathFixUpdownAzimuth");
 
@@ -189,7 +245,7 @@ void ray_path_observer_agendaSetGeometric(Agenda&        ray_path_observer_agend
     creator.add("ray_pathRemoveNearby", SetWsv("min_dist", remove_nearby), SetWsv("first", remove_nearby_first));
   }
 
-  ray_path_observer_agenda = std::move(creator).finalize(false);
+  ray_path_obs_agenda = std::move(creator).finalize(false);
 }
 
 void measurement_ray_pathsGeometric(ArrayOfArrayOfArrayOfPropagationPathPoint& measurement_ray_paths,

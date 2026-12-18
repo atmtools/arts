@@ -39,7 +39,7 @@ ws.disort_settings_agendaSetup()
 ws.atm_disort_settings_agenda = ws.disort_settings_agenda.__copy__()
 
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
 
 ws.fourier_mode_dimension = 1
 ws.legendre_polynomial_dimension = 1
@@ -50,7 +50,7 @@ ws.disort_spectral_rad_fieldCoupledProfiles(
     tolerance=1e-8,
     max_iterations=100,
     relaxation=0.5)
-ws.spectral_rad_transform_operator = "Tb"
+ws.spectral_rad_transform_op = "Tb"
 ws.ray_point
 ws.disort_spectral_rad_fieldApplyUnit()
 

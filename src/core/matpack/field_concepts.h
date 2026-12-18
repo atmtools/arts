@@ -101,8 +101,8 @@ concept field = requires(const T& c, T& m, const Key& key, const CoordinateList<
   { c[key] } -> field_data<Coords...>;
   { m[key] } -> field_data<Coords...>;
   { c.contains(key) } -> std::same_as<bool>;
-  { c.keys() } -> std::ranges::range;
-  { c.at(xs...) } -> std::ranges::range;
+  { c.keys() } -> stdr::range;
+  { c.at(xs...) } -> stdr::range;
 };
 
 //! A spectral field of the coordinates Coords... besides frequency with data by Key
@@ -112,6 +112,6 @@ concept spectral_field =
       { c[key] } -> spectral_field_data<Coords...>;
       { m[key] } -> spectral_field_data<Coords...>;
       { c.contains(key) } -> std::same_as<bool>;
-      { c.keys() } -> std::ranges::range;
-      { c.at(freqs, xs...) } -> std::ranges::range;
+      { c.keys() } -> stdr::range;
+      { c.at(freqs, xs...) } -> stdr::range;
     };

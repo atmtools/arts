@@ -268,7 +268,7 @@ This is the extraction of the text in the ``workspace_methods.cpp`` file:
                       "abs_ecs_data",
                       "atm_point",
                       "ray_point"},
-        .gin       = {"no_negative_absorption"},
+        .gin       = {"no_negative_abs"},
         .gin_type  = {"Index"},
         .gin_value = {Index{1}},
         .gin_desc =
@@ -287,7 +287,7 @@ The signature of the method is:
                                 const LinemixingEcsData& abs_ecs_data,
                                 const AtmPoint& atm_point,
                                 const PropagationPathPoint& ray_point,
-                                const Index& no_negative_absorption);
+                                const Index& no_negative_abs);
 
 The signature of the method returns ``void``.  This is the same for all ARTS methods.
 
@@ -306,11 +306,11 @@ The arguments
 :attr:`~pyarts3.workspace.Workspace.ray_point` are just defined in ``in`` and are passed to the method
 as immutable references to the respective workspace variables.
 
-Lastly, the argument ``no_negative_absorption`` is defined in ``gin`` and is passed
+Lastly, the argument ``no_negative_abs`` is defined in ``gin`` and is passed
 as an immutable reference as well.  The type of the argument is ``Index``
 and the default value is ``1``.  The default value is passed to the method
-if the user does not provide a value for ``no_negative_absorption``.
-The ``no_negative_absorption`` argument is used to turn off the check for negative absorption,
+if the user does not provide a value for ``no_negative_abs``.
+The ``no_negative_abs`` argument is used to turn off the check for negative absorption,
 which is useful for debugging purposes.
 
 The other fields are there to provide context and to generate the documentation.
@@ -336,7 +336,7 @@ This is the extraction of the text in the ``workspace_methods.cpp`` file:
         .desc =
             R"--(Sets measurement vector by looping over all sensor elements
 
-  The core calculations happens inside the *spectral_rad_observer_agenda*.
+  The core calculations happens inside the *spectral_rad_obs_agenda*.
 
   User choices of *spectral_rad_unit* does not adversely affect this method
   unless the *measurement_vec* or *measurement_jac* are further modified
@@ -349,7 +349,7 @@ This is the extraction of the text in the ``workspace_methods.cpp`` file:
                            "atm_field",
                            "surf_field",
                            "spectral_rad_unit",
-                           "spectral_rad_observer_agenda"},
+                           "spectral_rad_obs_agenda"},
         .pass_workspace = true,
     };
 
@@ -365,7 +365,7 @@ The signature of the method is:
                                  const AtmField& atm_field,
                                  const SurfaceField& surf_field,
                                  const SpectralRadianceUnitType& spectral_rad_unit,
-                                 const Agenda& spectral_rad_observer_agenda);
+                                 const Agenda& spectral_rad_obs_agenda);
 
 The signature of the method returns ``void``.  This is the same for all ARTS methods.
 
@@ -385,8 +385,8 @@ The arguments :attr:`~pyarts3.workspace.Workspace.measurement_sensors`,
 :attr:`~pyarts3.workspace.Workspace.jac_targets`,
 :attr:`~pyarts3.workspace.Workspace.atm_field`,
 :attr:`~pyarts3.workspace.Workspace.surf_field`,
-:attr:`~pyarts3.workspace.Workspace.spectral_rad_transform_operator`, and
-:attr:`~pyarts3.workspace.Workspace.spectral_rad_observer_agenda`
+:attr:`~pyarts3.workspace.Workspace.spectral_rad_transform_op`, and
+:attr:`~pyarts3.workspace.Workspace.spectral_rad_obs_agenda`
 are defined in ``in`` and are passed to the method
 as immutable references to the respective workspace variables.
 

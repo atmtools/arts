@@ -70,9 +70,8 @@ template <Size N> const points<N> &valid_points(const Size n, auto &&coordinates
 }
 
 //! The lags of a list of coordinates: linear, or constant on a grid of one point
-template <typename transform> using lag_list =
-    std::variant<const std::vector<lagrange_interp::lag_t<0, transform>> *,
-                 const std::vector<lagrange_interp::lag_t<1, transform>> *>;
+template <typename transform> using lag_list = std::variant<const std::vector<lagrange_interp::lag_t<0, transform>> *,
+                                                            const std::vector<lagrange_interp::lag_t<1, transform>> *>;
 
 //! The lags of the coordinates x on the grid, in the buffers of the slot, see field_interp.h
 template <typename transform, Size slot>
@@ -120,8 +119,8 @@ template <Size N> void weights(auto &&weights, const std::array<Index, N> &shape
       [&](const auto *...l) {
         const Size n = std::get<0>(std::tie(*l...)).size();
         for (Size i = 0; i < n; i++) {
-          auto       &w = weights(i);
-          const auto  x = lagrange_interp::interpweights((*l)[i]...);
+          auto      &w = weights(i);
+          const auto x = lagrange_interp::interpweights((*l)[i]...);
           lagrange_interp::nested_for(std::array<Index, N>{static_cast<Index>((*l)[i].size())...}, [&](auto... k) {
             if (x[k...] == 0.0) return;
             Index flat = 0;

@@ -54,7 +54,7 @@ void agenda_operators(UniqueMap<std::string, WorkspaceGroupRecord>& wsg_data) {
       continue;
     }
 
-    wsg_data[name + "Operator"] = {
+    wsg_data[name + "Op"] = {
         .file = "auto_agenda_operators.h",
         .desc = ag.desc + "\n\nThis is the free-form customization point of the agenda *" + name +
                 "*\n\n.. note::\n    Output constraints must be followed\n\n",
@@ -345,6 +345,15 @@ Both the data and the grid may be named.  The grids are not sorted.
       .desc     = R"(A 2 dimensional array of *Numeric*.
 
 The python mapping allows treating this as a same rank :class:`~numpy.ndarray` in python.
+)",
+      .dim_size = {"{}.nrows()", "{}.ncols()"},
+  };
+
+  wsg_data["Sparse"] = {
+      .file     = "matpack_sparse.h",
+      .desc     = R"(A sparse version of *Matrix*
+
+This maps to :class:`scipy.sparse.csr_matrix`.
 )",
       .dim_size = {"{}.nrows()", "{}.ncols()"},
   };

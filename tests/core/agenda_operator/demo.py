@@ -33,7 +33,7 @@ def interface_function(freq, wind_jac, jac, species, path_point, atm):
 
 
 ws = pyarts.Workspace()
-ws.spectral_propmat_agendaSetOperator(f=interface_function)
+ws.spectral_propmat_agendaSetOp(f=interface_function)
 
 ws.freq_grid = [1, 2]
 ws.freq_wind_shift_jac
