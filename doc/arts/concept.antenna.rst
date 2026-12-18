@@ -112,9 +112,9 @@ parts :math:`p=(k-\tfrac12)/n` of the power of a circular Gaussian,
 
 The antennas of ARTS instead fix the lines of sight and weight them by their
 cells.  This keeps the lines of sight when :math:`\sigma(\nu)` changes, lets
-the samples be dense where the scene changes, such as across a limb or a
-coast, and is exact for a scene that is uniform within each cell, or linear
-across a symmetric beam.
+the samples be dense only where the scene changes, such as across a limb with
+the rectangle or along a coast with the irregular pattern, and is exact for a
+scene that is uniform within each cell, or linear across a symmetric beam.
 
 For a scene that curves across the beam, the leading error is the second
 moment of the samples, :math:`M=\sum_g b_g\beta_g^2`, against the
@@ -154,7 +154,28 @@ With :math:`n\ge3` evenly spaced position angles,
 :math:`\sum_g b_g(\beta_g\cos a_g)^2=\sum_g b_g(\beta_g\sin a_g)^2=M/2`, the
 same width in every direction.  With :math:`n=2`, all of :math:`M` lies along
 :math:`\hat e_\mathrm{zen}`: no width across, and :math:`\sqrt2` too wide
-along.
+along.  The same holds for equal weights with :math:`q\ge3` samples on each
+radius, at the price of fewer radii: 24 samples on 8 radii fall 4.3 % short.
+One sample per radius, stepped by a fixed angle, cannot share :math:`M`
+evenly; the step :math:`0.58\cdot360^\circ` of ARTS 2's ``dlosGauss`` puts
+58 % along :math:`\hat e_\mathrm{zen}` at :math:`n=9` and 48 % at
+:math:`n=25`.
+
+An elliptical beam, with the widths :math:`\sigma_\mathrm{zen}` and
+:math:`\sigma_\mathrm{azi}`, has the gain
+
+.. math::
+
+   G = \exp\left(-\frac{\beta^2}{2}\left(\frac{\cos^2 a}{\sigma_\mathrm{zen}^2}+\frac{\sin^2 a}{\sigma_\mathrm{azi}^2}\right)\right)
+
+at the angular distance :math:`\beta` and position angle :math:`a`, as a
+:class:`~pyarts3.arts.sensors.GriddedAntennaPattern` or by
+:meth:`~pyarts3.arts.sensors.IrregularAntennaPattern.from_rectangular`.
+Samples of equal weight of a circular beam become those of an elliptical one
+by scaling their offsets along :math:`\hat e_\mathrm{zen}` and
+:math:`\hat e_\mathrm{azi}` by :math:`\sigma_\mathrm{zen}/\sigma` and
+:math:`\sigma_\mathrm{azi}/\sigma`.  A circular beam already has an
+elliptical footprint on the ground, see below.
 
 Footprints
 **********
@@ -183,7 +204,8 @@ footprint stretches by :math:`1/\cos\iota`, shrinks on slopes that face the
 sensor, and has no weight on ground hidden behind terrain.  The tracing gets
 all of this without :math:`f`.  A point :math:`\vec x` on the ground is the
 direction :math:`\hat d(\vec x)`, a position :math:`(\varphi,\lambda)` by the
-inverse above, so a pattern laid out on the ground is an irregular pattern.
+inverse above, so a pattern laid out on the ground is an irregular pattern
+(:ref:`Sec Sensor builder ground`).
 
 Over topography,
 :func:`~pyarts3.workspace.Workspace.measurement_ray_pathsGeometric` prepares
@@ -214,14 +236,16 @@ calculations:
      w_k = \sum_g b_g\,\mathbf 1_k(\vec x_g),
 
   which needs the crossings :math:`\vec x_g` but no radiative transfer per
-  sample.
+  sample, so the number of calculations follows the number of types.
 - *Cloud fraction* :math:`c`: :math:`y\approx(1-c)\,y_\mathrm{clear}+c\,y_\mathrm{cloudy}`,
   not exact since it ignores where the clouds are.
-- *One atmosphere*: the absorption of one profile, interpolated to the
-  altitude of each point of each ray and shifted by its own wind and rotation
-  (:func:`~pyarts3.workspace.Workspace.ProfileFromAltitude`,
-  :func:`~pyarts3.workspace.Workspace.Profile2Path`).  It loses the
-  horizontal variation, adds interpolation errors, and cannot be polarized.
+- *One atmosphere*: fields that depend only on altitude are the same over
+  the footprint, clear or cloudy, with each ray computing its own absorption.
+  To compute the absorption once, take that of one profile, interpolated to
+  the altitude of each point of each ray and shifted by its own wind and
+  rotation (:func:`~pyarts3.workspace.Workspace.ProfileFromAltitude`,
+  :func:`~pyarts3.workspace.Workspace.Profile2Path`).  This adds
+  interpolation errors and cannot be polarized.
 
 A line of sight is one radiative transfer calculation over its sensor's
 frequency grid, shared by its channels and polarizations
@@ -254,4 +278,6 @@ A field can also be a model of stored inputs.  The emissivity of surface types,
 
 with the fractions :math:`f_k` held by the model and the emissivities
 :math:`e_k` as inputs, constrains each :math:`e_k` through the part of the
-footprint that type :math:`k` covers.
+footprint that type :math:`k` covers.  A type whose emissivity the model
+computes, such as water from its permittivity, is not an input, so with land
+and water only the emissivity of the land is retrieved.
