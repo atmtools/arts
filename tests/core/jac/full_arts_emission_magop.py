@@ -33,7 +33,7 @@ ws.atm_fieldIGRF(time="2000-03-11 14:39:37")
 
 ws.spectral_rad_transform_operator = "Tb"
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
 
 grid = pyarts.arts.GriddedField3(
     name="VMR",

@@ -149,7 +149,7 @@ void spectral_rad_fieldFromOperatorPlanarGeometric(GriddedSpectralField6&       
 void spectral_rad_fieldFromOperatorPath(const Workspace&                ws,
                                         GriddedSpectralField6&          spectral_rad_field,
                                         const SpectralRadianceOperator& spectral_rad_operator,
-                                        const Agenda&                   ray_path_observer_agenda,
+                                        const Agenda&                   ray_path_obs_agenda,
                                         const AscendingGrid&            freq_grid,
                                         const ZenGrid&                  zen_grid,
                                         const AziGrid&                  azi_grid) {
@@ -179,11 +179,11 @@ void spectral_rad_fieldFromOperatorPath(const Workspace&                ws,
           for (Index iza = 0; iza < nza; ++iza) {
             for (Index iaa = 0; iaa < naa; ++iaa) {
               ArrayOfPropagationPathPoint ray_path;
-              ray_path_observer_agendaExecute(ws,
-                                              ray_path,
-                                              {alt_grid[ialt], lat_grid[ilat], lon_grid[ilon]},
-                                              {zen_grid[iza], azi_grid[iaa]},
-                                              ray_path_observer_agenda);
+              ray_path_obs_agendaExecute(ws,
+                                         ray_path,
+                                         {alt_grid[ialt], lat_grid[ilat], lon_grid[ilon]},
+                                         {zen_grid[iza], azi_grid[iaa]},
+                                         ray_path_obs_agenda);
               stdr::transform(freq_grid,
                               spectral_rad_field[ialt, ilat, ilon, iza, iaa, joker].begin(),
                               [path = spectral_rad_operator.from_path(ray_path), &spectral_rad_operator](Numeric f) {
@@ -205,11 +205,11 @@ void spectral_rad_fieldFromOperatorPath(const Workspace&                ws,
             for (Index iaa = 0; iaa < naa; ++iaa) {
               try {
                 ArrayOfPropagationPathPoint ray_path;
-                ray_path_observer_agendaExecute(ws,
-                                                ray_path,
-                                                {alt_grid[ialt], lat_grid[ilat], lon_grid[ilon]},
-                                                {zen_grid[iza], azi_grid[iaa]},
-                                                ray_path_observer_agenda);
+                ray_path_obs_agendaExecute(ws,
+                                           ray_path,
+                                           {alt_grid[ialt], lat_grid[ilat], lon_grid[ilon]},
+                                           {zen_grid[iza], azi_grid[iaa]},
+                                           ray_path_obs_agenda);
                 stdr::transform(freq_grid,
                                 spectral_rad_field[ialt, ilat, ilon, iza, iaa, joker].begin(),
                                 [path = spectral_rad_operator.from_path(ray_path), &spectral_rad_operator](Numeric f) {
@@ -233,7 +233,7 @@ void measurement_vecFromOperatorPath(const Workspace&                ws,
                                      Vector&                         measurement_vec,
                                      const ArrayOfSensor&            measurement_vec_sensor,
                                      const SpectralRadianceOperator& spectral_rad_operator,
-                                     const Agenda&                   ray_path_observer_agenda) try {
+                                     const Agenda&                   ray_path_obs_agenda) try {
   ARTS_TIME_REPORT
 
   measurement_vec.resize(measurement_size(measurement_vec_sensor));
@@ -250,7 +250,7 @@ void measurement_vecFromOperatorPath(const Workspace&                ws,
 
       ArrayOfPropagationPathPoint ray_path;
 
-      ray_path_observer_agendaExecute(ws, ray_path, poslos.pos, poslos.los, ray_path_observer_agenda);
+      ray_path_obs_agendaExecute(ws, ray_path, poslos.pos, poslos.los, ray_path_obs_agenda);
 
       const StokvecVector spectral_rad{
           std::from_range,

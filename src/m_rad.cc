@@ -173,7 +173,7 @@ using Simulation = std::function<void(Workspace *local, StokvecVector &, Stokvec
 
 /** The radiance and its Jacobian of geometry ip of a sensor, in the unit of the transform
  *
- * lws is the local workspace of spectral_rad_observer_agenda, or nullptr for a
+ * lws is the local workspace of spectral_rad_obs_agenda, or nullptr for a
  * new one.  A thread that keeps it from one geometry to the next lets the
  * variables that the agenda computes keep their memory, instead of allocating
  * them anew for every geometry, see keep_local_workspace.
@@ -192,25 +192,25 @@ void simulate(const Workspace                &ws,
               const SurfaceSpectralField     &surf_spectral_field,
               const SubsurfaceSpectralField  &subsurf_spectral_field,
               const SpectralRadianceUnitType &spectral_rad_transform_operator,
-              const Agenda                   &spectral_rad_observer_agenda) {
+              const Agenda                   &spectral_rad_obs_agenda) {
   ArrayOfPropagationPathPoint ray_path;
 
-  Workspace used = spectral_rad_observer_agendaExecute(ws,
-                                                       spectral_rad,
-                                                       spectral_rad_jac,
-                                                       ray_path,
-                                                       sensor.freq_grid,
-                                                       jac_targets,
-                                                       sensor.geometry[ip].pos,
-                                                       sensor.geometry[ip].los,
-                                                       atm_field,
-                                                       surf_field,
-                                                       subsurf_field,
-                                                       atm_spectral_field,
-                                                       surf_spectral_field,
-                                                       subsurf_spectral_field,
-                                                       spectral_rad_observer_agenda,
-                                                       lws);
+  Workspace used = spectral_rad_obs_agendaExecute(ws,
+                                                  spectral_rad,
+                                                  spectral_rad_jac,
+                                                  ray_path,
+                                                  sensor.freq_grid,
+                                                  jac_targets,
+                                                  sensor.geometry[ip].pos,
+                                                  sensor.geometry[ip].los,
+                                                  atm_field,
+                                                  surf_field,
+                                                  subsurf_field,
+                                                  atm_spectral_field,
+                                                  surf_spectral_field,
+                                                  subsurf_spectral_field,
+                                                  spectral_rad_obs_agenda,
+                                                  lws);
   if (lws) *lws = std::move(used);
 
   if (ray_path.empty()) arts::user_error("No ray path found");
@@ -637,7 +637,7 @@ void measurement_vecFromSensor(const Workspace                &ws,
                                const SurfaceSpectralField     &surf_spectral_field,
                                const SubsurfaceSpectralField  &subsurf_spectral_field,
                                const SpectralRadianceUnitType &spectral_rad_transform_operator,
-                               const Agenda                   &spectral_rad_observer_agenda,
+                               const Agenda                   &spectral_rad_obs_agenda,
                                const String                   &kernel) try {
   ARTS_TIME_REPORT
 
@@ -662,16 +662,16 @@ void measurement_vecFromSensor(const Workspace                &ws,
                  surf_spectral_field,
                  subsurf_spectral_field,
                  spectral_rad_transform_operator,
-                 spectral_rad_observer_agenda);
+                 spectral_rad_obs_agenda);
       },
-      keep_local_workspace(spectral_rad_observer_agenda));
+      keep_local_workspace(spectral_rad_obs_agenda));
 }
 ARTS_METHOD_ERROR_CATCH
 
 void measurement_ray_pathsFromSensor(const Workspace                           &ws,
                                      ArrayOfArrayOfArrayOfPropagationPathPoint &measurement_ray_paths,
                                      const ArrayOfSensor                       &measurement_sensors,
-                                     const Agenda                              &ray_path_observer_agenda) try {
+                                     const Agenda                              &ray_path_obs_agenda) try {
   ARTS_TIME_REPORT
 
   measurement_ray_paths.resize(measurement_sensors.size());
@@ -692,11 +692,11 @@ void measurement_ray_pathsFromSensor(const Workspace                           &
 #pragma omp for schedule(dynamic) nowait
       for (Size ip = 0; ip < sensor.geometry.size(); ip++) {
         try {
-          ray_path_observer_agendaExecute(ws,
-                                          measurement_ray_paths[isensor][ip],
-                                          sensor.geometry[ip].pos,
-                                          sensor.geometry[ip].los,
-                                          ray_path_observer_agenda);
+          ray_path_obs_agendaExecute(ws,
+                                     measurement_ray_paths[isensor][ip],
+                                     sensor.geometry[ip].pos,
+                                     sensor.geometry[ip].los,
+                                     ray_path_obs_agenda);
         } catch (const std::exception &e) {
 #pragma omp critical
           if (error.empty())
@@ -998,7 +998,7 @@ void measurement_jacPerturbationFromSensor(const Workspace                &ws,
                                            const SurfaceSpectralField     &surf_spectral_field,
                                            const SubsurfaceSpectralField  &subsurf_spectral_field,
                                            const SpectralRadianceUnitType &spectral_rad_transform_operator,
-                                           const Agenda                   &spectral_rad_observer_agenda,
+                                           const Agenda                   &spectral_rad_obs_agenda,
                                            const String                   &kernel) try {
   ARTS_TIME_REPORT
 
@@ -1035,7 +1035,7 @@ void measurement_jacPerturbationFromSensor(const Workspace                &ws,
                                                     surf_spectral,
                                                     subsurf_spectral,
                                                     spectral_rad_transform_operator,
-                                                    spectral_rad_observer_agenda,
+                                                    spectral_rad_obs_agenda,
                                                     kernel);
                           return y;
                         });

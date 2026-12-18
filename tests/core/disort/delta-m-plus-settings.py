@@ -40,7 +40,7 @@ def test_spectral_delta_m_plus():
 def test_standard_agenda_option():
     ws = Workspace()
     ws.disort_settings_agendaSetup(
-        scattering_setting="ScatteringSpeciesDeltaMPlus"
+        scat_setting="ScatteringSpeciesDeltaMPlus"
     )
 
 

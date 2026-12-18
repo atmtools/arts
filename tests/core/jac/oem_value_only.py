@@ -44,7 +44,7 @@ def check_kernel(option):
         return (arts.StokvecVector(radiance), arts.StokvecMatrix(derivative),
                 arts.ArrayOfPropagationPathPoint([arts.PropagationPathPoint()]))
 
-    ws.spectral_rad_observer_agendaSetOperator(f=forward)
+    ws.spectral_rad_obs_agendaSetOperator(f=forward)
 
     def evaluate(with_jacobian, temperature, offset, slope):
         ws.model_state_vec = [temperature, offset, slope]

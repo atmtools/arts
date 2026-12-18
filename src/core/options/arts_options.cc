@@ -255,9 +255,9 @@ dielectric factor, and :math:`\beta` is the native return.
   });
 
   opts.emplace_back(EnumeratedOption{
-      .name = "ray_path_observer_agendaSetGeometricMaxStep",
+      .name = "ray_path_obs_agendaSetGeometricMaxStep",
       .desc =
-          R"(For use with *ray_path_observer_agendaSetGeometric*.  Determines how to densify the geometric path.
+          R"(For use with *ray_path_obs_agendaSetGeometric*.  Determines how to densify the geometric path.
 )",
       .values_and_desc = {Value{"half", "1/2", "Use *ray_pathFillGeometricHalfStep*"},
                           Value{"step", "linear", "Use *ray_pathFillGeometricStepwise*"},
@@ -462,7 +462,7 @@ values in relevant calculations.  Or it might simply disable a functionality.
 
 This is used when summing up *measurement_vec* and *measurement_jac* from
 the observation elements in *measurement_sensors*.  Every kernel calls
-*spectral_rad_observer_agenda* once per geometry of each sensor, and gives the
+*spectral_rad_obs_agenda* once per geometry of each sensor, and gives the
 same result up to the rounding of the sums.  The kernels differ in what they
 keep in memory and in what they do besides the agenda calls.
 
@@ -484,7 +484,7 @@ number of cores used, at most the total number of geometries.  A number takes
 
 All kernels keep *measurement_vec* and *measurement_jac*, :math:`8(J+1)` bytes
 per element of all sensors.  Each agenda call also uses the working memory of
-*spectral_rad_observer_agenda*, on every core that runs one, which comes on top
+*spectral_rad_obs_agenda*, on every core that runs one, which comes on top
 of the estimates below.  It depends on the agenda, and often dominates.
 
 "Low Memory" keeps, on each core, the spectral radiance and its Jacobian of

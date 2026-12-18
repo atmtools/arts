@@ -31,8 +31,8 @@ ws.atm_fieldIGRF(time="2000-03-11 14:39:37")
 # %% Settings
 
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
-ws.ray_path_observer_agendaSetGeometric(add_crossings=1, remove_non_crossings=1)
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
+ws.ray_path_obs_agendaSetGeometric(add_crossings=1, remove_non_crossings=1)
 
 nlimb = 15
 nup = 30
@@ -40,14 +40,14 @@ ndown = 120
 
 # %% Checks
 
-ws.ray_path_observersFieldProfilePseudo2D(nup=nup, ndown=ndown, nlimb=nlimb)
+ws.ray_path_obsFieldProfilePseudo2D(nup=nup, ndown=ndown, nlimb=nlimb)
 ws.ray_path_fieldFromObserverAgenda()
 ws.spectral_flux_profileFromPathField(
     alt_grid=ws.atm_field["t"].data.grids[0]
 )
 a = np.array(ws.spectral_flux_profile)
 
-ws.ray_path_observersFieldProfilePseudo2D(nup=2 * nup, ndown=2 * ndown, nlimb=2 * nlimb)
+ws.ray_path_obsFieldProfilePseudo2D(nup=2 * nup, ndown=2 * ndown, nlimb=2 * nlimb)
 ws.ray_path_fieldFromObserverAgenda()
 ws.spectral_flux_profileFromPathField(
     alt_grid=ws.atm_field["t"].data.grids[0]

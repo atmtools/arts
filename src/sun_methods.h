@@ -55,7 +55,7 @@ void get_scattered_sunsource(const Workspace& ws,
  * @param[in] ws ARTS workspace
  * @param[out] sun_path A path to the sun.
  * @param[in] sun A sun object.
- * @param[in] ray_path_observer_agenda As WSV.
+ * @param[in] ray_path_obs_agenda As WSV.
  * @param[in] surf_field As WSV.
  * @param[in] observer_pos Position of the observer.
  * @param[in] angle_cut Angular cutoff to return the path, see above.
@@ -65,7 +65,7 @@ void get_scattered_sunsource(const Workspace& ws,
 void find_sun_path(const Workspace&             ws,
                    ArrayOfPropagationPathPoint& sun_path,
                    const Sun&                   sun,
-                   const Agenda&                ray_path_observer_agenda,
+                   const Agenda&                ray_path_obs_agenda,
                    const SurfaceField&          surf_field,
                    const Vector3                observer_pos,
                    const Numeric                angle_cut,
@@ -77,7 +77,7 @@ std::pair<Numeric, bool> beta_angle(const Workspace&             ws,
                                     const Sun&                   sun,
                                     const Vector3&               observer_pos,
                                     const Vector2&               observer_los,
-                                    const Agenda&                ray_path_observer_agenda,
+                                    const Agenda&                ray_path_obs_agenda,
                                     const SurfaceField&          surf_field,
                                     const Numeric&               angle_cut);
 
@@ -107,7 +107,7 @@ Vector2 sun_geometric_los(const Sun& sun, const Vector3 observer_pos, const Surf
  * @param[in] sun A sun object.
  * @param[in] observer_pos Position of the observer [alt, lat, lon].
  * @param[in] surf_field As WSV.
- * @param[in] ray_path_observer_agenda As WSV.
+ * @param[in] ray_path_obs_agenda As WSV.
  * @param[in] angle_cut Angular cutoff to return the path, see find_sun_path.
  * @param[in] refinement Refinements of the resolution, see find_sun_path.
  */
@@ -115,6 +115,6 @@ Vector2 sun_refractive_los(const Workspace&    ws,
                            const Sun&          sun,
                            const Vector3       observer_pos,
                            const SurfaceField& surf_field,
-                           const Agenda&       ray_path_observer_agenda,
+                           const Agenda&       ray_path_obs_agenda,
                            const Numeric       angle_cut,
                            const Index         refinement);

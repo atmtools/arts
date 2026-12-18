@@ -25,7 +25,7 @@ def column(altitudes, temperatures, option, fixed=False):
                              grid_names=['Latitude', 'Longitude'])
     ws.atm_fieldHydrostaticPressure(
         alt_grid=altitudes, p0=p0, fixed_specific_gas_constant=R,
-        fixed_atmospheric_temperature=float(temperatures[0]) if fixed else -1,
+        fixed_atm_temperature=float(temperatures[0]) if fixed else -1,
         hydrostatic_option=option,
     )
     return ws.atm_field['p']

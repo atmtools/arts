@@ -49,7 +49,7 @@ void spectral_radStepByStepEmissionFromPropmat(StokvecVector&                   
                                                const TransmittanceOption&         rte_option,
                                                const StokvecVector&               spectral_rad_bkg,
                                                const StokvecMatrix&               spectral_rad_bkg_jac,
-                                               const Index&                       hse_derivative) try {
+                                               const Index&                       hse_jac) try {
   ARTS_TIME_REPORT
 
   //! The frequencies of a block, few enough that its transmission and source along the path stay in cache
@@ -77,7 +77,7 @@ void spectral_radStepByStepEmissionFromPropmat(StokvecVector&                   
   //! The layer lengths and their temperature derivatives, as by spectral_tramat_pathFromPath
   const Vector r = distance(ray_path, surf_field.ellipsoid);
   Tensor3      dr(2, r.size(), nq, 0.0);
-  if (hse_derivative and it >= 0) {
+  if (hse_jac and it >= 0) {
     for (Size ip = 0; ip < r.size(); ip++) {
       dr[0, ip, it] = r[ip] / (2.0 * atm_path[ip].temperature);
       dr[1, ip, it] = r[ip] / (2.0 * atm_path[ip + 1].temperature);
@@ -157,7 +157,7 @@ void single_tramat_pathFromPath(MuelmatVector&                     single_tramat
                                 const ArrayOfAtmPoint&             atm_path,
                                 const SurfaceField&                surf_field,
                                 const JacobianTargets&             jac_targets,
-                                const Index&                       hse_derivative) try {
+                                const Index&                       hse_jac) try {
   ARTS_TIME_REPORT
 
   const Size N  = ray_path.size();
@@ -172,7 +172,7 @@ void single_tramat_pathFromPath(MuelmatVector&                     single_tramat
   Tensor3      ray_path_distance_jacobian(2, N - 1, nq, 0.0);
 
   const Index temperature_derivative_position = jac_targets.target_position(AtmKey::t);
-  if (hse_derivative and temperature_derivative_position >= 0) {
+  if (hse_jac and temperature_derivative_position >= 0) {
     for (Size ip = 0; ip < N - 1; ip++) {
       ray_path_distance_jacobian[0, ip, temperature_derivative_position] =
           ray_path_distance[ip] / (2.0 * atm_path[ip].temperature);
@@ -364,7 +364,7 @@ void single_radFromPropagation(Stokvec&                           single_rad,
                                const StokvecMatrix&               single_nlte_srcvec_jac_path,
                                const SurfaceField&                surf_field,
                                const AtmField&                    atm_field,
-                               const Index&                       hse_derivative) try {
+                               const Index&                       hse_jac) try {
   ARTS_TIME_REPORT
 
   single_tramat_pathFromPath(single_tramat_path,
@@ -375,7 +375,7 @@ void single_radFromPropagation(Stokvec&                           single_rad,
                              atm_path,
                              surf_field,
                              jac_targets,
-                             hse_derivative);
+                             hse_jac);
   single_tramat_cumulative_pathFromPath(single_tramat_cumulative_path, single_tramat_path);
   const auto& transmission_single_matrix_background = single_tramat_cumulative_path.back();
   single_rad_srcvec_jacFromPropmat(single_rad_srcvec_jac,
@@ -420,7 +420,7 @@ void spectral_radSinglePathEmissionFrequencyLoop(StokvecVector&                 
                                                  const ArrayOfSpectralPropmat&      spectral_propmat_path,
                                                  const SurfaceField&                surf_field,
                                                  const AtmField&                    atm_field,
-                                                 const Index&                       hse_derivative) try {
+                                                 const Index&                       hse_jac) try {
   ARTS_TIME_REPORT
 
   const Size nf = spectral_rad.size();
@@ -489,7 +489,7 @@ void spectral_radSinglePathEmissionFrequencyLoop(StokvecVector&                 
                                 single_nlte_srcvec_jac_path,
                                 surf_field,
                                 atm_field,
-                                hse_derivative);
+                                hse_jac);
 
       spectral_rad_jac[f] = single_rad_jac;
     } catch (std::exception& e) {
@@ -510,7 +510,7 @@ void single_radClearskyEmissionPropagation(const Workspace&             ws,
                                            const Numeric&               frequency_,
                                            const JacobianTargets&       jac_targets,
                                            const Agenda&                single_rad_space_agenda,
-                                           const Agenda&                single_rad_surface_agenda,
+                                           const Agenda&                single_rad_surf_agenda,
                                            const Agenda&                single_propmat_agenda,
                                            const Agenda&                ray_point_back_propagation_agenda,
                                            const SubsurfaceField&       subsurf_field,
@@ -521,7 +521,7 @@ void single_radClearskyEmissionPropagation(const Workspace&             ws,
                                            const Propmat&               polarization,
                                            const Numeric&               max_tau,
                                            const Numeric&               cutoff_tau,
-                                           const Index&                 hse_derivative,
+                                           const Index&                 hse_jac,
                                            const Index&                 N) try {
   ARTS_TIME_REPORT
 
@@ -565,15 +565,15 @@ void single_radClearskyEmissionPropagation(const Workspace&             ws,
   }
 
   if (ray_path.back().los_type == PathPositionType::surface) {
-    single_rad_surface_agendaExecute(ws,
-                                     single_rad,
-                                     single_rad_jac,
-                                     frequency_,
-                                     jac_targets,
-                                     ray_path.back(),
-                                     surf_field,
-                                     subsurf_field,
-                                     single_rad_surface_agenda);
+    single_rad_surf_agendaExecute(ws,
+                                  single_rad,
+                                  single_rad_jac,
+                                  frequency_,
+                                  jac_targets,
+                                  ray_path.back(),
+                                  surf_field,
+                                  subsurf_field,
+                                  single_rad_surf_agenda);
     return;
   }
 
@@ -633,15 +633,15 @@ void single_radClearskyEmissionPropagation(const Workspace&             ws,
     }
 
     if (ray_path.back().los_type == PathPositionType::surface) {
-      single_rad_surface_agendaExecute(ws,
-                                       single_rad,
-                                       single_rad_jac,
-                                       frequency,
-                                       jac_targets,
-                                       ray_path.back(),
-                                       surf_field,
-                                       subsurf_field,
-                                       single_rad_surface_agenda);
+      single_rad_surf_agendaExecute(ws,
+                                    single_rad,
+                                    single_rad_jac,
+                                    frequency,
+                                    jac_targets,
+                                    ray_path.back(),
+                                    surf_field,
+                                    subsurf_field,
+                                    single_rad_surf_agenda);
       break;
     }
 
@@ -678,7 +678,7 @@ void single_radClearskyEmissionPropagation(const Workspace&             ws,
                             matpack::create(single_nlte_srcvec_jac_path),
                             surf_field,
                             atm_field,
-                            hse_derivative);
+                            hse_jac);
 }
 ARTS_METHOD_ERROR_CATCH
 
@@ -690,7 +690,7 @@ void spectral_radClearskyEmissionFrequencyDependentPropagation(const Workspace& 
                                                                const AscendingGrid&                freq_grid,
                                                                const JacobianTargets&              jac_targets,
                                                                const Agenda&          single_rad_space_agenda,
-                                                               const Agenda&          single_rad_surface_agenda,
+                                                               const Agenda&          single_rad_surf_agenda,
                                                                const Agenda&          single_propmat_agenda,
                                                                const Agenda&          ray_point_back_propagation_agenda,
                                                                const SubsurfaceField& subsurf_field,
@@ -701,7 +701,7 @@ void spectral_radClearskyEmissionFrequencyDependentPropagation(const Workspace& 
                                                                const Propmat&         polarization,
                                                                const Numeric&         max_tau,
                                                                const Numeric&         cutoff_tau,
-                                                               const Index&           hse_derivative,
+                                                               const Index&           hse_jac,
                                                                const Index&           N) try {
   ARTS_TIME_REPORT
 
@@ -726,7 +726,7 @@ void spectral_radClearskyEmissionFrequencyDependentPropagation(const Workspace& 
                                             freq_grid[f],
                                             jac_targets,
                                             single_rad_space_agenda,
-                                            single_rad_surface_agenda,
+                                            single_rad_surf_agenda,
                                             single_propmat_agenda,
                                             ray_point_back_propagation_agenda,
                                             subsurf_field,
@@ -737,7 +737,7 @@ void spectral_radClearskyEmissionFrequencyDependentPropagation(const Workspace& 
                                             polarization,
                                             max_tau,
                                             cutoff_tau,
-                                            hse_derivative,
+                                            hse_jac,
                                             N);
 
       spectral_rad_jac[f] = single_rad_jac;

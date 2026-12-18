@@ -76,18 +76,18 @@ for option in ["constant", "linsrc", "linprop", "magop", "magop_linsrc"]:
     for hse in [0, 1]:
         ws.rte_option = option
 
-        ws.spectral_tramat_pathFromPath(hse_derivative=hse)
+        ws.spectral_tramat_pathFromPath(hse_jac=hse)
         ws.spectral_rad_srcvec_pathFromPropmat()
         ws.spectral_radStepByStepEmission()
         ws.spectral_rad_jacFromBackground()
         ref = [np.array(ws.spectral_rad, copy=True), np.array(ws.spectral_rad_jac, copy=True),
                np.array(ws.spectral_rad_jac_path, copy=True)]
 
-        ws.spectral_radStepByStepEmissionFromPropmat(hse_derivative=hse)
+        ws.spectral_radStepByStepEmissionFromPropmat(hse_jac=hse)
         new = [np.array(ws.spectral_rad), np.array(ws.spectral_rad_jac), np.array(ws.spectral_rad_jac_path)]
 
         errors = [worst(n, r) for n, r in zip(new, ref)]
-        assert max(errors) < 1e-14, f"{option}, hse_derivative {hse}: relative errors {errors}"
+        assert max(errors) < 1e-14, f"{option}, hse_jac {hse}: relative errors {errors}"
 
 # Sources of zero, used with nlte_on true and left out with nlte_on false
 zero_S, zero_dS = np.zeros((NF, 4)), np.zeros((NQ, NF, 4))

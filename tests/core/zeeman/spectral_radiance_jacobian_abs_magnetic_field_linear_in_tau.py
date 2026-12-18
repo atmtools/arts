@@ -42,7 +42,7 @@ ws.atm_fieldIGRF(time="2000-03-11 14:39:37")
 # %% Checks and settings
 
 ws.spectral_rad_transform_operator = "Tb"
-ws.ray_path_observer_agendaSetGeometric()
+ws.ray_path_obs_agendaSetGeometric()
 ws.rte_option = "lintau"
 
 # %% Artificial Magnetic Field

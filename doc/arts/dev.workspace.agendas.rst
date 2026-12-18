@@ -60,7 +60,7 @@ A method or a set of methods must be able to use the workspace agenda to produce
 Generally, if you can keep the number of inputs limited and the number of outputs fixed, you may consider a workspace agenda.
 However, overpopulating the workspace with agendas is not recommended. So please reuse existing ones as appropriate.
 
-Take :attr:`~pyarts3.workspace.Workspace.ray_path_observer_agenda` as an example.  The different ways we can define a path
+Take :attr:`~pyarts3.workspace.Workspace.ray_path_obs_agenda` as an example.  The different ways we can define a path
 from an observer to a background is practically limitless.
 However, if we are just interested in :attr:`~pyarts3.workspace.Workspace.spectral_rad`
 for some observer and frequency,

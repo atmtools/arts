@@ -24,7 +24,7 @@ ws.surf_fieldPlanet(option="Earth")
 ws.atm_fieldRead(toa=120e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
 
 ws.spectral_rad_transform_operator = "Tb"
-ws.ray_path_observer_agendaSetGeometric()
+ws.ray_path_obs_agendaSetGeometric()
 ws.measurement_sensorsSimple(pos=[110e3, 0, 0], los=[160.0, 30.0])
 
 # %% X, the input of the models, around where the line of sight reaches the surface
@@ -132,7 +132,7 @@ set_x(xval)
 
 # %% The temperature of the blackbody surface as the data of a model of X
 
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
 ws.surf_field[pyarts.arts.SurfaceKey.t] = pyarts.arts.SurfaceModelField(
     inputs=[xkey], model=model_of(lambda x: 200 + 100 * x**2, lambda x: 200 * x)
 )
@@ -141,7 +141,7 @@ check("Blackbody", [pyarts.arts.SurfaceKey.t])
 
 # %% Also the refractive index of the reflecting surface, by spectral_radSurfaceReflectance
 
-ws.spectral_rad_surface_agendaSet(option="SurfaceReflectance")
+ws.spectral_rad_surf_agendaSet(option="SurfaceReflectance")
 ws.spectral_surf_refl_agendaSet(option="FlatRealFresnel")
 ws.surf_field[nkey] = pyarts.arts.SurfaceModelField(
     inputs=[xkey], model=model_of(lambda x: 1.5 + 2 * x, lambda x: 2 + 0 * x)

@@ -373,7 +373,7 @@ The settings and radiance types are in
   the streams.  The Fresnel transmission and reflection are applied in the
   facet's basis (p, s), and the sum is rotated into the basis of the
   outgoing ray.
-* The reflected sky is ``spectral_rad_observer_agenda`` along the direction
+* The reflected sky is ``spectral_rad_obs_agenda`` along the direction
   of specular reflection about the facet normal, which gives the sun's
   glint.
 

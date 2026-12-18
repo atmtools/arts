@@ -161,7 +161,7 @@ class AtmosphericFlux:
         self.ws.freq_grid = self.visf
         self.ws.disort_settings_agendaSetup(
             layer_emission_setting="None",
-            scattering_setting="None",
+            scat_setting="None",
             space_setting="None",
             surf_setting="Lambertian",
             sun_setting="Sun",
@@ -181,7 +181,7 @@ class AtmosphericFlux:
         self.ws.freq_grid = self.ir_f
         self.ws.disort_settings_agendaSetup(
             layer_emission_setting="LinearInTau",
-            scattering_setting="None",
+            scat_setting="None",
             space_setting="CosmicMicrowaveBackgroundRadiation",
             surf_setting="ThermalLambertian",
             sun_setting="None",

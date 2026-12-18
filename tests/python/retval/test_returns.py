@@ -6,9 +6,9 @@ ws = pyarts.Workspace()
 
 ws.atm_fieldInit(toa=100e3)
 ws.surf_fieldEarth()
-ws.ray_path_observer_agendaSetGeometric()
+ws.ray_path_obs_agendaSetGeometric()
 
-ws2 = ws.ray_path_observer_agendaExecute(
+ws2 = ws.ray_path_obs_agendaExecute(
   obs_pos = [300e3, 0, 0],
   obs_los = [180.0, 0.0]
 )

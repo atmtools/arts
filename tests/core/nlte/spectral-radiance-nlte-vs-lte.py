@@ -27,7 +27,7 @@ ws.freq_grid = np.linspace(-5e6, 5e6, 11) + line_f0
 
 ws.spectral_rad_transform_operator = "Tb"
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
 ws.spectral_propmat_agendaAuto()
 
 pos = [toa, 0, 0]

@@ -735,10 +735,10 @@ static void atm_fieldHydrostaticPressureImpl(AtmField                &atm_field,
 void atm_fieldFromProfile(AtmField                         &atm_field,
                           const ArrayOfAtmPoint            &atm_profile,
                           const AscendingGrid              &alt_grid,
-                          const InterpolationExtrapolation &altitude_extrapolation) {
+                          const InterpolationExtrapolation &alt_extrapolation) {
   if (alt_grid.empty()) arts::user_error("Empty altitude grid");
 
-  atm_field = Atm::atm_from_profile(atm_profile, alt_grid, altitude_extrapolation, alt_grid.back());
+  atm_field = Atm::atm_from_profile(atm_profile, alt_grid, alt_extrapolation, alt_grid.back());
 }
 
 void atm_fieldRigidPlanetRotation(AtmField           &atm_field,

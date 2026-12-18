@@ -13,15 +13,15 @@ ws.abs_speciesSet(species=[])
 ws.abs_bands = {}
 ws.atm_scat_species = []
 ws.spectral_propmat_agendaAuto()
-ws.ray_path_observer_agendaSetGeometric(
+ws.ray_path_obs_agendaSetGeometric(
     max_step_option="step", add_crossings=1, remove_non_atm=1
 )
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
 
 
 @pyarts.arts_agenda(ws=ws, fix=True)
-def spectral_rad_observer_agenda(ws):
+def spectral_rad_obs_agenda(ws):
     ws.spectral_radMonteCarlo(mc_seed=9182, mc_min_iter=8, mc_max_iter=8)
 
 

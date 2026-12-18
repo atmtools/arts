@@ -53,7 +53,7 @@ def main_band(ws):
 
 def propmat(ws, method):
     ws.spectral_propmatInit()
-    getattr(ws, method)(no_negative_absorption=False)
+    getattr(ws, method)(no_negative_abs=False)
     return np.array(ws.spectral_propmat.K)
 
 

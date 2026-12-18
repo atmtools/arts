@@ -39,7 +39,7 @@ ws.disort_settings_agendaSetup()
 ws.atm_disort_settings_agenda = ws.disort_settings_agenda.__copy__()
 
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
 
 ws.fourier_mode_dimension = 1
 ws.legendre_polynomial_dimension = 1

@@ -2,7 +2,7 @@
 
 Verifies:
 1. option="ClearskyRayleighScattering" equals the manual chain
-   ray_path_observer_agendaExecute + ray_path_suns_pathFromPathObserver +
+   ray_path_obs_agendaExecute + ray_path_suns_pathFromPathObserver +
    spectral_radClearskyRayleighScattering
 2. option="ClearskyRayleighScatteringOnly" equals the manual chain with
    spectral_radClearskyRayleighScatteringOnly
@@ -48,8 +48,8 @@ def setup_workspace():
     ws.jac_targets = arts.JacobianTargets()
 
     ws.spectral_rad_space_agendaSet(option="SunOrCosmicBackground")
-    ws.spectral_rad_surface_agendaSet(option="Blackbody")
-    ws.ray_path_observer_agendaSetGeometric()
+    ws.spectral_rad_surf_agendaSet(option="Blackbody")
+    ws.ray_path_obs_agendaSetGeometric()
     ws.spectral_propmat_scat_agendaSet(option="AirSimple")
 
     # Observer at the surface looking straight up
@@ -61,7 +61,7 @@ def setup_workspace():
 
 def manual_chain(ws, meta_method):
     """Run the meta-method chain by hand and return the resulting spectral_rad."""
-    ws.ray_path_observer_agendaExecute()
+    ws.ray_path_obs_agendaExecute()
     ws.ray_path_suns_pathFromPathObserver(just_hit=1)
     getattr(ws, meta_method)()
     return np.asarray(ws.spectral_rad).copy()

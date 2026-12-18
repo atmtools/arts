@@ -181,7 +181,7 @@ void spectral_propmat_agendaAuto(const Workspace& ws,
                                  const Index&     use_abs_lookup_data,
                                  const Numeric&   T_extrapolfac,
                                  const Index&     ignore_errors,
-                                 const Index&     no_negative_absorption,
+                                 const Index&     no_negative_abs,
                                  const Numeric&   force_p,
                                  const Numeric&   force_t,
                                  const Index&     p_interp_order,
@@ -208,14 +208,14 @@ void spectral_propmat_agendaAuto(const Workspace& ws,
   // spectral_propmatAddLines or spectral_propmatAddLookup
   if (use_abs_lookup_data) {
     agenda.add("spectral_propmatAddLookup",
-               SetWsv{"no_negative_absorption", no_negative_absorption},
+               SetWsv{"no_negative_abs", no_negative_abs},
                SetWsv{"p_interp_order", p_interp_order},
                SetWsv{"t_interp_order", t_interp_order},
                SetWsv{"water_interp_order", water_interp_order},
                SetWsv{"f_interp_order", f_interp_order},
                SetWsv{"extpolfac", extpolfac});
   } else if (has_abs_bands) {
-    agenda.add("spectral_propmatAddLines", SetWsv{"no_negative_absorption", no_negative_absorption});
+    agenda.add("spectral_propmatAddLines", SetWsv{"no_negative_abs", no_negative_abs});
   }
 
   //spectral_propmatAddHitranXsec

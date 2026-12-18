@@ -39,7 +39,7 @@ def calculate(temperature, jacobian=False):
     if jacobian:
         ws.jac_targetsAddTemperature()
     ws.spectral_propmatInit()
-    ws.spectral_propmatAddLines(no_negative_absorption=False)
+    ws.spectral_propmatAddLines(no_negative_abs=False)
     absorption = np.array(ws.spectral_propmat.K)[:, 0]
     if jacobian:
         return absorption, np.array(ws.spectral_propmat.dK)[0, :, 0]

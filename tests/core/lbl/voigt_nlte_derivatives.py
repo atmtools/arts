@@ -158,7 +158,7 @@ def magnetic_workspace(zeeman=False, cutoff=False):
 
 def calculate(ws):
     ws.spectral_propmatInit()
-    ws.spectral_propmatAddLines(no_negative_absorption=False)
+    ws.spectral_propmatAddLines(no_negative_abs=False)
     return (
         np.array(ws.spectral_propmat.K),
         np.array(ws.spectral_propmat.nlte),

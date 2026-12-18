@@ -99,7 +99,7 @@ def workspace(lineshape="VP_LTE", zeeman=False, cutoff=False):
 
 def calculate(ws, implementation):
     ws.spectral_propmatInit()
-    getattr(ws, implementation)(no_negative_absorption=False)
+    getattr(ws, implementation)(no_negative_abs=False)
     return np.array(ws.spectral_propmat.K)
 
 

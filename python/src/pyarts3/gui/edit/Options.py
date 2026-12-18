@@ -18,7 +18,7 @@ def edit(value, parent=None):
     Parameters
     ----------
     value : option enum
-        An instance of an ARTS option group enum (e.g., ray_path_observer_agendaSetGeometricMaxStep)
+        An instance of an ARTS option group enum (e.g., ray_path_obs_agendaSetGeometricMaxStep)
     parent : QWidget, optional
         Parent widget for the dialog
 

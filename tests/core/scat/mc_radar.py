@@ -15,7 +15,7 @@ ws.atm_fieldRead(
 )
 ws.abs_speciesSet(species=[])
 ws.spectral_propmat_agendaAuto()
-ws.ray_path_observer_agendaSetGeometric(
+ws.ray_path_obs_agendaSetGeometric(
     max_step_option="step",
     add_crossings=1,
     remove_non_atm=1,
@@ -44,7 +44,7 @@ ws.atm_scat_species = [A.HenyeyGreensteinScatterer("extinction", "ssa", "g")]
 
 ws.mc_antenna.set_gaussian_fwhm(0.6, 0.6)
 kwargs = dict(
-    frequency=94e9,
+    freq=94e9,
     sensor_pos=[20e3, 0.0, 0.0],
     sensor_los=[180.0, 0.0],
     mc_y_tx=[1.0, 1.0, 0.0, 0.0],
@@ -99,7 +99,7 @@ mc_time = np.asarray(ws.radar_time).copy()
 ws.MCRadar(**(kwargs | {"mc_max_iter": 1, "unit": "Ze"}))
 mc_pencil_ze = np.asarray(ws.radar_signal)[:, 0].copy()
 
-ws.freq_grid = [kwargs["frequency"]]
+ws.freq_grid = [kwargs["freq"]]
 ws.measurement_sensorsInit()
 ws.radar_range_limits = np.empty((0, 2))
 ws.measurement_sensorsAddSimpleRadar(

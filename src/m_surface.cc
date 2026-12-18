@@ -158,8 +158,8 @@ void spectral_radSurfaceReflectance(const Workspace&               ws,
                                     const SubsurfaceSpectralField& subsurf_spectral_field,
                                     const JacobianTargets&         jac_targets,
                                     const PropagationPathPoint&    ray_point,
-                                    const Agenda&                  spectral_rad_observer_agenda,
-                                    const Agenda&                  spectral_rad_closed_surface_agenda,
+                                    const Agenda&                  spectral_rad_obs_agenda,
+                                    const Agenda&                  spectral_rad_closed_surf_agenda,
                                     const Agenda&                  spectral_surf_refl_agenda) try {
   ARTS_TIME_REPORT
 
@@ -187,31 +187,31 @@ void spectral_radSurfaceReflectance(const Workspace&               ws,
   StokvecVector               spectral_rad_surface;
   StokvecMatrix               spectral_rad_jac_surface;
 
-  spectral_rad_observer_agendaExecute(ws,
-                                      spectral_rad,
-                                      spectral_rad_jac,
-                                      ray_path,
-                                      freq_grid,
-                                      jac_targets,
-                                      ray_point.pos,
-                                      los,
-                                      atm_field,
-                                      surf_field,
-                                      subsurf_field,
-                                      atm_spectral_field,
-                                      surf_spectral_field,
-                                      subsurf_spectral_field,
-                                      spectral_rad_observer_agenda);
+  spectral_rad_obs_agendaExecute(ws,
+                                 spectral_rad,
+                                 spectral_rad_jac,
+                                 ray_path,
+                                 freq_grid,
+                                 jac_targets,
+                                 ray_point.pos,
+                                 los,
+                                 atm_field,
+                                 surf_field,
+                                 subsurf_field,
+                                 atm_spectral_field,
+                                 surf_spectral_field,
+                                 subsurf_spectral_field,
+                                 spectral_rad_obs_agenda);
 
-  spectral_rad_surface_agendaExecute(ws,
-                                     spectral_rad_surface,
-                                     spectral_rad_jac_surface,
-                                     freq_grid,
-                                     jac_targets,
-                                     ray_point,
-                                     surf_field,
-                                     subsurf_field,
-                                     spectral_rad_closed_surface_agenda);
+  spectral_rad_surf_agendaExecute(ws,
+                                  spectral_rad_surface,
+                                  spectral_rad_jac_surface,
+                                  freq_grid,
+                                  jac_targets,
+                                  ray_point,
+                                  surf_field,
+                                  subsurf_field,
+                                  spectral_rad_closed_surf_agenda);
 
 #pragma omp parallel for collapse(2) if (not arts_omp_in_parallel())
   for (Size i = 0; i < NF; i++) {
@@ -324,7 +324,7 @@ void spectral_radSurfaceScatteringDiffuse(const Workspace&                   ws,
                                           const AtmField&                    atm_field,
                                           const SurfaceField&                surf_field,
                                           const SubsurfaceField&             subsurf_field,
-                                          const MapOfSurfaceScatteringModel& surface_models,
+                                          const MapOfSurfaceScatteringModel& surf_models,
                                           const JacobianTargets&             jac_targets,
                                           const PropagationPathPoint&        ray_point,
                                           const ArrayOfSun&                  suns,
@@ -333,7 +333,7 @@ void spectral_radSurfaceScatteringDiffuse(const Workspace&                   ws,
                                           const Vector&                      zen_grid_weights,
                                           const Vector&                      az_grid_weights,
                                           const Agenda&                      spectral_rad_incoming_agenda,
-                                          const Agenda&                      spectral_rad_closed_surface_agenda,
+                                          const Agenda&                      spectral_rad_closed_surf_agenda,
                                           const Index&                       exclude_suns) try {
   ARTS_TIME_REPORT
 
@@ -364,21 +364,21 @@ void spectral_radSurfaceScatteringDiffuse(const Workspace&                   ws,
 
   // get the emissivity matrix and BRDF matrix, which are members of surface_props
   const surface_scattering::SurfaceScatteringModelProperties surface_props =
-      surface_models.get_surface_scattering_model_properties(
+      surf_models.get_surface_scattering_model_properties(
           surf_point, ray_point.pos[1], ray_point.pos[2], freq_grid, zen_grid, az_grid, za_out, aa_out);
 
   // get the subsurface emission
   StokvecVector spectral_rad_surface;
   StokvecMatrix spectral_rad_jac_surface;
-  spectral_rad_surface_agendaExecute(ws,
-                                     spectral_rad_surface,
-                                     spectral_rad_jac_surface,
-                                     freq_grid,
-                                     jac_targets,
-                                     ray_point,
-                                     surf_field,
-                                     subsurf_field,
-                                     spectral_rad_closed_surface_agenda);
+  spectral_rad_surf_agendaExecute(ws,
+                                  spectral_rad_surface,
+                                  spectral_rad_jac_surface,
+                                  freq_grid,
+                                  jac_targets,
+                                  ray_point,
+                                  surf_field,
+                                  subsurf_field,
+                                  spectral_rad_closed_surf_agenda);
 
   // The surface normal is stored with the outward direction at za = 180, so its
   // ECEF image points inward; an incoming direction is visible when it opposes
@@ -502,12 +502,12 @@ void spectral_radSurfaceScatteringSpecular(const Workspace&                   ws
                                            const AtmField&                    atm_field,
                                            const SurfaceField&                surf_field,
                                            const SubsurfaceField&             subsurf_field,
-                                           const MapOfSurfaceScatteringModel& surface_models,
+                                           const MapOfSurfaceScatteringModel& surf_models,
                                            const JacobianTargets&             jac_targets,
                                            const PropagationPathPoint&        ray_point,
                                            const ArrayOfSun&                  suns,
                                            const Agenda&                      spectral_rad_incoming_agenda,
-                                           const Agenda&                      spectral_rad_closed_surface_agenda,
+                                           const Agenda&                      spectral_rad_closed_surf_agenda,
                                            const Index&                       exclude_suns) try {
   ARTS_TIME_REPORT
 
@@ -547,21 +547,21 @@ void spectral_radSurfaceScatteringSpecular(const Workspace&                   ws
   const Vector aa_out{ray_point.los[1]};
 
   const surface_scattering::SurfaceScatteringModelProperties surface_props =
-      surface_models.get_surface_scattering_model_properties(
+      surf_models.get_surface_scattering_model_properties(
           surf_point, ray_point.pos[1], ray_point.pos[2], freq_grid, za_in, aa_in, za_out, aa_out);
 
   // get the subsurface emission
   StokvecVector spectral_rad_surface;
   StokvecMatrix spectral_rad_jac_surface;
-  spectral_rad_surface_agendaExecute(ws,
-                                     spectral_rad_surface,
-                                     spectral_rad_jac_surface,
-                                     freq_grid,
-                                     jac_targets,
-                                     ray_point,
-                                     surf_field,
-                                     subsurf_field,
-                                     spectral_rad_closed_surface_agenda);
+  spectral_rad_surf_agendaExecute(ws,
+                                  spectral_rad_surface,
+                                  spectral_rad_jac_surface,
+                                  freq_grid,
+                                  jac_targets,
+                                  ray_point,
+                                  surf_field,
+                                  subsurf_field,
+                                  spectral_rad_closed_surf_agenda);
 
   // get the incoming radiation from the single specular direction, unless the
   // direction is gated off by the sun-beam exclusion; the zero pair then keeps
@@ -640,13 +640,13 @@ void spectral_radSurfaceScatteringSpecularDirect(const Workspace&               
                                                  const AtmField&                    atm_field,
                                                  const SurfaceField&                surf_field,
                                                  const SubsurfaceField&             subsurf_field,
-                                                 const MapOfSurfaceScatteringModel& surface_models,
+                                                 const MapOfSurfaceScatteringModel& surf_models,
                                                  const JacobianTargets&             jac_targets,
                                                  const PropagationPathPoint&        ray_point,
                                                  const ArrayOfSun&                  suns,
-                                                 const Agenda&                      ray_path_observer_agenda,
+                                                 const Agenda&                      ray_path_obs_agenda,
                                                  const Agenda&                      spectral_rad_incoming_agenda,
-                                                 const Agenda&                      spectral_rad_closed_surface_agenda,
+                                                 const Agenda&                      spectral_rad_closed_surf_agenda,
                                                  const Numeric&                     angle_cut,
                                                  const Index&                       refinement,
                                                  const Index&                       include_emission) try {
@@ -693,7 +693,7 @@ void spectral_radSurfaceScatteringSpecularDirect(const Workspace&               
 
     // Refraction-aware beam direction via the observer agenda
     const Vector2 los_in =
-        sun_refractive_los(ws, sun, ray_point.pos, surf_field, ray_path_observer_agenda, angle_cut, refinement);
+        sun_refractive_los(ws, sun, ray_point.pos, surf_field, ray_path_obs_agenda, angle_cut, refinement);
 
     // Disc re-test on the refracted LOS against the glint direction
     const Numeric alpha          = std::asin(std::sqrt(sun.sin_alpha_squared(ray_point.pos, surf_field.ellipsoid)));
@@ -705,7 +705,7 @@ void spectral_radSurfaceScatteringSpecularDirect(const Workspace&               
     const Vector aa_in{los_in[1]};
 
     const surface_scattering::SurfaceScatteringModelProperties sun_props =
-        surface_models.get_surface_scattering_model_properties(
+        surf_models.get_surface_scattering_model_properties(
             surf_point, ray_point.pos[1], ray_point.pos[2], freq_grid, za_in, aa_in, za_out, aa_out);
 
     // get the incoming radiation from this single beam direction
@@ -749,21 +749,21 @@ void spectral_radSurfaceScatteringSpecularDirect(const Workspace&               
   if (include_emission) {
     // The specular emissivity depends only on the outgoing direction, so it is
     // evaluated once here with a dummy incidence for the emission term
-    const auto emission_props = surface_models.get_surface_scattering_model_properties(
+    const auto emission_props = surf_models.get_surface_scattering_model_properties(
         surf_point, ray_point.pos[1], ray_point.pos[2], freq_grid, Vector{0.0}, Vector{0.0}, za_out, aa_out);
 
     // get the subsurface emission
     StokvecVector spectral_rad_surface;
     StokvecMatrix spectral_rad_jac_surface;
-    spectral_rad_surface_agendaExecute(ws,
-                                       spectral_rad_surface,
-                                       spectral_rad_jac_surface,
-                                       freq_grid,
-                                       jac_targets,
-                                       ray_point,
-                                       surf_field,
-                                       subsurf_field,
-                                       spectral_rad_closed_surface_agenda);
+    spectral_rad_surf_agendaExecute(ws,
+                                    spectral_rad_surface,
+                                    spectral_rad_jac_surface,
+                                    freq_grid,
+                                    jac_targets,
+                                    ray_point,
+                                    surf_field,
+                                    subsurf_field,
+                                    spectral_rad_closed_surf_agenda);
 
     // Calculate upward emission with the specular emissivity.  A missing
     // specular emissivity means zero emissivity: nothing to add
@@ -793,13 +793,13 @@ void spectral_radSurfaceScatteringDiffuseDirect(const Workspace&                
                                                 const AtmField&                    atm_field,
                                                 const SurfaceField&                surf_field,
                                                 const SubsurfaceField&             subsurf_field,
-                                                const MapOfSurfaceScatteringModel& surface_models,
+                                                const MapOfSurfaceScatteringModel& surf_models,
                                                 const JacobianTargets&             jac_targets,
                                                 const PropagationPathPoint&        ray_point,
                                                 const ArrayOfSun&                  suns,
-                                                const Agenda&                      ray_path_observer_agenda,
+                                                const Agenda&                      ray_path_obs_agenda,
                                                 const Agenda&                      spectral_rad_incoming_agenda,
-                                                const Agenda&                      spectral_rad_closed_surface_agenda,
+                                                const Agenda&                      spectral_rad_closed_surf_agenda,
                                                 const Numeric&                     angle_cut,
                                                 const Index&                       refinement,
                                                 const Index&                       include_emission) try {
@@ -847,7 +847,7 @@ void spectral_radSurfaceScatteringDiffuseDirect(const Workspace&                
     if (incidence_cos(los) <= 0.0) continue;
 
     // Refraction-aware beam direction via the observer agenda
-    los = sun_refractive_los(ws, sun, ray_point.pos, surf_field, ray_path_observer_agenda, angle_cut, refinement);
+    los = sun_refractive_los(ws, sun, ray_point.pos, surf_field, ray_path_obs_agenda, angle_cut, refinement);
     const Numeric cos_inc = incidence_cos(los);
     if (cos_inc <= 0.0) continue;
 
@@ -855,7 +855,7 @@ void spectral_radSurfaceScatteringDiffuseDirect(const Workspace&                
     const Vector aa_in{los[1]};
 
     const surface_scattering::SurfaceScatteringModelProperties sun_props =
-        surface_models.get_surface_scattering_model_properties(
+        surf_models.get_surface_scattering_model_properties(
             surf_point, ray_point.pos[1], ray_point.pos[2], freq_grid, za_in, aa_in, za_out, aa_out);
 
     // get the incoming radiation from this single beam direction
@@ -900,21 +900,21 @@ void spectral_radSurfaceScatteringDiffuseDirect(const Workspace&                
   if (include_emission) {
     // The diffuse emissivity depends only on the outgoing direction, so it is
     // evaluated once here with a dummy incidence for the emission term
-    const auto emission_props = surface_models.get_surface_scattering_model_properties(
+    const auto emission_props = surf_models.get_surface_scattering_model_properties(
         surf_point, ray_point.pos[1], ray_point.pos[2], freq_grid, Vector{0.0}, Vector{0.0}, za_out, aa_out);
 
     // get the subsurface emission
     StokvecVector spectral_rad_surface;
     StokvecMatrix spectral_rad_jac_surface;
-    spectral_rad_surface_agendaExecute(ws,
-                                       spectral_rad_surface,
-                                       spectral_rad_jac_surface,
-                                       freq_grid,
-                                       jac_targets,
-                                       ray_point,
-                                       surf_field,
-                                       subsurf_field,
-                                       spectral_rad_closed_surface_agenda);
+    spectral_rad_surf_agendaExecute(ws,
+                                    spectral_rad_surface,
+                                    spectral_rad_jac_surface,
+                                    freq_grid,
+                                    jac_targets,
+                                    ray_point,
+                                    surf_field,
+                                    subsurf_field,
+                                    spectral_rad_closed_surf_agenda);
 
     // Calculate upward emission with the diffuse emissivity.  A missing
     // diffuse emissivity means zero emissivity: nothing to add

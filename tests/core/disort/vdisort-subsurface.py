@@ -34,10 +34,10 @@ ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_
 ws.abs_speciesSet(species=[])
 ws.abs_bands = {}
 ws.spectral_propmat_agendaAuto()
-ws.ray_path_observer_agendaSetGeometric()
+ws.ray_path_obs_agendaSetGeometric()
 ws.spectral_rad_path_agendaSet(option="Emission")
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
 
 ws.subsurf_field.bottom_depth = -10.0
 ws.subsurf_field[A.SubsurfaceKey("t")] = T0
@@ -209,14 +209,14 @@ ws.legendre_polynomial_dimension = 16
 
 # In equilibrium with a sky of its own temperature the radiance within is Planck's, whatever the scattering, so the
 # outgoing radiance is Kirchhoff's
-ws.subsurf_vdisort_settings_agendaSetup(scattering_setting="ScatteringSpecies", sky_temperature=T0)
+ws.subsurf_vdisort_settings_agendaSetup(scat_setting="ScatteringSpecies", sky_temperature=T0)
 for theta in [0.0, 35.0, 60.0]:
     got = radiance(theta)
     assert np.allclose(got, expected(theta, B0), rtol=1e-9, atol=1e-30), (theta, got, expected(theta, B0))
 
 # Away from it, the radiance within along the refracted ray is VDISORT's on its stream when the ray is along one
 ws.subsurf_vdisort_settings_agendaSetup(
-    scattering_setting="ScatteringSpecies", layer_emission_setting="None", sky_setting="None"
+    scat_setting="ScatteringSpecies", layer_emission_setting="None", sky_setting="None"
 )
 radiance(0.0)
 ws.ray_pathFromPointAndDepth(depth_profile=DEPTH)

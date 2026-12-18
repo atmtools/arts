@@ -35,8 +35,8 @@ ws.atm_fieldRead(toa=120e3, basename="planets/Earth/afgl/tropical/", missing_is_
 
 ws.spectral_rad_transform_operator = "Tb"
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
-ws.ray_path_observer_agendaSetGeometric()
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
+ws.ray_path_obs_agendaSetGeometric()
 
 # %% The model: T(z) = T_ref(z) + A s(z) + B s(z)^2, with s(z) = sum_j G(z - z_j) X_j a smoothing of X
 

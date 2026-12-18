@@ -101,15 +101,15 @@ Stokvec boundary_radiance(const Workspace&            ws,
                           const SurfaceField&         surf_field,
                           const SubsurfaceField&      subsurf_field,
                           const Agenda&               spectral_rad_space_agenda,
-                          const Agenda&               spectral_rad_surface_agenda) {
+                          const Agenda&               spectral_rad_surf_agenda) {
   StokvecVector       value;
   StokvecMatrix       jac;
   const AscendingGrid grid{frequency};
   if (point.los_type == PathPositionType::space) {
     spectral_rad_space_agendaExecute(ws, value, jac, grid, JacobianTargets{}, point, spectral_rad_space_agenda);
   } else if (point.los_type == PathPositionType::surface) {
-    spectral_rad_surface_agendaExecute(
-        ws, value, jac, grid, JacobianTargets{}, point, surf_field, subsurf_field, spectral_rad_surface_agenda);
+    spectral_rad_surf_agendaExecute(
+        ws, value, jac, grid, JacobianTargets{}, point, surf_field, subsurf_field, spectral_rad_surf_agenda);
   } else {
     arts::user_error("Monte Carlo path ended without reaching space or the surface");
   }
@@ -140,13 +140,13 @@ Collision next_collision(const Workspace&                ws,
                          const AtmSpectralField&         atm_spectral_field,
                          const SurfaceField&             surf_field,
                          const ArrayOfScatteringSpecies& scattering_species,
-                         const Agenda&                   ray_path_observer_agenda,
+                         const Agenda&                   ray_path_obs_agenda,
                          const Agenda&                   spectral_propmat_agenda,
                          const JacobianTargets&          jac_targets,
                          Index                           local_jac_target,
                          Numeric                         local_jac_step) {
   ArrayOfPropagationPathPoint path;
-  ray_path_observer_agendaExecute(ws, path, pos, los, ray_path_observer_agenda);
+  ray_path_obs_agendaExecute(ws, path, pos, los, ray_path_obs_agenda);
   if (path.empty()) arts::user_error("The ray-path agenda returned an empty path");
   if (path.size() == 1) return {.end = path.back()};
 
@@ -252,10 +252,10 @@ void MCGeneral(const Workspace&                ws,
                const SubsurfaceField&          subsurf_field,
                const ArrayOfScatteringSpecies& scattering_species,
                const MCAntenna&                mc_antenna,
-               const Agenda&                   ray_path_observer_agenda,
+               const Agenda&                   ray_path_obs_agenda,
                const Agenda&                   spectral_propmat_agenda,
                const Agenda&                   spectral_rad_space_agenda,
-               const Agenda&                   spectral_rad_surface_agenda,
+               const Agenda&                   spectral_rad_surf_agenda,
                const Numeric&                  frequency,
                const Vector3&                  sensor_pos,
                const Vector2&                  sensor_los,
@@ -298,7 +298,7 @@ void MCGeneral(const Workspace&                ws,
                                             atm_spectral_field,
                                             surf_field,
                                             scattering_species,
-                                            ray_path_observer_agenda,
+                                            ray_path_obs_agenda,
                                             spectral_propmat_agenda,
                                             local_jac_targets,
                                             local_jac_target,
@@ -311,7 +311,7 @@ void MCGeneral(const Workspace&                ws,
                                             surf_field,
                                             subsurf_field,
                                             spectral_rad_space_agenda,
-                                            spectral_rad_surface_agenda);
+                                            spectral_rad_surf_agenda);
         break;
       }
 
@@ -366,17 +366,17 @@ void MCGeneral(const Workspace&                ws,
                Stokvec&                        mc_spectral_rad,
                Stokvec&                        mc_error,
                Index&                          mc_iteration_count,
+               const Numeric&                  freq,
                const AtmField&                 atm_field,
                const AtmSpectralField&         atm_spectral_field,
                const SurfaceField&             surf_field,
                const SubsurfaceField&          subsurf_field,
                const ArrayOfScatteringSpecies& scattering_species,
                const MCAntenna&                mc_antenna,
-               const Agenda&                   ray_path_observer_agenda,
+               const Agenda&                   ray_path_obs_agenda,
                const Agenda&                   spectral_propmat_agenda,
                const Agenda&                   spectral_rad_space_agenda,
-               const Agenda&                   spectral_rad_surface_agenda,
-               const Numeric&                  frequency,
+               const Agenda&                   spectral_rad_surf_agenda,
                const Vector3&                  sensor_pos,
                const Vector2&                  sensor_los,
                const Index&                    mc_seed,
@@ -395,11 +395,11 @@ void MCGeneral(const Workspace&                ws,
             subsurf_field,
             scattering_species,
             mc_antenna,
-            ray_path_observer_agenda,
+            ray_path_obs_agenda,
             spectral_propmat_agenda,
             spectral_rad_space_agenda,
-            spectral_rad_surface_agenda,
-            frequency,
+            spectral_rad_surf_agenda,
+            freq,
             sensor_pos,
             sensor_los,
             mc_seed,
@@ -426,10 +426,10 @@ void spectral_radMonteCarlo(const Workspace&                ws,
                             const SurfaceField&             surf_field,
                             const SubsurfaceField&          subsurf_field,
                             const ArrayOfScatteringSpecies& atm_scat_species,
-                            const Agenda&                   ray_path_observer_agenda,
+                            const Agenda&                   ray_path_obs_agenda,
                             const Agenda&                   spectral_propmat_agenda,
                             const Agenda&                   spectral_rad_space_agenda,
-                            const Agenda&                   spectral_rad_surface_agenda,
+                            const Agenda&                   spectral_rad_surf_agenda,
                             const Index&                    mc_seed,
                             const Index&                    mc_min_iter,
                             const Index&                    mc_max_iter,
@@ -438,7 +438,7 @@ void spectral_radMonteCarlo(const Workspace&                ws,
                             const Numeric&                  mc_max_time) try {
   ARTS_TIME_REPORT
 
-  ray_path_observer_agendaExecute(ws, ray_path, obs_pos, obs_los, ray_path_observer_agenda);
+  ray_path_obs_agendaExecute(ws, ray_path, obs_pos, obs_los, ray_path_obs_agenda);
   if (ray_path.empty()) arts::user_error("The ray-path agenda returned an empty path");
 
   spectral_rad.resize(freq_grid.size());
@@ -469,10 +469,10 @@ void spectral_radMonteCarlo(const Workspace&                ws,
               subsurf,
               atm_scat_species,
               pencil,
-              ray_path_observer_agenda,
+              ray_path_obs_agenda,
               spectral_propmat_agenda,
               spectral_rad_space_agenda,
-              spectral_rad_surface_agenda,
+              spectral_rad_surf_agenda,
               frequency,
               obs_pos,
               obs_los,

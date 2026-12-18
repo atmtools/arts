@@ -159,12 +159,12 @@ Vector2 sun_refractive_los(const Workspace&    ws,
                            const Sun&          sun,
                            const Vector3       observer_pos,
                            const SurfaceField& surf_field,
-                           const Agenda&       ray_path_observer_agenda,
+                           const Agenda&       ray_path_obs_agenda,
                            const Numeric       angle_cut,
                            const Index         refinement) {
   ArrayOfPropagationPathPoint sun_path;
   find_sun_path(
-      ws, sun_path, sun, ray_path_observer_agenda, surf_field, observer_pos, angle_cut, refinement, /*just_hit=*/true);
+      ws, sun_path, sun, ray_path_obs_agenda, surf_field, observer_pos, angle_cut, refinement, /*just_hit=*/true);
   // The observer agenda stores the path from the observer outwards with the
   // light propagation direction; mirror it back to the observer-pointing LOS
   return path::mirror(sun_path.front().los);
@@ -174,11 +174,11 @@ namespace {
 Numeric zenith_horizon(const Workspace& ws,
                        const Vector3    observer_pos,
                        const Numeric    aa,
-                       const Agenda&    ray_path_observer_agenda,
+                       const Agenda&    ray_path_obs_agenda,
                        const Numeric    angle_cut) {
   ArrayOfPropagationPathPoint path;
   const auto                  hits_space = [&](const Numeric za) {
-    ray_path_observer_agendaExecute(ws, path, observer_pos, {za, aa}, ray_path_observer_agenda);
+    ray_path_obs_agendaExecute(ws, path, observer_pos, {za, aa}, ray_path_obs_agenda);
     return path.back().los_type == PathPositionType::space;
   };
 
@@ -197,14 +197,14 @@ std::pair<Numeric, bool> beta_angle(const Workspace&             ws,
                                     const Sun&                   sun,
                                     const Vector3&               observer_pos,
                                     const Vector2&               observer_los,
-                                    const Agenda&                ray_path_observer_agenda,
+                                    const Agenda&                ray_path_obs_agenda,
                                     const SurfaceField&          surf_field,
                                     const Numeric&               angle_cut) {
-  ray_path_observer_agendaExecute(ws, sun_path, observer_pos, observer_los, ray_path_observer_agenda);
+  ray_path_obs_agendaExecute(ws, sun_path, observer_pos, observer_los, ray_path_obs_agenda);
   if (sun_path.back().los_type != PathPositionType::space) {
     Vector2 horizon_los = observer_los;
-    horizon_los[0]      = zenith_horizon(ws, observer_pos, observer_los[1], ray_path_observer_agenda, angle_cut);
-    ray_path_observer_agendaExecute(ws, sun_path, observer_pos, horizon_los, ray_path_observer_agenda);
+    horizon_los[0]      = zenith_horizon(ws, observer_pos, observer_los[1], ray_path_obs_agenda, angle_cut);
+    ray_path_obs_agendaExecute(ws, sun_path, observer_pos, horizon_los, ray_path_obs_agenda);
     if (sun_path.back().los_type != PathPositionType::space) arts::user_error("Path above the horizon is not possible");
   }
 
@@ -216,7 +216,7 @@ std::pair<Numeric, bool> beta_angle(const Workspace&             ws,
 void find_sun_path(const Workspace&             ws,
                    ArrayOfPropagationPathPoint& sun_path,
                    const Sun&                   sun,
-                   const Agenda&                ray_path_observer_agenda,
+                   const Agenda&                ray_path_obs_agenda,
                    const SurfaceField&          surf_field,
                    const Vector3                observer_pos_,
                    const Numeric                angle_cut,
@@ -244,7 +244,7 @@ void find_sun_path(const Workspace&             ws,
   //! Startup close to (?) target
   {
     const auto [beta, hit] =
-        beta_angle(ws, sun_path, sun, observer_pos, best_los, ray_path_observer_agenda, surf_field, angle_cut);
+        beta_angle(ws, sun_path, sun, observer_pos, best_los, ray_path_obs_agenda, surf_field, angle_cut);
 
     if (hit and just_hit) return;
     if (beta < best_beta) {
@@ -261,7 +261,7 @@ void find_sun_path(const Workspace&             ws,
       los    = best_los;
       los[0] = std::clamp(los[0] + fac * best_beta, 0.0, 180.0);
       const auto [beta, hit] =
-          beta_angle(ws, sun_path, sun, observer_pos, los, ray_path_observer_agenda, surf_field, angle_cut);
+          beta_angle(ws, sun_path, sun, observer_pos, los, ray_path_obs_agenda, surf_field, angle_cut);
 
       if (hit and just_hit) return;
       if (beta < best_beta) {
@@ -275,7 +275,7 @@ void find_sun_path(const Workspace&             ws,
       los    = best_los;
       los[0] = std::clamp(los[0] - fac * best_beta, 0.0, 180.0);
       const auto [beta, hit] =
-          beta_angle(ws, sun_path, sun, observer_pos, los, ray_path_observer_agenda, surf_field, angle_cut);
+          beta_angle(ws, sun_path, sun, observer_pos, los, ray_path_obs_agenda, surf_field, angle_cut);
 
       if (hit and just_hit) return;
       if (beta < best_beta) {
@@ -289,7 +289,7 @@ void find_sun_path(const Workspace&             ws,
       los     = best_los;
       los[1] += fac * best_beta;
       const auto [beta, hit] =
-          beta_angle(ws, sun_path, sun, observer_pos, los, ray_path_observer_agenda, surf_field, angle_cut);
+          beta_angle(ws, sun_path, sun, observer_pos, los, ray_path_obs_agenda, surf_field, angle_cut);
 
       if (hit and just_hit) return;
       if (beta < best_beta) {
@@ -303,7 +303,7 @@ void find_sun_path(const Workspace&             ws,
       los     = best_los;
       los[1] -= fac * best_beta;
       const auto [beta, hit] =
-          beta_angle(ws, sun_path, sun, observer_pos, los, ray_path_observer_agenda, surf_field, angle_cut);
+          beta_angle(ws, sun_path, sun, observer_pos, los, ray_path_obs_agenda, surf_field, angle_cut);
 
       if (hit and just_hit) return;
       if (beta < best_beta) {

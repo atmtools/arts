@@ -255,7 +255,7 @@ void vdisort_settingsDownwellingObserver(const Workspace&                   ws,
                                          const AtmSpectralField&            atm_spectral_field,
                                          const SurfaceSpectralField&        surf_spectral_field,
                                          const SubsurfaceSpectralField&     subsurf_spectral_field,
-                                         const Agenda&                      spectral_rad_observer_agenda) {
+                                         const Agenda&                      spectral_rad_obs_agenda) {
   ARTS_TIME_REPORT
 
   const auto& ray_point = ray_path.front();
@@ -283,21 +283,21 @@ void vdisort_settingsDownwellingObserver(const Workspace&                   ws,
     firstprivate(spectral_rad, spectral_rad_jac, ray_path_up)
   for (Index i = 0; i < N; i++) {
     try {
-      spectral_rad_observer_agendaExecute(ws,
-                                          spectral_rad,
-                                          spectral_rad_jac,
-                                          ray_path_up,
-                                          freq_grid,
-                                          jac_targets,
-                                          ray_point.pos,
-                                          {Conversion::acosd(mu[i]), ray_point.azimuth()},
-                                          atm_field,
-                                          surf_field,
-                                          subsurf_field,
-                                          atm_spectral_field,
-                                          surf_spectral_field,
-                                          subsurf_spectral_field,
-                                          spectral_rad_observer_agenda);
+      spectral_rad_obs_agendaExecute(ws,
+                                     spectral_rad,
+                                     spectral_rad_jac,
+                                     ray_path_up,
+                                     freq_grid,
+                                     jac_targets,
+                                     ray_point.pos,
+                                     {Conversion::acosd(mu[i]), ray_point.azimuth()},
+                                     atm_field,
+                                     surf_field,
+                                     subsurf_field,
+                                     atm_spectral_field,
+                                     surf_spectral_field,
+                                     subsurf_spectral_field,
+                                     spectral_rad_obs_agenda);
 
       for (Index iv = 0; iv < nv; iv++) set_mode_zero(limit[iv], i, spectral_rad[iv]);
     } catch (std::exception& e) {
@@ -612,33 +612,33 @@ void vdisort_settingsSurfaceFresnelSpectral(VDisortSettings& vdisort_settings,
 void vdisort_settingsSurfaceHapke(VDisortSettings& vdisort_settings,
                                   const Numeric&   opposition_amplitude,
                                   const Numeric&   opposition_width,
-                                  const Numeric&   single_scattering_albedo,
+                                  const Numeric&   single_scat_albedo,
                                   const Index&     azimuth_quadrature_points) {
   ARTS_TIME_REPORT
 
   set_brdf_surface(vdisort_settings,
                    depolarizing(disort::brdf::Hapke{.opposition_amplitude     = opposition_amplitude,
                                                     .opposition_width         = opposition_width,
-                                                    .single_scattering_albedo = single_scattering_albedo}),
+                                                    .single_scattering_albedo = single_scat_albedo}),
                    azimuth_quadrature_points);
 }
 
 void vdisort_settingsSurfaceHapkeSpectral(VDisortSettings& vdisort_settings,
                                           const Vector&    opposition_amplitude,
                                           const Vector&    opposition_width,
-                                          const Vector&    single_scattering_albedo,
+                                          const Vector&    single_scat_albedo,
                                           const Index&     azimuth_quadrature_points) {
   ARTS_TIME_REPORT
 
   check_spectral(vdisort_settings, opposition_amplitude, "opposition_amplitude");
   check_spectral(vdisort_settings, opposition_width, "opposition_width");
-  check_spectral(vdisort_settings, single_scattering_albedo, "single_scattering_albedo");
+  check_spectral(vdisort_settings, single_scat_albedo, "single_scat_albedo");
   set_spectral_brdf_surface(
       vdisort_settings,
       [&](const Index iv) {
         return depolarizing(disort::brdf::Hapke{.opposition_amplitude     = opposition_amplitude[iv],
                                                 .opposition_width         = opposition_width[iv],
-                                                .single_scattering_albedo = single_scattering_albedo[iv]});
+                                                .single_scattering_albedo = single_scat_albedo[iv]});
       },
       azimuth_quadrature_points);
 }
@@ -1073,7 +1073,7 @@ void vdisort_settingsSubsurfaceIsotropicSky(VDisortSettings&     vdisort_setting
 
 void vdisort_settings_agendaSetup(Agenda&        vdisort_settings_agenda,
                                   const String&  layer_emission_setting,
-                                  const String&  scattering_setting,
+                                  const String&  scat_setting,
                                   const String&  space_setting,
                                   const String&  sun_setting,
                                   const String&  surf_setting,
@@ -1088,7 +1088,7 @@ void vdisort_settings_agendaSetup(Agenda&        vdisort_settings_agenda,
   agenda.add("freq_grid_pathFromPath");
   agenda.add("spectral_propmat_pathFromPath");
   agenda.add("vdisort_settingsInit");
-  switch (to<settings_agenda_setup_scattering_type>(scattering_setting)) {
+  switch (to<settings_agenda_setup_scattering_type>(scat_setting)) {
     using enum settings_agenda_setup_scattering_type;
     case ScatteringSpecies:
       agenda.add("legendre_degreeFromVDisortSettings");
@@ -1104,11 +1104,11 @@ void vdisort_settings_agendaSetup(Agenda&        vdisort_settings_agenda,
     case ScatteringSpeciesDeltaMPlus:
       arts::user_error(R"(VDISORT has no delta-M-plus scaling.
 
-scattering_setting: "{}"
+scat_setting: "{}"
 
 Use "ScatteringSpecies" or "None".
 )",
-                       scattering_setting);
+                       scat_setting);
   }
   // We have both scattering and clearsky absorption, so we can set the optical thickness
   agenda.add("vdisort_settingsOpticalThicknessFromPath", SetWsv("min_optical_depth", min_optical_depth));
@@ -1158,7 +1158,7 @@ Use "ScatteringSpecies" or "None".
 }
 
 void subsurf_vdisort_settings_agendaSetup(Agenda&        subsurf_vdisort_settings_agenda,
-                                          const String&  scattering_setting,
+                                          const String&  scat_setting,
                                           const String&  layer_emission_setting,
                                           const String&  deep_setting,
                                           const String&  interface_setting,
@@ -1173,7 +1173,7 @@ void subsurf_vdisort_settings_agendaSetup(Agenda&        subsurf_vdisort_setting
   agenda.add("vdisort_settingsSubsurfaceInit");
   agenda.add("vdisort_settingsSubsurfaceOpticalThickness", SetWsv("min_optical_depth", min_optical_depth));
   // The species add to the optical thickness of the absorption, so they come after it
-  switch (to<settings_agenda_setup_scattering_type>(scattering_setting)) {
+  switch (to<settings_agenda_setup_scattering_type>(scat_setting)) {
     using enum settings_agenda_setup_scattering_type;
     case None:
       agenda.add("vdisort_settingsNoLegendre");
@@ -1183,11 +1183,11 @@ void subsurf_vdisort_settings_agendaSetup(Agenda&        subsurf_vdisort_setting
     case ScatteringSpeciesDeltaMPlus:
       arts::user_error(R"(VDISORT has no delta-M-plus scaling.
 
-scattering_setting: "{}"
+scat_setting: "{}"
 
 Use "ScatteringSpecies" or "None".
 )",
-                       scattering_setting);
+                       scat_setting);
   }
   // Since we have the optical thickness, we can set the thermal emission
   switch (to<settings_agenda_setup_layer_emission_type>(layer_emission_setting)) {

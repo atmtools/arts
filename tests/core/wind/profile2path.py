@@ -16,7 +16,7 @@ limb points, linearly in altitude from the profile, so their radiances agree
 with the default path agenda to within that interpolation.
 
 Profile2Path gives points outside alt_grid no propagation.  The
-GeometricProfile option of ray_path_observer_agenda removes them from the
+GeometricProfile option of ray_path_obs_agenda removes them from the
 path, so an observer above alt_grid sees the same as with the default agenda.
 
 The propagation matrix and its temperature and frequency derivatives are
@@ -63,7 +63,7 @@ ws.surf_fieldPlanet(option="Earth")
 ws.surf_field[pyarts.arts.SurfaceKey("t")] = 295.0
 ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
 
-ws.ray_path_observer_agendaSetGeometric(max_step_option="None", add_crossings=1, add_limb=1)
+ws.ray_path_obs_agendaSetGeometric(max_step_option="None", add_crossings=1, add_limb=1)
 
 
 def set_wind(scale):
@@ -84,7 +84,7 @@ ws.jac_targetsFinalize()
 def spectra():
     rad, jac = [], []
     for los in LOS:
-        ws.spectral_rad_observer_agendaExecute(obs_pos=POS, obs_los=los)
+        ws.spectral_rad_obs_agendaExecute(obs_pos=POS, obs_los=los)
         rad.append(np.array(ws.spectral_rad)[:, 0])
         jac.append(np.array(ws.spectral_rad_jac)[..., 0])
     return np.array(rad), np.array(jac)
@@ -99,7 +99,7 @@ def profile():
     """A profile at every altitude of the paths, of which a path of one point, which misses the atmosphere, has none"""
     alts = []
     for los in LOS:
-        ws.ray_path_observer_agendaExecute(obs_pos=POS, obs_los=los)
+        ws.ray_path_obs_agendaExecute(obs_pos=POS, obs_los=los)
         if len(ws.ray_path) > 1:
             alts.extend(p.pos[0] for p in ws.ray_path)
     ws.alt_grid = np.unique(alts)
@@ -327,7 +327,7 @@ assert np.all(np.isfinite(rad)) and np.all(np.isfinite(jac)), "An infinite f_ext
 # on the same paths.  A ray that misses the atmosphere keeps its one point.
 
 ws.alt_grid = np.linspace(0, 100e3, 51)
-ws.ray_path_observer_agendaSet(option="GeometricProfile")
+ws.ray_path_obs_agendaSet(option="GeometricProfile")
 rad_ref, jac_ref = default_spectra()
 ws.ProfileFromAltitude()
 ws.spectral_rad_path_agendaSet(option="EmissionProfile2Path")
@@ -341,7 +341,7 @@ assert rad_err < 1e-4, rad_err
 assert np.all(jac_err <= 1e-3 * jac_max), jac_err / jac_max
 
 # Profile2Path gives a point outside alt_grid, here the observer, no propagation and the atmosphere of atm_pathFromPath
-ws.ray_path_observer_agendaExecute(obs_pos=POS, obs_los=LOS[2])
+ws.ray_path_obs_agendaExecute(obs_pos=POS, obs_los=LOS[2])
 inside = [copy.copy(p) for p in ws.ray_path]  # Copies, as the points of ws.ray_path change with it
 assert inside[0].pos[0] == ws.alt_grid[-1], "GeometricProfile must remove the observer above alt_grid"
 ws.Profile2Path()
@@ -366,7 +366,7 @@ assert ws.atm_path[0].temperature == atm_path[0].temperature and ws.atm_path[0].
 # The limb points of the default paths are between the altitudes of the crossings.  Profile2Path interpolates them in
 # altitude from the profile, so a profile at the altitudes of the crossings serves all paths.
 
-ws.ray_path_observer_agendaSetGeometric(max_step_option="None", add_crossings=1, add_limb=1)
+ws.ray_path_obs_agendaSetGeometric(max_step_option="None", add_crossings=1, add_limb=1)
 ws.spectral_rad_path_agendaSet(option="Emission")
 rad_ref, jac_ref = default_spectra()
 crossings = np.asarray(ws.atm_field["t"].data.grids[0])
@@ -382,7 +382,7 @@ print(f"Points between the altitudes of alt_grid: radiance error {rad_err:.1e}")
 assert rad_err < 1e-4, rad_err
 assert np.all(jac_err <= 1e-3 * jac_max), jac_err / jac_max
 
-ws.ray_path_observer_agendaExecute(obs_pos=POS, obs_los=LOS[0])
+ws.ray_path_obs_agendaExecute(obs_pos=POS, obs_los=LOS[0])
 tangent = int(np.argmin([p.pos[0] for p in ws.ray_path]))
 assert ws.ray_path[tangent].pos[0] not in np.asarray(ws.alt_grid), "The limb point must be between the altitudes"
 ws.Profile2Path()

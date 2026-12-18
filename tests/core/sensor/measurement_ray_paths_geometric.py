@@ -1,6 +1,6 @@
 """
 measurement_ray_pathsGeometric finds the first crossing of each path with the surface through a pyramid of boxes
-around the cells of the elevation, made once for all paths.  The per-ray safe search of ray_path_observer_agenda steps
+around the cells of the elevation, made once for all paths.  The per-ray safe search of ray_path_obs_agenda steps
 along every path by the search accuracy, so it finds the first crossing to within that accuracy too.  Both must give
 paths that end on the surface at the same places, to within the accuracy, on rough terrain, over a pole where the
 longitude grid goes around, where paths leave the grid, where the elevation is extrapolated, and from an observer near
@@ -36,7 +36,7 @@ def compare(lat, lon, h, pos, los, cyclic=False):
         ws.surf_field[A.SurfaceKey("h")].lon_low = ws.surf_field[A.SurfaceKey("h")].lon_upp = "Linear"
     ws.atm_fieldInit(toa=float(h.max()) + 100.0)
     ws.max_stepsize = 1e3
-    ws.ray_path_observer_agendaSetGeometric(surf_search_accuracy=ACCURACY, surf_safe_search=1)
+    ws.ray_path_obs_agendaSetGeometric(surf_search_accuracy=ACCURACY, surf_safe_search=1)
     ws.measurement_sensorsInit()
     for p, l in zip(pos, los):
         ws.measurement_sensorsAddSimple(freq_grid=[1e9], pos=p, los=l)

@@ -22,7 +22,7 @@ ws.freq_grid = f0 + np.linspace(-5e9, 5e9, 101)
 
 ws.spectral_rad_transform_operator = "Tb"
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
 
 out = []
 for abs_scenario in ["FullMars", "IsotEarth", "FullEarth"]:

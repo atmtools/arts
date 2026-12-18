@@ -193,24 +193,24 @@ void ray_pathRemoveNonAtm(ArrayOfPropagationPathPoint& ray_path) {
   path::keep_only_atm(ray_path);
 }
 
-void ray_path_observer_agendaSetGeometric(Agenda&        ray_path_observer_agenda,
-                                          const String&  max_step_option,
-                                          const Numeric& surf_search_accuracy,
-                                          const Numeric& remove_nearby,
-                                          const AtmKey&  atm_key,
-                                          const Index&   surf_safe_search,
-                                          const Index&   remove_nearby_first,
-                                          const Index&   add_crossings,
-                                          const Index&   remove_non_crossings,
-                                          const Index&   fix_updown_azimuth,
-                                          const Index&   add_limb,
-                                          const Index&   remove_non_atm,
-                                          const Numeric& max_tau,
-                                          const Numeric& cutoff_tau,
-                                          const Numeric& min_stepsize) {
+void ray_path_obs_agendaSetGeometric(Agenda&        ray_path_obs_agenda,
+                                     const String&  max_step_option,
+                                     const Numeric& surf_search_accuracy,
+                                     const Numeric& remove_nearby,
+                                     const AtmKey&  atm_key,
+                                     const Index&   surf_safe_search,
+                                     const Index&   remove_nearby_first,
+                                     const Index&   add_crossings,
+                                     const Index&   remove_non_crossings,
+                                     const Index&   fix_updown_azimuth,
+                                     const Index&   add_limb,
+                                     const Index&   remove_non_atm,
+                                     const Numeric& max_tau,
+                                     const Numeric& cutoff_tau,
+                                     const Numeric& min_stepsize) {
   ARTS_TIME_REPORT
 
-  AgendaCreator creator("ray_path_observer_agenda");
+  AgendaCreator creator("ray_path_obs_agenda");
 
   creator.add("ray_pathInit", SetWsv{"pos", "obs_pos"}, SetWsv{"los", "obs_los"}, SetWsv("as_sensor", Index{1}));
 
@@ -220,10 +220,10 @@ void ray_path_observer_agendaSetGeometric(Agenda&        ray_path_observer_agend
 
   if (add_crossings) { creator.add("ray_pathAddGeometricGridCrossings", SetWsv("atm_key", atm_key)); }
 
-  switch (to<ray_path_observer_agendaSetGeometricMaxStep>(max_step_option)) {
-    case ray_path_observer_agendaSetGeometricMaxStep::half: creator.add("ray_pathFillGeometricHalfStep"); break;
-    case ray_path_observer_agendaSetGeometricMaxStep::step: creator.add("ray_pathFillGeometricStepwise"); break;
-    case ray_path_observer_agendaSetGeometricMaxStep::None: break;
+  switch (to<ray_path_obs_agendaSetGeometricMaxStep>(max_step_option)) {
+    case ray_path_obs_agendaSetGeometricMaxStep::half: creator.add("ray_pathFillGeometricHalfStep"); break;
+    case ray_path_obs_agendaSetGeometricMaxStep::step: creator.add("ray_pathFillGeometricStepwise"); break;
+    case ray_path_obs_agendaSetGeometricMaxStep::None: break;
   }
 
   if (remove_non_crossings) { creator.add("ray_pathRemoveNonGeometricGridCrossings", SetWsv("atm_key", atm_key)); }
@@ -245,7 +245,7 @@ void ray_path_observer_agendaSetGeometric(Agenda&        ray_path_observer_agend
     creator.add("ray_pathRemoveNearby", SetWsv("min_dist", remove_nearby), SetWsv("first", remove_nearby_first));
   }
 
-  ray_path_observer_agenda = std::move(creator).finalize(false);
+  ray_path_obs_agenda = std::move(creator).finalize(false);
 }
 
 void measurement_ray_pathsGeometric(ArrayOfArrayOfArrayOfPropagationPathPoint& measurement_ray_paths,

@@ -51,10 +51,10 @@ ws.atm_fieldInit(toa=1000.0)
 ws.abs_speciesSet(species=[])
 ws.abs_bands = {}
 ws.spectral_propmat_agendaAuto()
-ws.ray_path_observer_agendaSetGeometric()
+ws.ray_path_obs_agendaSetGeometric()
 ws.spectral_rad_path_agendaSet(option="Emission")
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
 
 # The temperature on depths reaching below the column, at the corners of a small square
 depth = np.sort(np.append(DEPTHS, -0.6))
@@ -84,7 +84,7 @@ ws.subsurf_scat_species = [
 ws.quadrature_dimension = 8
 ws.legendre_polynomial_dimension = 8
 ws.fourier_mode_dimension = 1
-ws.subsurf_vdisort_settings_agendaSetup(scattering_setting="ScatteringSpecies")
+ws.subsurf_vdisort_settings_agendaSetup(scat_setting="ScatteringSpecies")
 ws.lat_grid = LAT
 ws.lon_grid = LON
 ws.zen_grid = ZEN

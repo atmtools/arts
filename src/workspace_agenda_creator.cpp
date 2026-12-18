@@ -83,13 +83,13 @@ Agenda get_spectral_propmat_agenda(const std::string_view option) {
   return std::move(agenda).finalize(true);
 }
 
-Agenda get_spectral_rad_observer_agenda(const std::string_view option) {
-  AgendaCreator agenda("spectral_rad_observer_agenda");
+Agenda get_spectral_rad_obs_agenda(const std::string_view option) {
+  AgendaCreator agenda("spectral_rad_obs_agenda");
 
-  using enum spectral_rad_observer_agendaPredefined;
-  switch (to<spectral_rad_observer_agendaPredefined>(option)) {
+  using enum spectral_rad_obs_agendaPredefined;
+  switch (to<spectral_rad_obs_agendaPredefined>(option)) {
     case PathAndRadiance:
-      agenda.add("ray_path_observer_agendaExecute");
+      agenda.add("ray_path_obs_agendaExecute");
       agenda.add("spectral_rad_path_agendaExecute");
       break;
     case MonteCarlo: agenda.add("spectral_radMonteCarlo"); break;
@@ -123,15 +123,15 @@ Agenda get_spectral_rad_incoming_agenda(const std::string_view option) {
   using enum spectral_rad_incoming_agendaPredefined;
   switch (to<spectral_rad_incoming_agendaPredefined>(option)) {
     case Emission:
-      agenda.add("ray_path_observer_agendaExecute");
+      agenda.add("ray_path_obs_agendaExecute");
       agenda.add("spectral_radClearskyEmission");
       break;
     case ClearskyRayleighScattering:
-      agenda.add("ray_path_observer_agendaExecute");
+      agenda.add("ray_path_obs_agendaExecute");
       agenda.add("spectral_radClearskyRayleighScattering");
       break;
     case ClearskyRayleighScatteringOnly:
-      agenda.add("ray_path_observer_agendaExecute");
+      agenda.add("ray_path_obs_agendaExecute");
       agenda.add("spectral_radClearskyRayleighScatteringOnly");
       break;
   }
@@ -158,11 +158,11 @@ Agenda get_spectral_rad_space_agenda(const std::string_view option) {
   return std::move(agenda).finalize(true);
 }
 
-Agenda get_spectral_rad_surface_agenda(const std::string_view option) {
-  AgendaCreator agenda("spectral_rad_surface_agenda");
+Agenda get_spectral_rad_surf_agenda(const std::string_view option) {
+  AgendaCreator agenda("spectral_rad_surf_agenda");
 
-  using enum spectral_rad_surface_agendaPredefined;
-  switch (to<spectral_rad_surface_agendaPredefined>(option)) {
+  using enum spectral_rad_surf_agendaPredefined;
+  switch (to<spectral_rad_surf_agendaPredefined>(option)) {
     case Blackbody:          agenda.add("spectral_radSurfaceBlackbody"); break;
     case Transmission:       agenda.add("spectral_radDefaultTransmission"); break;
     case SurfaceReflectance: agenda.add("spectral_radSurfaceReflectance"); break;
@@ -190,11 +190,11 @@ Agenda get_spectral_rad_surface_agenda(const std::string_view option) {
   return std::move(agenda).finalize(true);
 }
 
-Agenda get_spectral_rad_closed_surface_agenda(const std::string_view option) {
-  AgendaCreator agenda("spectral_rad_closed_surface_agenda");
+Agenda get_spectral_rad_closed_surf_agenda(const std::string_view option) {
+  AgendaCreator agenda("spectral_rad_closed_surf_agenda");
 
-  using enum spectral_rad_closed_surface_agendaPredefined;
-  switch (to<spectral_rad_closed_surface_agendaPredefined>(option)) {
+  using enum spectral_rad_closed_surf_agendaPredefined;
+  switch (to<spectral_rad_closed_surf_agendaPredefined>(option)) {
     case Blackbody: agenda.add("spectral_radSurfaceBlackbody"); break;
   }
 
@@ -298,14 +298,14 @@ Agenda get_single_rad_space_agenda(const std::string_view option) {
   return std::move(agenda).finalize(true);
 }
 
-Agenda get_single_rad_surface_agenda(const std::string_view option) {
-  AgendaCreator agenda("single_rad_surface_agenda");
+Agenda get_single_rad_surf_agenda(const std::string_view option) {
+  AgendaCreator agenda("single_rad_surf_agenda");
 
-  using enum single_rad_surface_agendaPredefined;
-  switch (to<single_rad_surface_agendaPredefined>(option)) {
+  using enum single_rad_surf_agendaPredefined;
+  switch (to<single_rad_surf_agendaPredefined>(option)) {
     case WrapGrid:
       agenda.add("freq_gridFromSingleFrequency");
-      agenda.add("spectral_rad_surface_agendaExecute");
+      agenda.add("spectral_rad_surf_agendaExecute");
       agenda.add("single_radFromVector");
       break;
   }
@@ -325,11 +325,11 @@ Agenda get_ray_point_back_propagation_agenda(const std::string_view option) {
   return std::move(agenda).finalize(true);
 }
 
-Agenda get_ray_path_observer_agenda(const std::string_view option) {
-  AgendaCreator agenda("ray_path_observer_agenda");
+Agenda get_ray_path_obs_agenda(const std::string_view option) {
+  AgendaCreator agenda("ray_path_obs_agenda");
 
-  using enum ray_path_observer_agendaPredefined;
-  switch (to<ray_path_observer_agendaPredefined>(option)) {
+  using enum ray_path_obs_agendaPredefined;
+  switch (to<ray_path_obs_agendaPredefined>(option)) {
     case GeometricProfile:
       agenda.add("ray_pathInit", SetWsv{"pos", "obs_pos"}, SetWsv{"los", "obs_los"}, SetWsv("as_sensor", Index{1}));
       agenda.add("ray_pathSetGeometricExtremes",
@@ -340,22 +340,22 @@ Agenda get_ray_path_observer_agenda(const std::string_view option) {
       break;
     case GeometricDefault: {
       Agenda out;
-      auto&  wsm_def = internal_workspace_methods().at("ray_path_observer_agendaSetGeometric").gin_value;
-      ray_path_observer_agendaSetGeometric(out,
-                                           wsm_def[0]->get<String>(),
-                                           wsm_def[1]->get<Numeric>(),
-                                           wsm_def[2]->get<Numeric>(),
-                                           wsm_def[3]->get<AtmKey>(),
-                                           wsm_def[4]->get<Index>(),
-                                           wsm_def[5]->get<Index>(),
-                                           wsm_def[6]->get<Index>(),
-                                           wsm_def[7]->get<Index>(),
-                                           wsm_def[8]->get<Index>(),
-                                           wsm_def[9]->get<Index>(),
-                                           wsm_def[10]->get<Index>(),
-                                           wsm_def[11]->get<Numeric>(),
-                                           wsm_def[12]->get<Numeric>(),
-                                           wsm_def[13]->get<Numeric>());
+      auto&  wsm_def = internal_workspace_methods().at("ray_path_obs_agendaSetGeometric").gin_value;
+      ray_path_obs_agendaSetGeometric(out,
+                                      wsm_def[0]->get<String>(),
+                                      wsm_def[1]->get<Numeric>(),
+                                      wsm_def[2]->get<Numeric>(),
+                                      wsm_def[3]->get<AtmKey>(),
+                                      wsm_def[4]->get<Index>(),
+                                      wsm_def[5]->get<Index>(),
+                                      wsm_def[6]->get<Index>(),
+                                      wsm_def[7]->get<Index>(),
+                                      wsm_def[8]->get<Index>(),
+                                      wsm_def[9]->get<Index>(),
+                                      wsm_def[10]->get<Index>(),
+                                      wsm_def[11]->get<Numeric>(),
+                                      wsm_def[12]->get<Numeric>(),
+                                      wsm_def[13]->get<Numeric>());
       return out;
     } break;
   }

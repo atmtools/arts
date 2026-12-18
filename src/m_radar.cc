@@ -73,7 +73,7 @@ std::vector<PreparedSimulation> prepare_simulations(const Workspace&     ws,
                                                     const Matrix&        limits,
                                                     const RadarRangeMode range_mode,
                                                     const SurfaceField&  surf_field,
-                                                    const Agenda&        ray_path_observer_agenda) {
+                                                    const Agenda&        ray_path_obs_agenda) {
   std::vector<PreparedSimulation> out;
   for (Size is = 0; is < sensors.size(); ++is) {
     const auto& instrument = sensors[is];
@@ -81,7 +81,7 @@ std::vector<PreparedSimulation> prepare_simulations(const Workspace&     ws,
     for (Size iposlos = 0; iposlos < instrument.geometry.size(); ++iposlos) {
       const auto&        poslos = instrument.geometry[iposlos];
       PreparedSimulation simulation{.sensor = &instrument, .start = start, .iposlos = iposlos};
-      ray_path_observer_agendaExecute(ws, simulation.ray_path, poslos.pos, poslos.los, ray_path_observer_agenda);
+      ray_path_obs_agendaExecute(ws, simulation.ray_path, poslos.pos, poslos.los, ray_path_obs_agenda);
       simulation.range = radar::path_range(simulation.ray_path, poslos.pos, surf_field.ellipsoid);
 
       const Vector coordinate = radar::range_coordinate(simulation.range, simulation.ray_path, range_mode);
@@ -409,7 +409,7 @@ void measurement_vecFromRadarSingleScattering(const Workspace&                ws
                                               const AtmSpectralField&         atm_spectral_field,
                                               const SurfaceField&             surf_field,
                                               const ArrayOfScatteringSpecies& scattering_species,
-                                              const Agenda&                   ray_path_observer_agenda,
+                                              const Agenda&                   ray_path_obs_agenda,
                                               const Agenda&                   spectral_propmat_agenda,
                                               const TransmittanceOption&      rte_option,
                                               const Stokvec&                  transmitted_stokes,
@@ -433,7 +433,7 @@ void measurement_vecFromRadarSingleScattering(const Workspace&                ws
   check_settings(measurement_sensors, radar_range_limits, scattering_species, settings);
 
   const auto simulations = prepare_simulations(
-      ws, measurement_sensors, radar_range_limits, settings.range_mode, surf_field, ray_path_observer_agenda);
+      ws, measurement_sensors, radar_range_limits, settings.range_mode, surf_field, ray_path_obs_agenda);
   RadarResult result = radar_forward(ws,
                                      measurement_sensors,
                                      simulations,
@@ -465,7 +465,7 @@ void model_state_vecFromRadarOnionPeeling(const Workspace&                ws,
                                           const JacobianTargets&          jac_targets,
                                           const SurfaceField&             surf_field,
                                           const ArrayOfScatteringSpecies& scattering_species,
-                                          const Agenda&                   ray_path_observer_agenda,
+                                          const Agenda&                   ray_path_obs_agenda,
                                           const Agenda&                   spectral_propmat_agenda,
                                           const TransmittanceOption&      rte_option,
                                           const Stokvec&                  transmitted_stokes,
@@ -524,7 +524,7 @@ void model_state_vecFromRadarOnionPeeling(const Workspace&                ws,
   // on the atmosphere that is being peeled.
   const auto calculate = [&]() {
     const auto simulations = prepare_simulations(
-        ws, measurement_sensors, radar_range_limits, settings.range_mode, surf_field, ray_path_observer_agenda);
+        ws, measurement_sensors, radar_range_limits, settings.range_mode, surf_field, ray_path_obs_agenda);
     RadarResult result  = radar_forward(ws,
                                         measurement_sensors,
                                         simulations,

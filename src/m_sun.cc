@@ -109,7 +109,7 @@ void sunBlackbody(Sun& sun,
 void sun_pathFromObserverAgenda(const Workspace&             ws,
                                 ArrayOfPropagationPathPoint& sun_path,
                                 const SurfaceField&          surf_field,
-                                const Agenda&                ray_path_observer_agenda,
+                                const Agenda&                ray_path_obs_agenda,
                                 const Sun&                   sun,
                                 const Vector3&               observer_pos,
                                 const Numeric&               angle_cut,
@@ -117,14 +117,13 @@ void sun_pathFromObserverAgenda(const Workspace&             ws,
                                 const Index&                 just_hit) {
   ARTS_TIME_REPORT
 
-  find_sun_path(
-      ws, sun_path, sun, ray_path_observer_agenda, surf_field, observer_pos, angle_cut, refinements, just_hit);
+  find_sun_path(ws, sun_path, sun, ray_path_obs_agenda, surf_field, observer_pos, angle_cut, refinements, just_hit);
 }
 
 void ray_path_suns_pathFromPathObserver(const Workspace&                           ws,
                                         ArrayOfArrayOfArrayOfPropagationPathPoint& ray_path_suns_path,
                                         const SurfaceField&                        surf_field,
-                                        const Agenda&                              ray_path_observer_agenda,
+                                        const Agenda&                              ray_path_obs_agenda,
                                         const ArrayOfPropagationPathPoint&         ray_path,
                                         const ArrayOfSun&                          suns,
                                         const Numeric&                             angle_cut,
@@ -146,7 +145,7 @@ void ray_path_suns_pathFromPathObserver(const Workspace&                        
         sun_pathFromObserverAgenda(ws,
                                    ray_path_suns_path[i][j],
                                    surf_field,
-                                   ray_path_observer_agenda,
+                                   ray_path_obs_agenda,
                                    suns[j],
                                    ray_path[i].pos,
                                    angle_cut,
@@ -164,7 +163,7 @@ void ray_path_suns_pathFromPathObserver(const Workspace&                        
           sun_pathFromObserverAgenda(ws,
                                      ray_path_suns_path[i][j],
                                      surf_field,
-                                     ray_path_observer_agenda,
+                                     ray_path_obs_agenda,
                                      suns[j],
                                      ray_path[i].pos,
                                      angle_cut,
@@ -279,7 +278,7 @@ void spectral_rad_scat_pathSunsFirstOrderRayleigh(const Workspace& ws,
                                                   const Agenda&              spectral_propmat_agenda,
                                                   const TransmittanceOption& rte_option,
                                                   const Numeric&             depolarization_factor,
-                                                  const Index&               hse_derivative) try {
+                                                  const Index&               hse_jac) try {
   ARTS_TIME_REPORT
 
   if (jac_targets.x_size()) arts::user_error("Cannot have any Jacobian targets");
@@ -334,7 +333,7 @@ void spectral_rad_scat_pathSunsFirstOrderRayleigh(const Workspace& ws,
                                                    spectral_rad_bkg,
                                                    spectral_rad_bkg_jac,
                                                    surf_field,
-                                                   hse_derivative);
+                                                   hse_jac);
 
         // irradiance ratio
         const Numeric radiance_2_irradiance =
@@ -371,7 +370,7 @@ void spectral_rad_scat_pathSunsFirstOrder(const Workspace&                      
                                           const ArrayOfScatteringSpecies&                  scattering_species,
                                           const Agenda&                                    spectral_propmat_agenda,
                                           const TransmittanceOption&                       rte_option,
-                                          const Index&                                     hse_derivative) try {
+                                          const Index&                                     hse_jac) try {
   ARTS_TIME_REPORT
 
   if (jac_targets.x_size()) arts::user_error("Cannot have any Jacobian targets");
@@ -423,7 +422,7 @@ void spectral_rad_scat_pathSunsFirstOrder(const Workspace&                      
                                                    spectral_rad_bkg,
                                                    spectral_rad_bkg_jac,
                                                    surf_field,
-                                                   hse_derivative);
+                                                   hse_jac);
 
         const Numeric radiance_to_irradiance = pi * sun.sin_alpha_squared(sun_path.back().pos, surf_field.ellipsoid);
         const Vector2 incoming               = sun_path.front().los;

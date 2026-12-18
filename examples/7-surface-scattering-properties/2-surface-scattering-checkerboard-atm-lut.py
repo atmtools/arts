@@ -231,7 +231,7 @@ def build_workspace():
     ws.surf_field[RED] = red_mask
     ws.surf_field[BLUE] = lambda lat, lon: 1.0 - red_mask(lat, lon)
 
-    ws.surface_models = surface_models()
+    ws.surf_models = surface_models()
 
     ws.sunBlackbody(lat=SUN_LAT, lon=SUN_LON)
     ws.suns = [ws.sun]
@@ -240,14 +240,14 @@ def build_workspace():
 
     ws.max_stepsize = MAX_STEPSIZE
 
-    ws.ray_path_observer_agendaSetGeometric()
+    ws.ray_path_obs_agendaSetGeometric()
     ws.spectral_rad_space_agendaSet(option="SunOrCosmicBackground")
-    ws.spectral_rad_closed_surface_agendaSet(option="Blackbody")
+    ws.spectral_rad_closed_surf_agendaSet(option="Blackbody")
     # With an atmosphere there is a sky to reflect, so the surface agenda takes
     # the full option: the diffuse sky is integrated over the quadrature
     # hemisphere, and the direct solar beam is added exactly once by the direct
     # part of the chain (quadrature directions containing a sun are dropped).
-    ws.spectral_rad_surface_agendaSet(option="SurfaceScatteringModel")
+    ws.spectral_rad_surf_agendaSet(option="SurfaceScatteringModel")
 
     # Custom incoming/observer agendas with solar Rayleigh scattering.
     #
@@ -259,13 +259,13 @@ def build_workspace():
     # consistent with the current path.
     @pa.workspace.arts_agenda(ws=ws, fix=True)
     def spectral_rad_incoming_agenda(ws):     # downwelling radiance at surface hits
-        ws.ray_path_observer_agendaExecute()
+        ws.ray_path_obs_agendaExecute()
         ws.ray_path_suns_pathFromPathObserver(just_hit=1)
         ws.spectral_radClearskyRayleighScattering()
 
     @pa.workspace.arts_agenda(ws=ws, fix=True)
-    def spectral_rad_observer_agenda(ws):     # sensor path incl. airlight
-        ws.ray_path_observer_agendaExecute()
+    def spectral_rad_obs_agenda(ws):     # sensor path incl. airlight
+        ws.ray_path_obs_agendaExecute()
         ws.ray_path_suns_pathFromPathObserver(just_hit=1)
         ws.spectral_radClearskyRayleighScattering()
 

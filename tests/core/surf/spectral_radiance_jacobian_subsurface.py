@@ -32,7 +32,7 @@ ws.abs_species = []
 ws.abs_bands = {}
 ws.spectral_propmat_agendaAuto()
 ws.spectral_rad_path_agendaSet(option="Emission")
-ws.ray_path_observer_agendaSetGeometric()
+ws.ray_path_obs_agendaSetGeometric()
 ws.atm_fieldInit(toa=0.0)
 
 ws.fourier_mode_dimension = 1
@@ -41,7 +41,7 @@ ws.quadrature_dimension = NQUAD
 
 
 @pyarts.arts_agenda(ws=ws, fix=False)
-def spectral_rad_surface_agenda(ws):
+def spectral_rad_surf_agenda(ws):
     ws.spectral_radSubsurfaceDisortEmission(depth_profile=z)
     ws.spectral_rad_jacEmpty()
 

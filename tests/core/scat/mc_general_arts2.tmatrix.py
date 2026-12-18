@@ -247,17 +247,17 @@ def main():
     )
     ws.spectral_propmat_agendaAuto()
     ws.max_stepsize = 3e3
-    ws.ray_path_observer_agendaSetGeometric(
+    ws.ray_path_obs_agendaSetGeometric(
         max_step_option="step", add_crossings=1, remove_non_atm=1
     )
     ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-    ws.spectral_rad_surface_agendaSet(option="Blackbody")
+    ws.spectral_rad_surf_agendaSet(option="Blackbody")
     ws.surf_fieldPlanet(option="Earth")
     ws.surf_field[A.SurfaceKey("h")] = 500.0
     ws.surf_field[A.SurfaceKey("t")] = float(np.interp(500.0, z, t[:, 0, 0]))
 
     common = dict(
-        frequency=230e9,
+        freq=230e9,
         sensor_pos=[95000.1, 7.61968838781, 0.0],
         sensor_los=[99.7841941981, 180.0],
         mc_seed=1729,
@@ -268,7 +268,7 @@ def main():
 
     def to_rj(stokes):
         """The Rayleigh-Jeans brightness temperature [K] of a Stokes vector"""
-        return A.physics.invrayjean(np.asarray(stokes), common["frequency"])
+        return A.physics.invrayjean(np.asarray(stokes), common["freq"])
 
     def check(reference):
         ws.MCGeneral(**common)

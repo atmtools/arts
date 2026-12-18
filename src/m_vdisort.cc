@@ -259,23 +259,23 @@ void reflected_sky(const Workspace&               ws,
                    const SubsurfaceSpectralField& subsurf_spectral_field,
                    const JacobianTargets&         jac_targets,
                    const PropagationPathPoint&    ray_point,
-                   const Agenda&                  spectral_rad_observer_agenda) {
+                   const Agenda&                  spectral_rad_obs_agenda) {
   ArrayOfPropagationPathPoint sky_path;
-  spectral_rad_observer_agendaExecute(ws,
-                                      sky,
-                                      sky_jac,
-                                      sky_path,
-                                      freq_grid,
-                                      jac_targets,
-                                      ray_point.pos,
-                                      view.sky_los,
-                                      atm_field,
-                                      surf_field,
-                                      subsurf_field,
-                                      atm_spectral_field,
-                                      surf_spectral_field,
-                                      subsurf_spectral_field,
-                                      spectral_rad_observer_agenda);
+  spectral_rad_obs_agendaExecute(ws,
+                                 sky,
+                                 sky_jac,
+                                 sky_path,
+                                 freq_grid,
+                                 jac_targets,
+                                 ray_point.pos,
+                                 view.sky_los,
+                                 atm_field,
+                                 surf_field,
+                                 subsurf_field,
+                                 atm_spectral_field,
+                                 surf_spectral_field,
+                                 subsurf_spectral_field,
+                                 spectral_rad_obs_agenda);
 }
 
 /** VDISORT's radiance within the subsurface towards the interface at frequency index iv
@@ -362,7 +362,7 @@ void spectral_radSubsurfaceVDisort(const Workspace&               ws,
                                    const Index&                   quadrature_dimension,
                                    const Index&                   fourier_mode_dimension,
                                    const Index&                   legendre_polynomial_dimension,
-                                   const Agenda&                  spectral_rad_observer_agenda,
+                                   const Agenda&                  spectral_rad_obs_agenda,
                                    const Agenda&                  subsurf_vdisort_settings_agenda,
                                    const DescendingGrid&          depth_profile) try {
   ARTS_TIME_REPORT
@@ -385,7 +385,7 @@ void spectral_radSubsurfaceVDisort(const Workspace&               ws,
                 subsurf_spectral_field,
                 jac_targets,
                 ray_point,
-                spectral_rad_observer_agenda);
+                spectral_rad_obs_agenda);
 
   const VDisortSettings vdisort_settings = column_settings(ws,
                                                            freq_grid,
@@ -778,7 +778,7 @@ void spectral_radSubsurfaceFromField(const Workspace&                    ws,
                                      const SubsurfaceSpectralField&      subsurf_spectral_field,
                                      const JacobianTargets&              jac_targets,
                                      const PropagationPathPoint&         ray_point,
-                                     const Agenda&                       spectral_rad_observer_agenda,
+                                     const Agenda&                       spectral_rad_obs_agenda,
                                      const GriddedSpectralField6&        subsurf_spectral_rad_field,
                                      const ArrayOfGriddedSpectralField6& subsurf_spectral_rad_field_jac) try {
   ARTS_TIME_REPORT
@@ -817,7 +817,7 @@ void spectral_radSubsurfaceFromField(const Workspace&                    ws,
                 subsurf_spectral_field,
                 jac_targets,
                 ray_point,
-                spectral_rad_observer_agenda);
+                spectral_rad_obs_agenda);
 
   const Numeric                 lat   = ray_point.latitude();
   const Numeric                 lon   = ray_point.longitude();

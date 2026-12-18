@@ -17,7 +17,7 @@ void spectral_rad_bkgAgendasAtEndOfPath(const Workspace&            ws,
                                         const SurfaceField&         surf_field,
                                         const SubsurfaceField&      subsurf_field,
                                         const Agenda&               spectral_rad_space_agenda,
-                                        const Agenda&               spectral_rad_surface_agenda) try {
+                                        const Agenda&               spectral_rad_surf_agenda) try {
   ARTS_TIME_REPORT
 
   using enum PathPositionType;
@@ -29,15 +29,15 @@ void spectral_rad_bkgAgendasAtEndOfPath(const Workspace&            ws,
           ws, spectral_rad_bkg, spectral_rad_bkg_jac, freq_grid, jac_targets, ray_point, spectral_rad_space_agenda);
       break;
     case surface:
-      spectral_rad_surface_agendaExecute(ws,
-                                         spectral_rad_bkg,
-                                         spectral_rad_bkg_jac,
-                                         freq_grid,
-                                         jac_targets,
-                                         ray_point,
-                                         surf_field,
-                                         subsurf_field,
-                                         spectral_rad_surface_agenda);
+      spectral_rad_surf_agendaExecute(ws,
+                                      spectral_rad_bkg,
+                                      spectral_rad_bkg_jac,
+                                      freq_grid,
+                                      jac_targets,
+                                      ray_point,
+                                      surf_field,
+                                      subsurf_field,
+                                      spectral_rad_surf_agenda);
       break;
   }
 }

@@ -27,7 +27,7 @@ ws.atm_fieldRead(toa=120e3, basename="planets/Earth/afgl/tropical/", missing_is_
 
 ws.spectral_rad_transform_operator = "Tb"
 ws.spectral_rad_space_agendaSet(option="UniformCosmicBackground")
-ws.spectral_rad_surface_agendaSet(option="Blackbody")
+ws.spectral_rad_surf_agendaSet(option="Blackbody")
 
 # %% X, the input of the model, and the model of the temperature
 
@@ -115,7 +115,7 @@ assert np.allclose(jac, jac_perturbed, rtol=1e-3, atol=1e-4 * scale), "The Jacob
 
 ws.measurement_sensors = []
 ws.measurement_sensorsAddSimple(freq_grid=ws.freq_grid, pos=[100e3, 0, 0], los=[180.0, 0.0])
-ws.ray_path_observer_agendaSetGeometric()
+ws.ray_path_obs_agendaSetGeometric()
 
 ws.jac_targetsInit()
 ws.jac_targetsFinalize()

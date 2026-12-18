@@ -309,7 +309,7 @@ void spectral_propmatAddLines(SpectralPropmat&            spectral_propmat,
                               const LinemixingEcsData&    abs_ecs_data,
                               const AtmPoint&             atm_point,
                               const PropagationPathPoint& path_point,
-                              const Index&                no_negative_absorption) try {
+                              const Index&                no_negative_abs) try {
   ARTS_TIME_REPORT
 
   PropmatVector& pm  = spectral_propmat.K;
@@ -333,7 +333,7 @@ void spectral_propmatAddLines(SpectralPropmat&            spectral_propmat,
                    abs_ecs_data,
                    atm_point,
                    path_point.los,
-                   no_negative_absorption);
+                   no_negative_abs);
   } else {
     const auto  f_ranges = matpack::omp_offset_count(f_grid.size(), n);
     std::string error;
@@ -352,7 +352,7 @@ void spectral_propmatAddLines(SpectralPropmat&            spectral_propmat,
                        abs_ecs_data,
                        atm_point,
                        path_point.los,
-                       no_negative_absorption);
+                       no_negative_abs);
       } catch (std::exception& e) {
 #pragma omp critical
         if (error.empty()) error = e.what();
@@ -368,7 +368,7 @@ ARTS_METHOD_ERROR_CATCH
 
 void abs_bandsReadHITRAN(AbsorptionBands&     abs_bands,
                          const String&        filename,
-                         const Vector2&       frequency_range,
+                         const Vector2&       freq_range,
                          const ArrayOfString& file_formatter,
                          const String&        line_strength_option,
                          const String&        zeeman_option) try {
@@ -389,7 +389,7 @@ void abs_bandsReadHITRAN(AbsorptionBands&     abs_bands,
 
   const auto zeeman = to<HitranZeemanOption>(zeeman_option);
 
-  const auto data = lbl::read_hitran_par(open_input_file(filename), format_order, frequency_range);
+  const auto data = lbl::read_hitran_par(open_input_file(filename), format_order, freq_range);
 
   AbsorptionBands abs_bands_tmp = {};
   for (auto& line : data) {
@@ -653,7 +653,7 @@ void sumup_zeeman(PropmatVectorView        spectral_propmat,
                   const JacobianTargets&   jac_targets,
                   const AtmPoint&          atm_point,
                   const SpeciesEnum&       species,
-                  const Index&             no_negative_absorption,
+                  const Index&             no_negative_abs,
                   const Vector3&           mag,
                   const Vector2&           los,
                   const ZeemanPolarization pol) {
@@ -661,8 +661,7 @@ void sumup_zeeman(PropmatVectorView        spectral_propmat,
 
   pm  = 0;
   dpm = 0;
-  lbl::voigt::lte::calculate(
-      pm, dpm, abs_bands, freq_grid, jac_targets, atm_point, pol, species, no_negative_absorption);
+  lbl::voigt::lte::calculate(pm, dpm, abs_bands, freq_grid, jac_targets, atm_point, pol, species, no_negative_abs);
   const Propmat npm     = norm_view(pol, mag, los);
   const Propmat dnpm_du = dnorm_view_du(pol, mag, los);
   const Propmat dnpm_dv = dnorm_view_dv(pol, mag, los);
@@ -717,7 +716,7 @@ void spectral_propmatAddVoigtLTE(SpectralPropmat&            spectral_propmat_,
                                  const AbsorptionBands&      abs_bands,
                                  const AtmPoint&             atm_point,
                                  const PropagationPathPoint& path_point,
-                                 const Index&                no_negative_absorption) try {
+                                 const Index&                no_negative_abs) try {
   ARTS_TIME_REPORT
 
   PropmatVector& spectral_propmat     = spectral_propmat_.K;
@@ -738,8 +737,8 @@ void spectral_propmatAddVoigtLTE(SpectralPropmat&            spectral_propmat_,
   ComplexVector pm(nf, 0.0);
   ComplexMatrix dpm(nt, nf, 0.0);
 
-  bool has_zeeman = lbl::voigt::lte::calculate(
-      pm, dpm, abs_bands, freq_grid, jac_targets, atm_point, no, species, no_negative_absorption);
+  bool has_zeeman =
+      lbl::voigt::lte::calculate(pm, dpm, abs_bands, freq_grid, jac_targets, atm_point, no, species, no_negative_abs);
 
   const auto wind = wind_targets(jac_targets);
   for (Size i = 0; i < nf; i++) {
@@ -768,7 +767,7 @@ void spectral_propmatAddVoigtLTE(SpectralPropmat&            spectral_propmat_,
                    jac_targets,
                    atm_point,
                    species,
-                   no_negative_absorption,
+                   no_negative_abs,
                    mag,
                    los,
                    pol);
@@ -812,7 +811,7 @@ void single_propmatAddVoigtLTE(Propmat&                    single_propmat,
                                const AbsorptionBands&      abs_bands,
                                const AtmPoint&             atm_point,
                                const PropagationPathPoint& path_point,
-                               const Index&                no_negative_absorption) try {
+                               const Index&                no_negative_abs) try {
   ARTS_TIME_REPORT
 
   using enum ZeemanPolarization;
@@ -838,8 +837,8 @@ void single_propmatAddVoigtLTE(Propmat&                    single_propmat,
   VectorView            dispersion{single_dispersion};
   MatrixView            dispersion_jac{single_dispersion_jac.view_as(nt, 1)};
 
-  bool has_zeeman = lbl::voigt::lte::calculate(
-      pm, dpm, abs_bands, freq_grid, jac_targets, atm_point, no, species, no_negative_absorption);
+  bool has_zeeman =
+      lbl::voigt::lte::calculate(pm, dpm, abs_bands, freq_grid, jac_targets, atm_point, no, species, no_negative_abs);
 
   const auto wind = wind_targets(jac_targets);
   for (Size i = 0; i < pm.size(); i++) {
@@ -867,7 +866,7 @@ void single_propmatAddVoigtLTE(Propmat&                    single_propmat,
                    jac_targets,
                    atm_point,
                    species,
-                   no_negative_absorption,
+                   no_negative_abs,
                    mag,
                    los,
                    pol);
@@ -885,7 +884,7 @@ void spectral_propmatMemoryIntensiveAddVoigtLTE(SpectralPropmat&            spec
                                                 const AbsorptionBands&      abs_bands,
                                                 const AtmPoint&             atm_point,
                                                 const PropagationPathPoint& path_point,
-                                                const Index&                no_negative_absorption_) try {
+                                                const Index&                no_negative_abs_) try {
   ARTS_TIME_REPORT
 
   PropmatVector& spectral_propmat     = spectral_propmat_.K;
@@ -893,7 +892,7 @@ void spectral_propmatMemoryIntensiveAddVoigtLTE(SpectralPropmat&            spec
 
   using namespace lbl::voigt::lte;
 
-  const bool no_negative_absorption = static_cast<bool>(no_negative_absorption_);
+  const bool no_negative_abs        = static_cast<bool>(no_negative_abs_);
   const Size m                      = jac_targets.target_count();
   const Size n                      = f_grid.size();
 
@@ -949,7 +948,7 @@ void spectral_propmatMemoryIntensiveAddVoigtLTE(SpectralPropmat&            spec
 
       const Propmat npm = lbl::zeeman::norm_view(pol, atm_point.mag, path_point.los);
 
-      if (no_negative_absorption) {
+      if (no_negative_abs) {
         for (Size i = 0; i < n; i++) {
           if (res[i, 0].real() < 0) res[i] = 0.0;
         }

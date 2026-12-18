@@ -798,7 +798,7 @@ For more information, see :doc:`user.subsurf_field`.
       .dims = {"NDEPTH"},
   };
 
-  wsv_data["surface_models"] = {
+  wsv_data["surf_models"] = {
       .desc =
           R"--(A Map of surface scattering models.
 )--",
@@ -1091,7 +1091,7 @@ This is used by some methods to set up representative fields to help speed up co
       .type = "ArrayOfArrayOfPropagationPathPoint",
   };
 
-  wsv_data["ray_path_observers"] = {
+  wsv_data["ray_path_obs"] = {
       .desc =
           R"--(A list path points making up the observers of a propagation path.
 
@@ -1189,7 +1189,7 @@ the frequency grid or the geometries of one sensor.
 
 Dimensions: *measurement_sensors* x geometries of the sensor x points of the path.
 
-Each path is a *ray_path* as *ray_path_observer_agenda* gives it for the
+Each path is a *ray_path* as *ray_path_obs_agenda* gives it for the
 position and line of sight of its geometry.  *measurement_vecFromRayPaths*
 uses them instead of computing them, so they can be computed once for many
 simulations that do not change the paths, e.g., for all iterations of a

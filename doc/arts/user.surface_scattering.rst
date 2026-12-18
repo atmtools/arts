@@ -16,15 +16,15 @@ The three ingredients
 Using the framework requires three things:
 
 1. **Models** — instances of the surface scattering model classes, collected
-   in the workspace variable :attr:`~pyarts3.workspace.Workspace.surface_models`
+   in the workspace variable :attr:`~pyarts3.workspace.Workspace.surf_models`
    (a :class:`~pyarts3.arts.MapOfSurfaceScatteringModel`).
 2. **Masks** — per-model surface weights stored in
    :attr:`~pyarts3.workspace.Workspace.surf_field` under
    :class:`~pyarts3.arts.SurfacePropertyTag` keys *equal to the model names*.
 3. **Agendas** — the ``SurfaceScatteringModel`` options of
-   ``spectral_rad_surface_agenda``, which chain the scattering methods and
+   ``spectral_rad_surf_agenda``, which chain the scattering methods and
    call ``spectral_rad_incoming_agenda`` and
-   ``spectral_rad_closed_surface_agenda`` for the incoming radiance and the
+   ``spectral_rad_closed_surf_agenda`` for the incoming radiance and the
    surface emission.
 
 .. graphviz::
@@ -34,13 +34,13 @@ Using the framework requires three things:
     rankdir = "TD";
     ratio = auto;
     node [ color = "#0271BB" fontcolor = "white" style = "filled,rounded" shape = "rectangle" ];
-    "models" [ label = "surface_models" style = "filled" ];
-    "named lookup" [ label = "surface_models[name]" shape = "ellipse" ];
-    "weighting" [ label = "surface_models.weighting_option" shape = "ellipse" ];
+    "models" [ label = "surf_models" style = "filled" ];
+    "named lookup" [ label = "surf_models[name]" shape = "ellipse" ];
+    "weighting" [ label = "surf_models.weighting_option" shape = "ellipse" ];
     "masks" [ label = "surf_field[SurfacePropertyTag(name)]" shape = "ellipse" ];
     "model classes" [ label = "Lambertian / Fresnel / FlatScalar" ];
     "raw weight" [ label = "mask value at the hit point" ];
-    "agenda" [ label = "spectral_rad_surface_agenda" style = "filled" ];
+    "agenda" [ label = "spectral_rad_surf_agenda" style = "filled" ];
     "models" -> "named lookup" [ arrowhead = "none" ];
     "models" -> "weighting" [ arrowhead = "none" ];
     "named lookup" -> "model classes";
@@ -137,12 +137,12 @@ Building models and registering them
   # A specular water-like surface
   water = arts.FresnelSurfaceScatterer(2.7, 1.0)
 
-  ws.surface_models = arts.MapOfSurfaceScatteringModel()
-  ws.surface_models.add("land", lambert)
-  ws.surface_models.add("water", water)
+  ws.surf_models = arts.MapOfSurfaceScatteringModel()
+  ws.surf_models.add("land", lambert)
+  ws.surf_models.add("water", water)
 
-The map behaves like a :class:`dict`: ``ws.surface_models["land"]``,
-``ws.surface_models["land"] = …``, ``"land" in ws.surface_models``,
+The map behaves like a :class:`dict`: ``ws.surf_models["land"]``,
+``ws.surf_models["land"] = …``, ``"land" in ws.surf_models``,
 ``len(…)``, and iteration over ``(name, model)`` pairs all work.
 
 Surface masks and weighting
@@ -163,7 +163,7 @@ match**; a model with no matching tag has weight 0 everywhere.  Any
 
 Masks must be non-negative; negative values abort with a user error.
 
-The raw masks become model weights through ``surface_models.weighting_option``
+The raw masks become model weights through ``surf_models.weighting_option``
 (:class:`~pyarts3.arts.MapOfSurfaceScatteringModel.Weighting`):
 
 ``Maximum`` (default)
@@ -192,12 +192,12 @@ The full setup for a sun-lit surface — every line is load-bearing:
 
   ws.spectral_rad_space_agendaSet(option="SunOrCosmicBackground")  # without this the sun contributes exactly nothing
   ws.spectral_rad_incoming_agendaSet(option="Emission")
-  ws.spectral_rad_closed_surface_agendaSet(option="Blackbody")
-  ws.ray_path_observer_agendaSetGeometric()  # drives the refraction-aware sun-path search
-  ws.spectral_rad_surface_agendaSet(option="SurfaceScatteringModel")
-  ws.spectral_rad_observer_agendaSet(option="Emission")
+  ws.spectral_rad_closed_surf_agendaSet(option="Blackbody")
+  ws.ray_path_obs_agendaSetGeometric()  # drives the refraction-aware sun-path search
+  ws.spectral_rad_surf_agendaSet(option="SurfaceScatteringModel")
+  ws.spectral_rad_obs_agendaSet(option="Emission")
 
-The ``SurfaceScatteringModel`` options of ``spectral_rad_surface_agenda``
+The ``SurfaceScatteringModel`` options of ``spectral_rad_surf_agenda``
 chain the scattering methods for you:
 
 .. list-table::
@@ -223,7 +223,7 @@ The non-``Direct`` methods additionally require the quadrature grids
 :attr:`~pyarts3.workspace.Workspace.zen_grid_weights`,
 :attr:`~pyarts3.workspace.Workspace.az_grid_weights`; the ``Direct`` methods
 require :attr:`~pyarts3.workspace.Workspace.suns` and
-``ray_path_observer_agenda``.  The legacy options ``Blackbody``,
+``ray_path_obs_agenda``.  The legacy options ``Blackbody``,
 ``Transmission``, and ``SurfaceReflectance`` are unrelated to this framework —
 see :doc:`user.surface_emissivity` for the older reflectance path.
 
@@ -262,7 +262,7 @@ direct weighted average of the incoming radiance.
 Hand-written chains
 *******************
 
-Inside a ``@pa.workspace.arts_agenda`` bound to ``spectral_rad_surface_agenda``
+Inside a ``@pa.workspace.arts_agenda`` bound to ``spectral_rad_surf_agenda``
 you may chain the five methods —
 :meth:`~pyarts3.workspace.Workspace.spectral_radSurfaceScatteringInit`,
 ``…Diffuse``, ``…Specular``, ``…DiffuseDirect``, ``…SpecularDirect`` — freely,
