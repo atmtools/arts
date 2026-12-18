@@ -32,7 +32,8 @@ class python_callable {
   //! Calls the function with args and returns its result as an R, all with the GIL held
   template <typename R, typename... Ts> R call(Ts&&... args) const {
     py::gil_scoped_acquire gil{};
-    const py::object       result = (*f)(std::forward<Ts>(args)...);
+    if (not gil.is_valid()) arts::user_error("Cannot call Python function: the Python interpreter is shutting down");
+    const py::object result = (*f)(std::forward<Ts>(args)...);
 
     if constexpr (not std::is_void_v<R>) {
       static_assert(std::default_initializable<R>, "Implement the conversion of a result that cannot be default made");
