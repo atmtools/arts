@@ -445,9 +445,7 @@ Numeric Field::single_value(KeyedFlatWeights &derivatives, const KeyVal &key, Nu
 
   if (const ModelField *model = model_of(data)) {
     ModelValues x = model->model(ConstVectorView{lat}, ConstVectorView{lon}, *this, true);
-    if (x.derivatives.size() != 1)
-      arts::user_error("The model gave the derivatives at {} points, but there is 1 point", x.derivatives.size());
-    derivatives = std::move(x.derivatives.front());
+    derivatives   = std::move(field_model::keyed_flat_weights(x.derivatives, model->inputs, 1).front());
     return list_values(std::move(x.values), 1)[0];
   }
 

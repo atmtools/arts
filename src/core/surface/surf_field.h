@@ -88,14 +88,8 @@ struct Point {
 //! The derivative of a value at a point with respect to stored values: their key, flat index into its flat_view(), and weight
 using KeyedFlatWeights = field_model::KeyedFlatWeights<SurfaceKeyVal>;
 
-//! The values of a model at points, and the derivatives of each value if asked for, see ModelField
-struct ModelValues {
-  //! The value at each point
-  Vector values;
-
-  //! The derivatives of the value at each point, with respect to the stored values of the data the model reads
-  std::vector<KeyedFlatWeights> derivatives;
-};
+//! The values of a model at points, and their Jacobians by the inputs if asked for
+using ModelValues = field_model::ModelValues;
 
 //! Data that a model gives from the data of other keys of the field, model(lat, lon, field, derivatives)
 using ModelField = field_model::ModelField<SurfaceKeyVal, SurfaceModelOperator, ConstVectorView, ConstVectorView>;
@@ -252,7 +246,6 @@ using SurfacePoint        = Surf::Point;
 using SurfaceField        = Surf::Field;
 using ArrayOfSurfacePoint = Array<SurfacePoint>;
 using SurfaceModelField   = Surf::ModelField;
-using SurfaceModelValues  = Surf::ModelValues;
 
 using SurfaceKeyedFlatWeights        = Surf::KeyedFlatWeights;
 using ArrayOfSurfaceKeyedFlatWeights = Array<SurfaceKeyedFlatWeights>;

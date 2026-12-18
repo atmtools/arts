@@ -1008,8 +1008,8 @@ void values_at(VectorView      values,
 
 /** As values_at, and the derivatives of the values with respect to the stored values of the field, into derivatives
  *
- * The derivatives of the data of a model are those that the model gives with its values, in the same call; those of
- * other data are its flat weights, with weights as their buffer.
+ * The derivatives of the data of a model are the nonzero elements of the Jacobians that the model gives with its
+ * values, in the same call; those of other data are its flat weights, with weights as their buffer.
  */
 void derivatives_at(VectorView                     values,
                     std::vector<KeyedFlatWeights> &derivatives,
@@ -1025,9 +1025,7 @@ void derivatives_at(VectorView                     values,
   if (const ModelField *model = model_of(data)) {
     ModelValues x = model->model(alt, lat, lon, field, true);
     values        = list_values(std::move(x.values), n);
-    if (x.derivatives.size() != n)
-      arts::user_error("The model gave the derivatives at {} points, but there are {} points", x.derivatives.size(), n);
-    derivatives = std::move(x.derivatives);
+    derivatives   = field_model::keyed_flat_weights(x.derivatives, model->inputs, n);
     return;
   }
 

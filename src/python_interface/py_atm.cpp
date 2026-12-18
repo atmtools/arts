@@ -112,33 +112,25 @@ void py_atm_functional(py::module_ &m) {
   rpr.doc() =
       "The eastward speed [m/s] of a rigidly rotating planet: its angular speed times the distance from its axis";
 
-  auto akfw = py::bind_vector<AtmKeyedFlatWeights, py::rv_policy::reference_internal>(m, "AtmKeyedFlatWeights");
-  akfw.doc() =
-      "The derivative of a value at a point with respect to stored values of an *AtmField*, as a list of (key, index, "
-      "weight): the key of the data, the index into its stored values, and the derivative with respect to that value";
-  generic_interface(akfw);
-
-  auto aakfw =
-      py::bind_vector<ArrayOfAtmKeyedFlatWeights, py::rv_policy::reference_internal>(m, "ArrayOfAtmKeyedFlatWeights");
-  aakfw.doc() = "A list of *AtmKeyedFlatWeights*, the derivatives of a value at each point";
-  generic_interface(aakfw);
-  vector_interface(aakfw);
-
-  py::class_<Atm::ModelValues> amv(m, "AtmModelValues");
-  amv.doc() = "The values of a model at points, and the derivatives of each value if asked for";
-  generic_interface(amv);
-  amv.def(
+  py::class_<field_model::ModelValues> fmv(m, "FieldModelValues");
+  fmv.doc() =
+      "The values of a model of the data of a field at points, and their Jacobians by the stored values of its inputs "
+      "if asked for, see *AtmModelField*, *SurfaceModelField* and *SubsurfaceModelField*";
+  generic_interface(fmv);
+  fmv.def(
          "__init__",
-         [](Atm::ModelValues *x, Vector values, ArrayOfAtmKeyedFlatWeights derivatives) {
-           new (x) Atm::ModelValues{.values = std::move(values), .derivatives = std::move(derivatives)};
+         [](field_model::ModelValues *x, Vector values, ArrayOfMatrix derivatives) {
+           new (x) field_model::ModelValues{.values = std::move(values), .derivatives = std::move(derivatives)};
          },
          "values"_a,
-         "derivatives"_a = ArrayOfAtmKeyedFlatWeights{})
-      .def_rw("values", &Atm::ModelValues::values, "The value at each point.\n\n.. :class:`~pyarts3.arts.Vector`")
+         "derivatives"_a = ArrayOfMatrix{})
+      .def_rw(
+          "values", &field_model::ModelValues::values, "The value at each point.\n\n.. :class:`~pyarts3.arts.Vector`")
       .def_rw("derivatives",
-              &Atm::ModelValues::derivatives,
-              "The derivatives of the value at each point, with respect to the stored values of the data the model "
-              "reads; empty if not asked for.\n\n.. :class:`~pyarts3.arts.ArrayOfAtmKeyedFlatWeights`");
+              &field_model::ModelValues::derivatives,
+              "The Jacobian of the values by the stored values of each input, in the order of the inputs, with a row "
+              "per point and a column per stored value; empty if not asked for.\n\n.. "
+              ":class:`~pyarts3.arts.ArrayOfMatrix`");
 
   using model_function = py::typed<py::callable, py::object(Vector, Vector, Vector, AtmField, bool)>;
 
@@ -158,8 +150,8 @@ void py_atm_functional(py::module_ &m) {
                    return {.values      = c.call<Vector>(Vector{alt}, Vector{lat}, Vector{lon}, &field, false),
                            .derivatives = {}};
 
-                 auto [values, d] = c.call<std::pair<Vector, ArrayOfAtmKeyedFlatWeights>>(
-                     Vector{alt}, Vector{lat}, Vector{lon}, &field, true);
+                 auto [values, d] =
+                     c.call<std::pair<Vector, ArrayOfMatrix>>(Vector{alt}, Vector{lat}, Vector{lon}, &field, true);
                  return {.values = std::move(values), .derivatives = std::move(d)};
                }}};
          },
@@ -178,9 +170,10 @@ model : Callable
     ``model(alt, lat, lon, field, derivatives)`` with the coordinates of the points, one
     :class:`~pyarts3.arts.Vector` each, and the field.  It returns the values at the points.  If
     ``derivatives`` is true, it returns ``(values, derivatives)`` from the same evaluation, where
-    ``derivatives[i]`` is a list of ``(key, index, weight)`` of point ``i``: the key of an input,
-    the index into its stored values, and the derivative of the value at the point with respect
-    to that stored value.
+    ``derivatives`` has a matrix per input, in the order of ``inputs``: the Jacobian of the values
+    by the stored values of that input, with a row per point and a column per stored value.  The
+    column of a stored value is its index in the flattened data of the input, such as
+    ``data.ravel()`` of a gridded field.
 )")
       .def_rw(
           "inputs", &Atm::ModelField::inputs, "The keys of the field whose data the model reads.\n\n.. :class:`list`")

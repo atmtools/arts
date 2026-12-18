@@ -54,14 +54,8 @@ bool is_temperature(const KeyVal &);
 //! The derivative of a value at a point with respect to stored values: their key, flat index into its flat_view(), and weight
 using KeyedFlatWeights = field_model::KeyedFlatWeights<KeyVal>;
 
-//! The values of a model at points, and the derivatives of each value if asked for, see ModelField
-struct ModelValues {
-  //! The value at each point
-  Vector values;
-
-  //! The derivatives of the value at each point, with respect to the stored values of the data the model reads
-  std::vector<KeyedFlatWeights> derivatives;
-};
+//! The values of a model at points, and their Jacobians by the inputs if asked for
+using ModelValues = field_model::ModelValues;
 
 //! Data that a model gives from the data of other keys of the field, model(alt, lat, lon, field, derivatives)
 using ModelField = field_model::ModelField<KeyVal, AtmModelOperator, ConstVectorView, ConstVectorView, ConstVectorView>;
@@ -426,7 +420,6 @@ using ArrayOfAtmPoint   = Array<AtmPoint>;
 using AtmFunctionalData = Atm::FunctionalData;
 using AtmData           = Atm::Data;
 using AtmModelField     = Atm::ModelField;
-using AtmModelValues    = Atm::ModelValues;
 
 using AtmKeyedFlatWeights               = Atm::KeyedFlatWeights;
 using ArrayOfAtmKeyedFlatWeights        = Array<AtmKeyedFlatWeights>;

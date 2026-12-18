@@ -58,8 +58,11 @@ def model_of(f, df):
         if not derivatives:
             return values
 
-        d = df(xa)
-        return values, [[(xkey, i, float(d[p] * w[p])) for i, w in corners] for p in range(len(xa))]
+        # The Jacobian df/dX [point, stored value of X]
+        jac = np.zeros((len(xa), x.size))
+        for i, w in corners:
+            jac[:, i] = df(xa) * w
+        return values, [jac]
 
     return model
 

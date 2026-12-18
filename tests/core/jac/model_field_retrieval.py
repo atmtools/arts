@@ -63,7 +63,7 @@ def set_x(values):
 
 
 def model(alt, lat, lon, field, derivatives):
-    """The temperature at the points, and, if derivatives, dT/dX_j at each point"""
+    """The temperature at the points, and, if derivatives, the Jacobian dT/dX [point, j]"""
     x = np.array(field[xkey].data.data).ravel()
     g = kernel(alt)
     s = g @ x
@@ -71,10 +71,7 @@ def model(alt, lat, lon, field, derivatives):
     if not derivatives:
         return values
     dtds = A + 2 * B * s
-    return values, [
-        [(xkey, j, float(dtds[k] * g[k, j])) for j in np.flatnonzero(g[k] > 1e-12)]
-        for k in range(len(alt))
-    ]
+    return values, [dtds[:, None] * g]
 
 
 x_true = 0.3 + 0.25 * np.sin(xalt / 30e3) + 0.15 * np.exp(-0.5 * ((xalt - 60e3) / 10e3) ** 2)

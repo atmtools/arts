@@ -585,8 +585,8 @@ It holds essentially two things:
 
 Such as a temperature from the densities and conductivities that a thermal model takes.
 Only the field evaluates it, as the model reads the data of its inputs from the field.
-If asked for, the model gives the derivatives of its values with respect to the stored values
-of its inputs in the same call, so that a retrieval of the inputs includes their effect through
+If asked for, the model gives the Jacobians of its values by the stored values of its inputs
+in the same call, one matrix per input, so that a retrieval of the inputs includes their effect through
 this data, see *spectral_radClearskyEmissionModelDerivatives*.
 )--",
   };
@@ -597,8 +597,8 @@ this data, see *spectral_radClearskyEmissionModelDerivatives*.
 
 Such as a temperature that a surface energy balance gives from properties of the surface.
 Only the field evaluates it, as the model reads the data of its inputs from the field.
-If asked for, the model gives the derivatives of its values with respect to the stored values
-of its inputs in the same call, so that a retrieval of the inputs includes their effect through
+If asked for, the model gives the Jacobians of its values by the stored values of its inputs
+in the same call, one matrix per input, so that a retrieval of the inputs includes their effect through
 this data, see *spectral_radSurfaceBlackbody* and *spectral_radSurfaceReflectance*.
 )--",
   };
@@ -609,8 +609,8 @@ this data, see *spectral_radSurfaceBlackbody* and *spectral_radSurfaceReflectanc
 
 Such as a temperature from the densities and conductivities that a thermal model takes.
 Only the field evaluates it, as the model reads the data of its inputs from the field.
-If asked for, the model gives the derivatives of its values with respect to the stored values
-of its inputs in the same call.  The methods that compute derivatives by perturbing the stored
+If asked for, the model gives the Jacobians of its values by the stored values of its inputs
+in the same call, one matrix per input.  The methods that compute derivatives by perturbing the stored
 values of the subsurface, such as *subsurf_spectral_rad_fieldVDisort*, evaluate the model
 again, so a retrieval of the inputs includes their effect through this data.
 )--",

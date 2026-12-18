@@ -57,10 +57,12 @@ def model(alt, lat, lon, field, derivatives):
     if not derivatives:
         return values
 
-    dt = 600 * xa
-    d = [[(xkey, int(i[k]), float(dt[k] * (1 - w[k]))), (xkey, int(i[k]) + 1, float(dt[k] * w[k]))]
-         for k in range(len(a))]
-    return values, d
+    # The Jacobian dT/dX [point, stored value of X]
+    jac = np.zeros((len(a), len(xalt)))
+    p = np.arange(len(a))
+    jac[p, i] = 600 * xa * (1 - w)
+    jac[p, i + 1] = 600 * xa * w
+    return values, [jac]
 
 
 set_x(xval)

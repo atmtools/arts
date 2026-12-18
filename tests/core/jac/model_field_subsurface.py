@@ -74,7 +74,13 @@ def model(alt, lat, lon, field, derivatives):
     values = A + B * np.array(field[rkey](alt, lat, lon))
     if not derivatives:
         return values
-    return values, [[(rkey, i, B * w) for i, w in field[rkey].ws(alt[p], lat[p], lon[p])] for p in range(len(alt))]
+
+    # The Jacobian dT/drho [point, stored value of rho], from the weights of the interpolation of rho
+    jac = np.zeros((len(alt), len(zr)))
+    for p in range(len(alt)):
+        for i, w in field[rkey].ws(alt[p], lat[p], lon[p]):
+            jac[p, i] = B * w
+    return values, [jac]
 
 
 set_data(rkey, rho)

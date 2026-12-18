@@ -6,7 +6,6 @@
 #include <nanobind/stl/bind_vector.h>
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/string.h>
-#include <nanobind/stl/tuple.h>
 #include <nanobind/stl/unordered_map.h>
 #include <nanobind/stl/variant.h>
 #include <nanobind/stl/vector.h>
@@ -92,35 +91,6 @@ void py_surf(py::module_ &m) try {
           "Read an original TELSEM2 monthly atlas file");
   generic_interface(telsem);
 
-  auto skfw = py::bind_vector<SurfaceKeyedFlatWeights, py::rv_policy::reference_internal>(m, "SurfaceKeyedFlatWeights");
-  skfw.doc() =
-      "The derivative of a value at a point with respect to stored values of a *SurfaceField*, as a list of (key, "
-      "index, weight): the key of the data, the index into its stored values, and the derivative with respect to that "
-      "value";
-  generic_interface(skfw);
-
-  auto askfw = py::bind_vector<ArrayOfSurfaceKeyedFlatWeights, py::rv_policy::reference_internal>(
-      m, "ArrayOfSurfaceKeyedFlatWeights");
-  askfw.doc() = "A list of *SurfaceKeyedFlatWeights*, the derivatives of a value at each point";
-  generic_interface(askfw);
-  vector_interface(askfw);
-
-  py::class_<Surf::ModelValues> smv(m, "SurfaceModelValues");
-  smv.doc() = "The values of a model at points, and the derivatives of each value if asked for";
-  generic_interface(smv);
-  smv.def(
-         "__init__",
-         [](Surf::ModelValues *x, Vector values, ArrayOfSurfaceKeyedFlatWeights derivatives) {
-           new (x) Surf::ModelValues{.values = std::move(values), .derivatives = std::move(derivatives)};
-         },
-         "values"_a,
-         "derivatives"_a = ArrayOfSurfaceKeyedFlatWeights{})
-      .def_rw("values", &Surf::ModelValues::values, "The value at each point.\n\n.. :class:`~pyarts3.arts.Vector`")
-      .def_rw("derivatives",
-              &Surf::ModelValues::derivatives,
-              "The derivatives of the value at each point, with respect to the stored values of the data the model "
-              "reads; empty if not asked for.\n\n.. :class:`~pyarts3.arts.ArrayOfSurfaceKeyedFlatWeights`");
-
   using surface_model_function = py::typed<py::callable, py::object(Vector, Vector, SurfaceField, bool)>;
 
   py::class_<Surf::ModelField> smf(m, "SurfaceModelField");
@@ -137,8 +107,7 @@ void py_surf(py::module_ &m) try {
                  if (not derivatives)
                    return {.values = c.call<Vector>(Vector{lat}, Vector{lon}, &field, false), .derivatives = {}};
 
-                 auto [values, d] =
-                     c.call<std::pair<Vector, ArrayOfSurfaceKeyedFlatWeights>>(Vector{lat}, Vector{lon}, &field, true);
+                 auto [values, d] = c.call<std::pair<Vector, ArrayOfMatrix>>(Vector{lat}, Vector{lon}, &field, true);
                  return {.values = std::move(values), .derivatives = std::move(d)};
                }}};
          },
@@ -157,9 +126,10 @@ model : Callable
     ``model(lat, lon, field, derivatives)`` with the coordinates of the points, one
     :class:`~pyarts3.arts.Vector` each, and the field.  It returns the values at the points.  If
     ``derivatives`` is true, it returns ``(values, derivatives)`` from the same evaluation, where
-    ``derivatives[i]`` is a list of ``(key, index, weight)`` of point ``i``: the key of an input,
-    the index into its stored values, and the derivative of the value at the point with respect
-    to that stored value.
+    ``derivatives`` has a matrix per input, in the order of ``inputs``: the Jacobian of the values
+    by the stored values of that input, with a row per point and a column per stored value.  The
+    column of a stored value is its index in the flattened data of the input, such as
+    ``data.ravel()`` of a gridded field.
 )")
       .def_rw(
           "inputs", &Surf::ModelField::inputs, "The keys of the field whose data the model reads.\n\n.. :class:`list`")
@@ -626,37 +596,6 @@ model : Callable
   ssp.def("keys", &SubsurfacePoint::keys, "Available keys");
   generic_interface(ssp);
 
-  auto sskfw =
-      py::bind_vector<SubsurfaceKeyedFlatWeights, py::rv_policy::reference_internal>(m, "SubsurfaceKeyedFlatWeights");
-  sskfw.doc() =
-      "The derivative of a value at a point with respect to stored values of a *SubsurfaceField*, as a list of (key, "
-      "index, weight): the key of the data, the index into its stored values, and the derivative with respect to that "
-      "value";
-  generic_interface(sskfw);
-
-  auto asskfw = py::bind_vector<ArrayOfSubsurfaceKeyedFlatWeights, py::rv_policy::reference_internal>(
-      m, "ArrayOfSubsurfaceKeyedFlatWeights");
-  asskfw.doc() = "A list of *SubsurfaceKeyedFlatWeights*, the derivatives of a value at each point";
-  generic_interface(asskfw);
-  vector_interface(asskfw);
-
-  py::class_<Subsurface::ModelValues> ssmv(m, "SubsurfaceModelValues");
-  ssmv.doc() = "The values of a model at points, and the derivatives of each value if asked for";
-  generic_interface(ssmv);
-  ssmv.def(
-          "__init__",
-          [](Subsurface::ModelValues *x, Vector values, ArrayOfSubsurfaceKeyedFlatWeights derivatives) {
-            new (x) Subsurface::ModelValues{.values = std::move(values), .derivatives = std::move(derivatives)};
-          },
-          "values"_a,
-          "derivatives"_a = ArrayOfSubsurfaceKeyedFlatWeights{})
-      .def_rw(
-          "values", &Subsurface::ModelValues::values, "The value at each point.\n\n.. :class:`~pyarts3.arts.Vector`")
-      .def_rw("derivatives",
-              &Subsurface::ModelValues::derivatives,
-              "The derivatives of the value at each point, with respect to the stored values of the data the model "
-              "reads; empty if not asked for.\n\n.. :class:`~pyarts3.arts.ArrayOfSubsurfaceKeyedFlatWeights`");
-
   using subsurface_model_function = py::typed<py::callable, py::object(Vector, Vector, Vector, SubsurfaceField, bool)>;
 
   py::class_<Subsurface::ModelField> ssmf(m, "SubsurfaceModelField");
@@ -675,8 +614,8 @@ model : Callable
                     return {.values      = c.call<Vector>(Vector{alt}, Vector{lat}, Vector{lon}, &field, false),
                             .derivatives = {}};
 
-                  auto [values, d] = c.call<std::pair<Vector, ArrayOfSubsurfaceKeyedFlatWeights>>(
-                      Vector{alt}, Vector{lat}, Vector{lon}, &field, true);
+                  auto [values, d] =
+                      c.call<std::pair<Vector, ArrayOfMatrix>>(Vector{alt}, Vector{lat}, Vector{lon}, &field, true);
                   return {.values = std::move(values), .derivatives = std::move(d)};
                 }}};
           },
@@ -695,9 +634,10 @@ model : Callable
     ``model(alt, lat, lon, field, derivatives)`` with the coordinates of the points, one
     :class:`~pyarts3.arts.Vector` each, and the field.  It returns the values at the points.  If
     ``derivatives`` is true, it returns ``(values, derivatives)`` from the same evaluation, where
-    ``derivatives[i]`` is a list of ``(key, index, weight)`` of point ``i``: the key of an input,
-    the index into its stored values, and the derivative of the value at the point with respect
-    to that stored value.
+    ``derivatives`` has a matrix per input, in the order of ``inputs``: the Jacobian of the values
+    by the stored values of that input, with a row per point and a column per stored value.  The
+    column of a stored value is its index in the flattened data of the input, such as
+    ``data.ravel()`` of a gridded field.
 )")
       .def_rw("inputs",
               &Subsurface::ModelField::inputs,
