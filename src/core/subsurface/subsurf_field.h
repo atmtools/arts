@@ -3,6 +3,7 @@
 #include <enumsInterpolationExtrapolation.h>
 #include <enumsSubsurfaceKey.h>
 #include <field_concepts.h>
+#include <field_model.h>
 #include <irregular_spherical_grid.h>
 #include <matpack.h>
 #include <operators.h>
@@ -84,6 +85,22 @@ struct Point {
 
   [[nodiscard]] std::vector<KeyVal> keys() const;
 };
+
+//! The derivative of a value at a point with respect to stored values: their key, flat index into its flat_view(), and weight
+using KeyedFlatWeights = field_model::KeyedFlatWeights<KeyVal>;
+
+//! The values of a model at points, and the derivatives of each value if asked for, see ModelField
+struct ModelValues {
+  //! The value at each point
+  Vector values;
+
+  //! The derivatives of the value at each point, with respect to the stored values of the data the model reads
+  std::vector<KeyedFlatWeights> derivatives;
+};
+
+//! Data that a model gives from the data of other keys of the field, model(alt, lat, lon, field, derivatives)
+using ModelField =
+    field_model::ModelField<KeyVal, SubsurfaceModelOperator, ConstVectorView, ConstVectorView, ConstVectorView>;
 
 using FunctionalDataNumeric = ternary::Geodetic3FunctionalNumeric;
 using FunctionalData        = Geodetic3Operator;
@@ -177,6 +194,9 @@ struct Data {
   [[nodiscard]] bool ok() const;
 };
 
+//! The model of the data, if it is the data of a model, else nullptr
+[[nodiscard]] const ModelField *model_of(const Data &data);
+
 //! The subsurface; its vertical coordinate is the altitude relative to the local surface, 0 there and negative below
 struct Field final {
   std::unordered_map<SubsurfaceKey, Data>         other;
@@ -222,6 +242,11 @@ using SubsurfaceField        = Subsurface::Field;
 using SubsurfacePoint        = Subsurface::Point;
 using SubsurfaceData         = Subsurface::Data;
 using SubsurfaceKeyVal       = Subsurface::KeyVal;
+using SubsurfaceModelField   = Subsurface::ModelField;
+using SubsurfaceModelValues  = Subsurface::ModelValues;
+
+using SubsurfaceKeyedFlatWeights        = Subsurface::KeyedFlatWeights;
+using ArrayOfSubsurfaceKeyedFlatWeights = Array<SubsurfaceKeyedFlatWeights>;
 using ArrayOfSubsurfacePoint = Array<SubsurfacePoint>;
 
 template <> struct std::formatter<SubsurfacePropertyTag> {

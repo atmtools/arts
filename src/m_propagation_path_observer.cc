@@ -39,7 +39,7 @@ void ray_path_observersFieldProfilePseudo2D(const Workspace&             ws,
   if (nup < 2 or nlimb < 2 or ndown < 2) arts::user_error("Must have at least 2 observers per meta-direction.");
 
   const Vector3 top_pos = {atm_field.top_of_atmosphere, lat, lon};
-  const Vector3 bot_pos = {surf_field[SurfaceKey::h].at(lat, lon), lat, lon};
+  const Vector3 bot_pos = {surf_field.single_value(SurfaceKey::h, lat, lon), lat, lon};
 
   const Numeric za_surf_limb = surf_tangent_zenithFromAgenda(ws, top_pos, ray_path_observer_agenda, azi);
 

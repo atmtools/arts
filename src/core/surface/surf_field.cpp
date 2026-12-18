@@ -248,6 +248,38 @@ Numeric value_at(const Data &data, const Numeric lat, const Numeric lon) {
 }
 }  // namespace
 
+const ModelField *model_of(const Data &data) {
+  const auto *f = std::get_if<FunctionalData>(&data.data);
+  return f == nullptr ? nullptr : f->f.target<ModelField>();
+}
+
+namespace {
+//! The values of the data of the key of the field at the points, into values, with the key in the error
+void values_at(VectorView      values,
+               const Field    &field,
+               const Data     &data,
+               ConstVectorView lat,
+               ConstVectorView lon,
+               const auto     &key) try {
+  if (const ModelField *model = model_of(data)) {
+    values = list_values(model->model(lat, lon, field, false).values, lat.size());
+  } else {
+    data.at(values, lat, lon);
+  }
+} catch (std::exception &e) {
+  throw std::runtime_error(arts::format("Error while getting value for key {}: {}", key, e.what()));
+}
+
+//! The value of the data of the key of the field at a point, with the key in the error
+Numeric value_at(const Field &field, const Data &data, const Numeric lat, const Numeric lon, const auto &key) try {
+  if (const ModelField *model = model_of(data))
+    return list_values(model->model(ConstVectorView{lat}, ConstVectorView{lon}, field, false).values, 1)[0];
+  return value_at(data, lat, lon);
+} catch (std::exception &e) {
+  throw std::runtime_error(arts::format("Error while getting value for key {}: {}", key, e.what()));
+}
+}  // namespace
+
 Data &Field::operator[](const SurfaceKey &key) { return other[key]; }
 
 Data &Field::operator[](const SurfacePropertyTag &key) { return props[key]; }
@@ -307,10 +339,15 @@ Vector2 Field::normal(Numeric lat, Numeric lon, Numeric alt) const try {
 
   if (std::holds_alternative<Numeric>(z.data)) { return up; }
 
-  alt = std::isnan(alt) ? value_at(z, lat, lon) : alt;
+  alt = std::isnan(alt) ? value_at(*this, z, lat, lon, SurfaceKey::h) : alt;
 
   const auto [n1, n2] = normal_neighbours(lat, lon);
-  return normal_from(ellipsoid, lat, lon, alt, value_at(z, n1[0], n1[1]), value_at(z, n2[0], n2[1]));
+  return normal_from(ellipsoid,
+                     lat,
+                     lon,
+                     alt,
+                     value_at(*this, z, n1[0], n1[1], SurfaceKey::h),
+                     value_at(*this, z, n2[0], n2[1], SurfaceKey::h));
 } catch (std::exception &e) {
   throw std::runtime_error(
       arts::format("Cannot find a normal to the surface at position {} {}\n{}", lat, lon, indent(e.what())));
@@ -350,11 +387,11 @@ Array<Point> Field::at(ConstVectorView lat, ConstVectorView lon) const {
 
   Vector values(lat.size());
   for (auto &[key, data] : other) {
-    data.at(values, lat, lon);
+    values_at(values, *this, data, lat, lon, key);
     for (Size i = 0; i < lat.size(); i++) out[i][key] = values[i];
   }
   for (auto &[key, data] : props) {
-    data.at(values, lat, lon);
+    values_at(values, *this, data, lat, lon, key);
     for (Size i = 0; i < lat.size(); i++) out[i][key] = values[i];
   }
 
@@ -376,8 +413,8 @@ Array<Point> Field::at(ConstVectorView lat, ConstVectorView lon) const {
     lat2[i]             = n2[0];
     lon2[i]             = n2[1];
   }
-  h->second.at(alt1, lat1, lon1);
-  h->second.at(alt2, lat2, lon2);
+  values_at(alt1, *this, h->second, lat1, lon1, SurfaceKey::h);
+  values_at(alt2, *this, h->second, lat2, lon2, SurfaceKey::h);
 
   for (Size i = 0; i < n; i++) {
     try {
@@ -398,7 +435,29 @@ Point Field::at(Numeric lat, Numeric lon) const {
 Numeric Field::single_value(const KeyVal &key, Numeric lat, Numeric lon) const {
   if (not contains(key)) arts::user_error("Surface field does not possess the key: {}", key);
 
-  return value_at(this->operator[](key), lat, lon);
+  return value_at(*this, this->operator[](key), lat, lon, key);
+}
+
+Numeric Field::single_value(KeyedFlatWeights &derivatives, const KeyVal &key, Numeric lat, Numeric lon) const try {
+  if (not contains(key)) arts::user_error("Surface field does not possess the key: {}", key);
+
+  const Data &data = this->operator[](key);
+
+  if (const ModelField *model = model_of(data)) {
+    ModelValues x = model->model(ConstVectorView{lat}, ConstVectorView{lon}, *this, true);
+    if (x.derivatives.size() != 1)
+      arts::user_error("The model gave the derivatives at {} points, but there is 1 point", x.derivatives.size());
+    derivatives = std::move(x.derivatives.front());
+    return list_values(std::move(x.values), 1)[0];
+  }
+
+  FlatWeights weights;
+  data.flat_weight(weights, lat, lon);
+  derivatives.clear();
+  for (const auto &[j, w] : weights) derivatives.emplace_back(key, j, w);
+  return value_at(data, lat, lon);
+} catch (std::exception &e) {
+  throw std::runtime_error(arts::format("Error while getting the derivatives of key {}: {}", key, e.what()));
 }
 
 namespace {

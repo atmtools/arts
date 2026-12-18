@@ -101,23 +101,25 @@ void spectral_radSurfaceBlackbody(StokvecVector&              spectral_rad,
 
   if (not surf_field.contains(key)) arts::user_error("Surface field does not contain temperature");
 
-  const auto t = surf_field.single_value(key, ray_point.pos[1], ray_point.pos[2]);
-  spectral_rad = from_temp(freq_grid, t);
+  const Numeric lat = ray_point.pos[1], lon = ray_point.pos[2];
 
   spectral_rad_jacEmpty(spectral_rad_jac, freq_grid, jac_targets);
 
-  std::vector<std::pair<Index, Numeric>> weights;
-  for (auto& target : jac_targets.surf) {
-    if (target.type == SurfaceKey::t) {
-      const auto& data = surf_field[target.type];
+  if (jac_targets.find(SurfaceKeyVal{key}) == jac_targets.surf.end()) {
+    spectral_rad = from_temp(freq_grid, surf_field.single_value(key, lat, lon));
+    return;
+  }
 
-      data.flat_weight(weights, ray_point.pos[1], ray_point.pos[2]);
+  // The derivatives of the temperature, by its stored values or, for the data of a model, by those of its inputs
+  SurfaceKeyedFlatWeights derivatives;
+  const Numeric           t = surf_field.single_value(derivatives, key, lat, lon);
+  spectral_rad              = from_temp(freq_grid, t);
 
-      for (Size i = 0; i < freq_grid.size(); i++) {
-        const Numeric dBdt = dplanck_dt(freq_grid[i], t);
-        for (const auto& w : weights) { spectral_rad_jac[i, w.first + target.x_start] += w.second * Stokvec{dBdt}; }
-      }
-    }
+  FlatWeights weights;
+  jac_targets.state_weights(weights, derivatives);
+  for (Size i = 0; i < freq_grid.size(); i++) {
+    const Numeric dBdt = dplanck_dt(freq_grid[i], t);
+    for (const auto& [j, w] : weights) spectral_rad_jac[i, j] += w * Stokvec{dBdt};
   }
 }
 

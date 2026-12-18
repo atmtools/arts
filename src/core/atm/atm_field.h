@@ -5,6 +5,7 @@
 #include <enumsInterpolationExtrapolation.h>
 #include <enumsIsoRatioOption.h>
 #include <field_concepts.h>
+#include <field_model.h>
 #include <functional_numeric_ternary.h>
 #include <irregular_spherical_grid.h>
 #include <isotopologues.h>
@@ -51,7 +52,7 @@ bool is_wind(const KeyVal &);
 bool is_temperature(const KeyVal &);
 
 //! The derivative of a value at a point with respect to stored values: their key, flat index into its flat_view(), and weight
-using KeyedFlatWeights = std::vector<std::tuple<KeyVal, Index, Numeric>>;
+using KeyedFlatWeights = field_model::KeyedFlatWeights<KeyVal>;
 
 //! The values of a model at points, and the derivatives of each value if asked for, see ModelField
 struct ModelValues {
@@ -62,23 +63,8 @@ struct ModelValues {
   std::vector<KeyedFlatWeights> derivatives;
 };
 
-/** Data that a model gives from the data of other keys of the field
- *
- * Such as a temperature from the densities and conductivities that a thermal model takes.  It is functional data,
- * but only the field evaluates it, as the model reads the data of the inputs from the field: model(alt, lat, lon,
- * field, derivatives) gives the values at the points and, if derivatives, the derivatives of each value with respect
- * to the stored values of the inputs, so that a retrieval of the inputs includes their effect through this data.
- */
-struct ModelField {
-  //! The keys of the field whose data the model reads
-  std::vector<KeyVal> inputs;
-
-  //! The model
-  AtmModelOperator model;
-
-  //! Throws, as only the field evaluates the model, see ModelField
-  Vector operator()(ConstVectorView, ConstVectorView, ConstVectorView) const;
-};
+//! Data that a model gives from the data of other keys of the field, model(alt, lat, lon, field, derivatives)
+using ModelField = field_model::ModelField<KeyVal, AtmModelOperator, ConstVectorView, ConstVectorView, ConstVectorView>;
 
 template <typename T>
 concept ListKeyType = requires(T a) {
@@ -290,6 +276,9 @@ struct Data {
 
   void regrid(const AscendingGrid &alt, const LatGrid &lat, const LonGrid &lon);
 };
+
+//! The model of the data, if it is the data of a model, else nullptr
+[[nodiscard]] const ModelField *model_of(const Data &data);
 
 template <typename T>
 concept isData = std::is_same_v<std::remove_cvref_t<T>, Data>;

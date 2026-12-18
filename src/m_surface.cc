@@ -221,14 +221,18 @@ void spectral_radSurfaceReflectance(const Workspace&               ws,
     }
   }
 
-  std::vector<std::pair<Index, Numeric>> weights;
+  // The derivatives of the value of each target, by its stored values or, for the data of a model, by those of its
+  // inputs, see jac_targetsFinalize for the targets of the data of models
+  SurfaceKeyedFlatWeights derivatives;
+  FlatWeights             weights;
   for (auto& target : jac_targets.surf) {
-    surf_field[target.type].flat_weight(weights, lat, lon);
+    std::ignore = surf_field.single_value(derivatives, target.type, lat, lon);
+    jac_targets.state_weights(weights, derivatives);
 
 #pragma omp parallel for if (not arts_omp_in_parallel())
     for (Size i = 0; i < NF; i++) {
       for (const auto& [j, w] : weights) {
-        spectral_rad_jac[i, j + target.x_start] +=
+        spectral_rad_jac[i, j] +=
             w * rtepack::dreflection(
                     spectral_rad[i], spectral_surf_refl_jac[target.target_pos, i], spectral_rad_surface[i]);
       }

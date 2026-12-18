@@ -547,6 +547,30 @@ bool Field::contains(const KeyVal &key) const {
   return std::visit([this](auto &k) { return this->contains(k); }, key);
 }
 
+const ModelField *model_of(const Data &data) {
+  const auto *f = std::get_if<FunctionalData>(&data.data);
+  return f == nullptr ? nullptr : ternary::target<ModelField>(f->f);
+}
+
+namespace {
+//! The values of the data of the key of the field at the points, into values, with the key in the error
+void values_at(VectorView      values,
+               const Field    &field,
+               const Data     &data,
+               ConstVectorView alt,
+               ConstVectorView lat,
+               ConstVectorView lon,
+               const auto     &key) try {
+  if (const ModelField *model = model_of(data)) {
+    values = list_values(model->model(alt, lat, lon, field, false).values, alt.size());
+  } else {
+    data.at(values, alt, lat, lon);
+  }
+} catch (std::exception &e) {
+  throw std::runtime_error(arts::format("Error while getting value for key {}: {}", key, e.what()));
+}
+}  // namespace
+
 Array<Point> Field::at(ConstVectorView alt, ConstVectorView lat, ConstVectorView lon) const try {
   for (const Numeric a : alt) {
     if (a < bottom_depth)
@@ -566,11 +590,11 @@ Array<Point> Field::at(ConstVectorView alt, ConstVectorView lat, ConstVectorView
 
   Vector values(alt.size());
   for (auto &[key, data] : other) {
-    data.at(values, alt, lat, lon);
+    values_at(values, *this, data, alt, lat, lon, key);
     for (Size i = 0; i < alt.size(); i++) out[i][key] = values[i];
   }
   for (auto &[key, data] : props) {
-    data.at(values, alt, lat, lon);
+    values_at(values, *this, data, alt, lat, lon, key);
     for (Size i = 0; i < alt.size(); i++) out[i][key] = values[i];
   }
 

@@ -983,18 +983,12 @@ bool operator==(const QuantumLevelIdentifier &key, const AtmKeyVal &keyval) { re
 bool operator==(const ScatteringSpeciesProperty &key, const AtmKeyVal &keyval) { return cmp(keyval, key); }
 
 namespace Atm {
-
-Vector ModelField::operator()(ConstVectorView, ConstVectorView, ConstVectorView) const {
-  arts::user_error("The data of a model is evaluated by its atmospheric field only, as the model reads its data");
-}
-
-namespace {
-//! The model of the data, if it is the data of a model
 const ModelField *model_of(const Data &data) {
   const auto *f = data.get_if<FunctionalData>();
   return f == nullptr ? nullptr : ternary::target<ModelField>(f->f);
 }
 
+namespace {
 //! The values of the data of the key of the field at the positions, into values, with the key in the error
 void values_at(VectorView      values,
                const Field    &field,

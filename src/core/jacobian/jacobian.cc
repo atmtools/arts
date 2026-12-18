@@ -87,6 +87,22 @@ std::vector<SurfaceTarget>::const_iterator Targets::find(const SurfaceKeyVal& t)
   return stdr::find_if(surf, [&t](const auto& target) { return target.type == t; });
 }
 
+void Targets::state_weights(FlatWeights& weights, const SurfaceKeyedFlatWeights& derivatives) const {
+  weights.clear();
+  for (const auto& [key, index, weight] : derivatives) {
+    const auto target = find(key);
+    if (target == surf.end()) continue;
+
+    if (index < 0 or static_cast<Size>(index) >= target->x_size)
+      arts::user_error("A derivative is with respect to stored value {} of {}, which has {} stored values",
+                       index,
+                       key,
+                       target->x_size);
+
+    weights.emplace_back(static_cast<Index>(target->x_start) + index, weight);
+  }
+}
+
 std::vector<SubsurfaceTarget>::const_iterator Targets::find(const SubsurfaceKeyVal& t) const {
   return stdr::find_if(subsurf, [&t](const auto& target) { return target.type == t; });
 }
@@ -602,52 +618,59 @@ atm_fieldAbsoluteMagneticField or atm_fieldAbsoluteWindField first.
                        t.type);
   }
 
-  //! The model of the data of the key, or nullptr if the key is not the data of a model of the field
-  const auto model_of = [&atm_field](const AtmKeyVal& key) -> const Atm::ModelField* {
-    if (not atm_field.contains(key)) return nullptr;
-    const auto* f = atm_field[key].get_if<AtmFunctionalData>();
-    return f == nullptr ? nullptr : ternary::target<Atm::ModelField>(f->f);
-  };
+  // The data of a model cannot be retrieved, and an internal target must be the data of a model with a retrieved input.
+  // The data of a model with a retrieved input gets an internal target, so that the derivatives by it are computed.
+  // It has no state of its own, the derivatives of the model carry them to its inputs.
+  const auto models = [this]<typename Target, typename Field>(
+                          const std::vector<Target>& targets, const Field& field, std::string_view name) {
+    using KeyVal = decltype(Target::type);
 
-  //! True if the key is retrieved, i.e., a target that is not internal
-  const auto retrieved = [this](const AtmKeyVal& key) {
-    return stdr::any_of(atm, [&key](const AtmTarget& t) { return not t.internal_only and t.type == key; });
-  };
+    //! The model of the data of the key, or nullptr if the key is not the data of a model of the field
+    const auto key_model = [&field](const KeyVal& key) { return field.contains(key) ? model_of(field[key]) : nullptr; };
 
-  // The data of a model cannot be retrieved, and an internal target must be the data of a model with a retrieved input
-  for (const AtmTarget& t : atm) {
-    const Atm::ModelField* model = model_of(t.type);
+    //! True if the key is retrieved, i.e., a target that is not internal
+    const auto retrieved = [&targets](const KeyVal& key) {
+      return stdr::any_of(targets, [&key](const Target& t) { return not t.internal_only and t.type == key; });
+    };
 
-    if (t.internal_only) {
-      if (model == nullptr or stdr::none_of(model->inputs, retrieved))
-        arts::user_error(R"(Internal target {} is not the data of a model with a retrieved input.
+    for (const Target& t : targets) {
+      const auto* model = key_model(t.type);
+
+      if (t.internal_only) {
+        if (model == nullptr or stdr::none_of(model->inputs, retrieved))
+          arts::user_error(R"(Internal target {} of the {} field is not the data of a model with a retrieved input.
 
 Warning: the targets were finalized before, and an earlier finalization added
 this target.  Initialize the targets again with jac_targetsInit, add them, and
 finalize them only once.
 )",
-                         t.type);
-    } else if (model != nullptr) {
-      arts::user_error(R"(Target {} is the data of a model, which cannot be retrieved.
+                           t.type,
+                           name);
+      } else if (model != nullptr) {
+        arts::user_error(R"(Target {} of the {} field is the data of a model, which cannot be retrieved.
 
 Retrieve the inputs of the model instead: {:B,}
 )",
-                       t.type,
-                       model->inputs);
+                         t.type,
+                         name,
+                         model->inputs);
+      }
     }
-  }
 
-  // The data of a model with a retrieved input gets an internal target, so that the derivatives along a path are
-  // computed for it.  It has no state of its own, the derivatives of the model carry them to its inputs.
-  for (const AtmKeyVal& key : atm_field.keys()) {
-    const Atm::ModelField* model = model_of(key);
-    if (model == nullptr or stdr::any_of(atm, Cmp::eq(key), &AtmTarget::type) or
-        stdr::none_of(model->inputs, retrieved))
-      continue;
+    for (const KeyVal& key : field.keys()) {
+      const auto* model = key_model(key);
+      if (model == nullptr or stdr::any_of(targets, Cmp::eq(key), &Target::type) or
+          stdr::none_of(model->inputs, retrieved))
+        continue;
 
-    // The perturbation of the methods that cannot compute its derivatives analytically, as the default of the targets
-    emplace_back(AtmKeyVal{key}, 0.1).internal_only = true;
-  }
+      // The perturbation of the methods that cannot compute its derivatives analytically, as the default of the targets
+      this->emplace_back(KeyVal{key}, 0.1).internal_only = true;
+    }
+  };
+
+  models(atm, atm_field, "atmospheric"sv);
+  models(surf, surf_field, "surface"sv);
+  models(subsurf, subsurf_field, "subsurface"sv);
 
   for (auto& t : line) {
     try {

@@ -591,6 +591,31 @@ this data, see *spectral_radClearskyEmissionModelDerivatives*.
 )--",
   };
 
+  wsg_data["SurfaceModelField"] = {
+      .file = "surf.h",
+      .desc = R"--(Data that a model gives from the data of other keys of a *SurfaceField*.
+
+Such as a temperature that a surface energy balance gives from properties of the surface.
+Only the field evaluates it, as the model reads the data of its inputs from the field.
+If asked for, the model gives the derivatives of its values with respect to the stored values
+of its inputs in the same call, so that a retrieval of the inputs includes their effect through
+this data, see *spectral_radSurfaceBlackbody* and *spectral_radSurfaceReflectance*.
+)--",
+  };
+
+  wsg_data["SubsurfaceModelField"] = {
+      .file = "subsurf.h",
+      .desc = R"--(Data that a model gives from the data of other keys of a *SubsurfaceField*.
+
+Such as a temperature from the densities and conductivities that a thermal model takes.
+Only the field evaluates it, as the model reads the data of its inputs from the field.
+If asked for, the model gives the derivatives of its values with respect to the stored values
+of its inputs in the same call.  The methods that compute derivatives by perturbing the stored
+values of the subsurface, such as *subsurf_spectral_rad_fieldVDisort*, evaluate the model
+again, so a retrieval of the inputs includes their effect through this data.
+)--",
+  };
+
   wsg_data["ComplexGriddedField2"] = {
       .file = "matpack.h",
       .desc =

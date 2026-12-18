@@ -2261,6 +2261,9 @@ where :math:`T_c` is the cosmic microwave background temperature.  :math:`\nu` i
     \vec{I} = \left[ \begin{array}{c} \frac{2h\vec{\nu}^3}{c^2} \frac{1}{e^{\frac{h\vec{\nu}}{kT_s}} - 1} \\ 0 \\ 0 \\ 0 \end{array}\right],
 
 where :math:`T_s` is the surface temperature extracted at the input *ray_point*.  :math:`\nu` is the frequency grid.
+
+If the surface temperature is the data of a *SurfaceModelField*, its derivatives are those that the
+model gives with respect to the stored values of its inputs, see *jac_targetsFinalize*.
 )--",
       .author = {"Richard Larsson"},
       .out    = {"spectral_rad", "spectral_rad_jac"},
@@ -2295,6 +2298,10 @@ though pure surface emission is fine.
 
 The surface field must contain the surface refractive index.
 The refractive index lives under the *SurfacePropertyTag* key "scalar refractive index".
+
+The derivatives by the data of a *SurfaceModelField* are carried to the inputs of the model,
+with the derivatives that the model gives with respect to their stored values, see
+*jac_targetsFinalize*.
 )--",
       .author         = {"Richard Larsson"},
       .out            = {"spectral_rad", "spectral_rad_jac"},
@@ -3338,9 +3345,11 @@ The finalization computes the size of the required *model_state_vec*.
 It is thus necessary if any *oemCalc* or other functionality that requires the
 building of an actual Jacobian matrix.
 
-If an input of an *AtmModelField* of *atm_field* is a target, an internal target
-(``internal_only``) is added for the key of the model, so that the derivatives
-along a path are computed for it.  It is not retrieved: it has no elements in
+If an input of a model of a field is a target, an internal target
+(``internal_only``) is added for the key of the model, so that the derivatives by
+it are computed.  The models are the *AtmModelField* of *atm_field*, the
+*SurfaceModelField* of *surf_field* and the *SubsurfaceModelField* of
+*subsurf_field*.  The internal target is not retrieved: it has no elements in
 *model_state_vec*, as the derivatives of the model carry them to its inputs.  Its
 perturbation is 0.1, as for the targets that are added by the methods.  Methods
 that compute derivatives by perturbing the atmosphere, such as propagation

@@ -40,7 +40,7 @@ void py_jac(py::module_& m) try {
   atm.def_ro(
       "internal_only",
       &Jacobian::AtmTarget::internal_only,
-      "Whether *jac_targetsFinalize* added the target for the data of an *AtmModelField* with a retrieved input, so that the derivatives along a path are computed for it; it is not retrieved\n\n.. :class:`bool`");
+      "Whether *jac_targetsFinalize* added the target for the data of an *AtmModelField* with a retrieved input, so that the derivatives by it are computed; it is not retrieved\n\n.. :class:`bool`");
   atm.def_ro("target_pos", &Jacobian::AtmTarget::target_pos, "Target position\n\n.. :class:`~pyarts3.arts.Index`");
   atm.def_ro("x_start",
              &Jacobian::AtmTarget::x_start,
@@ -59,6 +59,10 @@ void py_jac(py::module_& m) try {
       "manual",
       &Jacobian::SurfaceTarget::manual,
       "Whether *measurement_jacPerturbationFromSensor* computes the derivative by perturbing the field, see *jac_targetsSetManualSurfaceTarget*\n\n.. :class:`bool`");
+  surf.def_ro(
+      "internal_only",
+      &Jacobian::SurfaceTarget::internal_only,
+      "Whether *jac_targetsFinalize* added the target for the data of a *SurfaceModelField* with a retrieved input, so that the derivatives by it are computed; it is not retrieved\n\n.. :class:`bool`");
   surf.def_ro("target_pos", &Jacobian::SurfaceTarget::target_pos, "Target position\n\n.. :class:`~pyarts3.arts.Index`");
   surf.def_ro("x_start",
               &Jacobian::SurfaceTarget::x_start,
@@ -77,6 +81,10 @@ void py_jac(py::module_& m) try {
       "manual",
       &Jacobian::SubsurfaceTarget::manual,
       "Whether *measurement_jacPerturbationFromSensor* computes the derivative by perturbing the field, see *jac_targetsSetManualSubsurfaceTarget*\n\n.. :class:`bool`");
+  subsurf.def_ro(
+      "internal_only",
+      &Jacobian::SubsurfaceTarget::internal_only,
+      "Whether *jac_targetsFinalize* added the target for the data of a *SubsurfaceModelField* with a retrieved input, so that the derivatives by it are computed; it is not retrieved\n\n.. :class:`bool`");
   subsurf.def_ro(
       "target_pos", &Jacobian::SubsurfaceTarget::target_pos, "Target position\n\n.. :class:`~pyarts3.arts.Index`");
   subsurf.def_ro("x_start",

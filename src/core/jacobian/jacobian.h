@@ -75,7 +75,7 @@ struct AtmTarget {
 
   bool manual{false};
 
-  //! Added by finalize for the data of a model with a retrieved input, for its derivatives along a path; not retrieved
+  //! Added by finalize for the data of a model with a retrieved input, for the derivatives by it; not retrieved
   bool internal_only{false};
 
   void update_model(AtmField& y, cv x) const;
@@ -116,6 +116,9 @@ struct SurfaceTarget {
 
   bool manual{false};
 
+  //! Added by finalize for the data of a model with a retrieved input, for the derivatives by it; not retrieved
+  bool internal_only{false};
+
   void update_model(SurfaceField& y, cv x) const;
   void update_state(VectorView x, const SurfaceField& y) const;
   void update_jac(MatrixView dy, cv x, const SurfaceField& y) const;
@@ -153,6 +156,9 @@ struct SubsurfaceTarget {
   SubsurfaceKeyVal overlap_key{};
 
   bool manual{false};
+
+  //! Added by finalize for the data of a model with a retrieved input, for the derivatives by it; not retrieved
+  bool internal_only{false};
 
   void update_model(SubsurfaceField& y, cv x) const;
   void update_state(VectorView x, const SubsurfaceField& y) const;
@@ -406,6 +412,13 @@ struct Targets final {
   [[nodiscard]] std::vector<LineTarget>::const_iterator   find(const LblLineKey& t) const;
   [[nodiscard]] std::vector<SensorTarget>::const_iterator find(const SensorKey& t) const;
   [[nodiscard]] std::vector<ErrorTarget>::const_iterator  find(const ErrorKey& t) const;
+
+  /** The derivatives by elements of the model state, from derivatives by stored values of the surface field
+   *
+   * weights is cleared first, then gets (element, weight) of each derivative by a stored value of a retrieved key; the
+   * others are left out.  See Surf::Field::single_value for the derivatives.
+   */
+  void state_weights(FlatWeights& weights, const SurfaceKeyedFlatWeights& derivatives) const;
 
   [[nodiscard]] Index target_position(const AtmKeyVal& t) const;
   [[nodiscard]] Index target_position(const SurfaceKeyVal& t) const;
