@@ -602,37 +602,51 @@ atm_fieldAbsoluteMagneticField or atm_fieldAbsoluteWindField first.
                        t.type);
   }
 
-  //! The targets were finalized before, so they may hold the targets that an earlier finalization added below
-  const bool refinalization = finalized_count != 0;
+  //! The model of the data of the key, or nullptr if the key is not the data of a model of the field
+  const auto model_of = [&atm_field](const AtmKeyVal& key) -> const Atm::ModelField* {
+    if (not atm_field.contains(key)) return nullptr;
+    const auto* f = atm_field[key].get_if<AtmFunctionalData>();
+    return f == nullptr ? nullptr : ternary::target<Atm::ModelField>(f->f);
+  };
 
-  // The data of a model whose inputs are targets is a target, so that the derivatives along a path are computed for
-  // it.  It has no state of its own, the derivatives of the model carry them to its inputs.
+  //! True if the key is retrieved, i.e., a target that is not internal
+  const auto retrieved = [this](const AtmKeyVal& key) {
+    return stdr::any_of(atm, [&key](const AtmTarget& t) { return not t.internal_only and t.type == key; });
+  };
+
+  // The data of a model cannot be retrieved, and an internal target must be the data of a model with a retrieved input
+  for (const AtmTarget& t : atm) {
+    const Atm::ModelField* model = model_of(t.type);
+
+    if (t.internal_only) {
+      if (model == nullptr or stdr::none_of(model->inputs, retrieved))
+        arts::user_error(R"(Internal target {} is not the data of a model with a retrieved input.
+
+Warning: the targets were finalized before, and an earlier finalization added
+this target.  Initialize the targets again with jac_targetsInit, add them, and
+finalize them only once.
+)",
+                         t.type);
+    } else if (model != nullptr) {
+      arts::user_error(R"(Target {} is the data of a model, which cannot be retrieved.
+
+Retrieve the inputs of the model instead: {:B,}
+)",
+                       t.type,
+                       model->inputs);
+    }
+  }
+
+  // The data of a model with a retrieved input gets an internal target, so that the derivatives along a path are
+  // computed for it.  It has no state of its own, the derivatives of the model carry them to its inputs.
   for (const AtmKeyVal& key : atm_field.keys()) {
-    const auto* f     = atm_field[key].get_if<AtmFunctionalData>();
-    const auto* model = f == nullptr ? nullptr : ternary::target<Atm::ModelField>(f->f);
-    if (model == nullptr) continue;
-
-    const auto is_target = [this](const AtmKeyVal& k) { return stdr::any_of(atm, Cmp::eq(k), &AtmTarget::type); };
-    const bool has_input = stdr::any_of(model->inputs, is_target);
-
-    if (is_target(key) and not has_input)
-      arts::user_error(R"(Target {} is the data of a model, which has no state of its own.
-
-The derivatives of the model reach the state through its inputs {:B,},
-but none of them is a target.  Make an input of the model a target instead.
-{})",
-                       key,
-                       model->inputs,
-                       refinalization ? R"(
-Warning: the targets were finalized before.  Initialize the targets again with
-jac_targetsInit, add them, and finalize them only once.
-)"
-                                      : "");
-
-    if (is_target(key) or not has_input) continue;
+    const Atm::ModelField* model = model_of(key);
+    if (model == nullptr or stdr::any_of(atm, Cmp::eq(key), &AtmTarget::type) or
+        stdr::none_of(model->inputs, retrieved))
+      continue;
 
     // The perturbation of the methods that cannot compute its derivatives analytically, as the default of the targets
-    emplace_back(AtmKeyVal{key}, 0.1);
+    emplace_back(AtmKeyVal{key}, 0.1).internal_only = true;
   }
 
   for (auto& t : line) {

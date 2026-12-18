@@ -73,8 +73,9 @@ ws.jac_targetsInit()
 ws.jac_targetsAddSpeciesVMR(species="N2")
 ws.jac_targetsFinalize()
 
-assert [(t.type, t.x_size) for t in ws.jac_targets.atm] == [(xkey, len(xalt)), (pyarts.arts.AtmKey.t, 0)], \
-    "The temperature of the model of the target X is a target without a state of its own"
+assert [(t.type, t.x_size, t.internal_only) for t in ws.jac_targets.atm] == \
+    [(xkey, len(xalt), False), (pyarts.arts.AtmKey.t, 0, True)], \
+    "The temperature of the model of the target X is an internal target without a state of its own"
 
 ws.ray_pathGeometric(pos=[100e3, 0, 0], los=[180.0, 0.0], max_stepsize=1000.0)
 ws.spectral_radClearskyEmissionModelDerivatives()

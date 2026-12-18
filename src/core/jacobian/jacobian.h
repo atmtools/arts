@@ -75,6 +75,9 @@ struct AtmTarget {
 
   bool manual{false};
 
+  //! Added by finalize for the data of a model with a retrieved input, for its derivatives along a path; not retrieved
+  bool internal_only{false};
+
   void update_model(AtmField& y, cv x) const;
   void update_state(VectorView x, const AtmField& y) const;
   void update_jac(MatrixView dy, cv x, const AtmField& y) const;
@@ -560,6 +563,7 @@ template <Jacobian::target_type T> struct std::formatter<T> {
                 "x_size: "sv,
                 v.x_size);
     if constexpr (requires { v.manual; }) tags.format(ctx, sep, "manual: "sv, v.manual);
+    if constexpr (requires { v.internal_only; }) tags.format(ctx, sep, "internal_only: "sv, v.internal_only);
     return ctx.out();
   }
 };

@@ -167,6 +167,9 @@ void py_atm_functional(py::module_ &m) {
          "model"_a,
          R"(Data that a model gives from the data of other keys of the field.
 
+The model must not read keys whose data is itself that of a model, and must not
+evaluate the whole field, as that evaluates the model again.
+
 Parameters
 ----------
 inputs : list

@@ -37,6 +37,10 @@ void py_jac(py::module_& m) try {
       "manual",
       &Jacobian::AtmTarget::manual,
       "Whether *measurement_jacPerturbationFromSensor* computes the derivative by perturbing the field, see *jac_targetsSetManualAtmTarget*\n\n.. :class:`bool`");
+  atm.def_ro(
+      "internal_only",
+      &Jacobian::AtmTarget::internal_only,
+      "Whether *jac_targetsFinalize* added the target for the data of an *AtmModelField* with a retrieved input, so that the derivatives along a path are computed for it; it is not retrieved\n\n.. :class:`bool`");
   atm.def_ro("target_pos", &Jacobian::AtmTarget::target_pos, "Target position\n\n.. :class:`~pyarts3.arts.Index`");
   atm.def_ro("x_start",
              &Jacobian::AtmTarget::x_start,
