@@ -602,6 +602,9 @@ atm_fieldAbsoluteMagneticField or atm_fieldAbsoluteWindField first.
                        t.type);
   }
 
+  //! The targets were finalized before, so they may hold the targets that an earlier finalization added below
+  const bool refinalization = finalized_count != 0;
+
   // The data of a model whose inputs are targets is a target, so that the derivatives along a path are computed for
   // it.  It has no state of its own, the derivatives of the model carry them to its inputs.
   for (const AtmKeyVal& key : atm_field.keys()) {
@@ -610,7 +613,23 @@ atm_fieldAbsoluteMagneticField or atm_fieldAbsoluteWindField first.
     if (model == nullptr) continue;
 
     const auto is_target = [this](const AtmKeyVal& k) { return stdr::any_of(atm, Cmp::eq(k), &AtmTarget::type); };
-    if (is_target(key) or stdr::none_of(model->inputs, is_target)) continue;
+    const bool has_input = stdr::any_of(model->inputs, is_target);
+
+    if (is_target(key) and not has_input)
+      arts::user_error(R"(Target {} is the data of a model, which has no state of its own.
+
+The derivatives of the model reach the state through its inputs {:B,},
+but none of them is a target.  Make an input of the model a target instead.
+{})",
+                       key,
+                       model->inputs,
+                       refinalization ? R"(
+Warning: the targets were finalized before.  Initialize the targets again with
+jac_targetsInit, add them, and finalize them only once.
+)"
+                                      : "");
+
+    if (is_target(key) or not has_input) continue;
 
     // The perturbation of the methods that cannot compute its derivatives analytically, as the default of the targets
     emplace_back(AtmKeyVal{key}, 0.1);

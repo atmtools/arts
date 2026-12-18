@@ -3346,7 +3346,8 @@ targets that are added by the methods.  Methods that compute derivatives by
 perturbing the atmosphere, such as propagation matrices from a lookup table, use
 that perturbation.  You might have to set the perturbation manually if you use
 such methods: change the perturbation ``d`` of the target of the key of the
-model in the finalized *jac_targets*.
+model in the finalized *jac_targets*.  A target for the key of a model none of
+whose inputs is a target is an error, as it has nothing to retrieve.
 )--",
       .author = {"Richard Larsson"},
       .out    = {"jac_targets"},
