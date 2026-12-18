@@ -46,7 +46,7 @@ ws.legendre_degree = 32
 # %% Sky radiance in the plane of the sun, positive zenith angles look north
 rayleigh = pa.arts.GasScatterer(pa.arts.AirSimpleGasScattering(), pa.arts.RayleighGasScattering(0.0))
 haze = pa.arts.HenyeyGreensteinScatterer("haze ext", "haze ssa", "haze g")
-zenith = np.linspace(-80, 80, 21) + 1.0  # avoid looking straight into the sun
+zenith = np.linspace(-80, 80, 21)
 sky = {}
 for name, species in {"Air": [rayleigh], "Air and haze": [rayleigh, haze]}.items():
     ws.atm_scat_species = species
