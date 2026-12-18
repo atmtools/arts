@@ -27,8 +27,8 @@ void require_surface_scattering_init(const StokvecVector& spectral_rad,
                                      const StokvecMatrix& spectral_rad_jac,
                                      const Size           nf,
                                      const Size           nq) {
-  if (spectral_rad.size() != nf or spectral_rad_jac.nrows() != static_cast<Index>(nq) or
-      spectral_rad_jac.ncols() != static_cast<Index>(nf))
+  if (spectral_rad.size() != nf or spectral_rad_jac.nrows() != static_cast<Index>(nf) or
+      spectral_rad_jac.ncols() != static_cast<Index>(nq))
     arts::user_error(R"--(spectral_rad and spectral_rad_jac not initialised for surface scattering.
 
 The *spectral_radSurfaceScattering* methods add to their outputs and require them to be
@@ -36,8 +36,8 @@ sized and zeroed first by *spectral_radSurfaceScatteringInit*.
 
 Expected shapes ({}) and ({}, {}), got shapes {:B,} and {:B,}.)--",
                      nf,
-                     nq,
                      nf,
+                     nq,
                      spectral_rad.shape(),
                      spectral_rad_jac.shape());
 }
@@ -308,7 +308,7 @@ void spectral_radSurfaceScatteringInit(StokvecVector&         spectral_rad,
   spectral_rad.resize(nf);
   spectral_rad = 0.0;
 
-  spectral_rad_jac.resize(nq, nf);
+  spectral_rad_jac.resize(nf, nq);
   spectral_rad_jac = Stokvec{0.0, 0.0, 0.0, 0.0};
 }
 ARTS_METHOD_ERROR_CATCH
@@ -386,7 +386,7 @@ void spectral_radSurfaceScatteringDiffuse(const Workspace&                   ws,
 
   // get the incoming radiation
   StokvecTensor3 spectral_rad_incoming(zen_grid.size(), az_grid.size(), freq_grid.size());
-  StokvecTensor4 spectral_rad_incoming_jac(zen_grid.size(), az_grid.size(), jac_targets.x_size(), freq_grid.size());
+  StokvecTensor4 spectral_rad_incoming_jac(zen_grid.size(), az_grid.size(), freq_grid.size(), jac_targets.x_size());
   for (Size j = 0; j < zen_grid.size(); j++) {
     for (Size k = 0; k < az_grid.size(); k++) {
       const Vector2 los_incoming = {zen_grid[j], az_grid[k]};
@@ -434,7 +434,7 @@ void spectral_radSurfaceScatteringDiffuse(const Workspace&                   ws,
 
   // Calculate scattered radiation
   StokvecVector spectral_rad_scattered(freq_grid.size());
-  StokvecMatrix spectral_rad_scattered_jac(jac_targets.x_size(), freq_grid.size());
+  StokvecMatrix spectral_rad_scattered_jac(freq_grid.size(), jac_targets.x_size());
 
   // integrate over the incoming directions to get the scattered upward radiation
   // The frequency axis is the parallel axis: each frequency accumulates independently,
@@ -456,7 +456,7 @@ void spectral_radSurfaceScatteringDiffuse(const Workspace&                   ws,
           //Calculate scattered upward radiation jacobian
           //For now, there is no jacobian for the surface scattering model!!!
           for (Size i_jac = 0; i_jac < jac_targets.x_size(); i_jac++) {
-            spectral_rad_scattered_jac[i_jac, i_f] += R * spectral_rad_incoming_jac[i_za, i_aa, i_jac, i_f] * w;
+            spectral_rad_scattered_jac[i_f, i_jac] += R * spectral_rad_incoming_jac[i_za, i_aa, i_f, i_jac] * w;
           }
         }
       }
@@ -475,10 +475,10 @@ void spectral_radSurfaceScatteringDiffuse(const Workspace&                   ws,
 
     //Calculate jacobian for subsurface emission
     //For now, there is no jacobian for the surface scattering model!!!
-    StokvecMatrix spectral_rad_jac_subsurface(jac_targets.x_size(), freq_grid.size());
-    for (Size i_jac = 0; i_jac < jac_targets.x_size(); i_jac++) {
-      for (Size i_f = 0; i_f < freq_grid.size(); i_f++) {
-        spectral_rad_jac_subsurface[i_jac, i_f] = emiss[i_f, 0, 0] * spectral_rad_jac_surface[i_jac, i_f];
+    StokvecMatrix spectral_rad_jac_subsurface(freq_grid.size(), jac_targets.x_size());
+    for (Size i_f = 0; i_f < freq_grid.size(); i_f++) {
+      for (Size i_jac = 0; i_jac < jac_targets.x_size(); i_jac++) {
+        spectral_rad_jac_subsurface[i_f, i_jac] = emiss[i_f, 0, 0] * spectral_rad_jac_surface[i_f, i_jac];
       }
     }
 
@@ -564,7 +564,7 @@ void spectral_radSurfaceScatteringSpecular(const Workspace&                   ws
   // the reflected term zero without touching the accumulation loops
   StokvecVector spectral_rad_incoming(nf);
   spectral_rad_incoming = 0.0;
-  StokvecMatrix spectral_rad_incoming_jac(nq, nf);
+  StokvecMatrix spectral_rad_incoming_jac(nf, nq);
   spectral_rad_incoming_jac = Stokvec{0.0, 0.0, 0.0, 0.0};
 
   if (not sun_in_mirror) {
@@ -585,7 +585,7 @@ void spectral_radSurfaceScatteringSpecular(const Workspace&                   ws
   // A missing specular BRDF means no specular reflection: the term stays zero
   StokvecVector spectral_rad_reflected(nf);
   spectral_rad_reflected = 0.0;
-  StokvecMatrix spectral_rad_reflected_jac(nq, nf);
+  StokvecMatrix spectral_rad_reflected_jac(nf, nq);
   spectral_rad_reflected_jac = Stokvec{0.0, 0.0, 0.0, 0.0};
 
   // For now, there is no jacobian for the surface scattering model!!!
@@ -596,9 +596,9 @@ void spectral_radSurfaceScatteringSpecular(const Workspace&                   ws
       spectral_rad_reflected[i_f] += brdf[i_f, 0, 0, 0, 0] * spectral_rad_incoming[i_f];
     }
 #pragma omp parallel for collapse(2) if (not arts_omp_in_parallel())
-    for (Size i_jac = 0; i_jac < nq; i_jac++) {
-      for (Size i_f = 0; i_f < nf; i_f++) {
-        spectral_rad_reflected_jac[i_jac, i_f] = brdf[i_f, 0, 0, 0, 0] * spectral_rad_incoming_jac[i_jac, i_f];
+    for (Size i_f = 0; i_f < nf; i_f++) {
+      for (Size i_jac = 0; i_jac < nq; i_jac++) {
+        spectral_rad_reflected_jac[i_f, i_jac] = brdf[i_f, 0, 0, 0, 0] * spectral_rad_incoming_jac[i_f, i_jac];
       }
     }
   }
@@ -615,11 +615,11 @@ void spectral_radSurfaceScatteringSpecular(const Workspace&                   ws
     // For now, there is no jacobian for the surface scattering model!!!
 #pragma omp parallel for if (not arts_omp_in_parallel())
     for (Size i_f = 0; i_f < nf; i_f++) { spectral_rad_surface[i_f] = emiss[i_f, 0, 0] * spectral_rad_surface[i_f]; }
-    StokvecMatrix spectral_rad_jac_subsurface(nq, nf);
+    StokvecMatrix spectral_rad_jac_subsurface(nf, nq);
 #pragma omp parallel for collapse(2) if (not arts_omp_in_parallel())
-    for (Size i_jac = 0; i_jac < nq; i_jac++) {
-      for (Size i_f = 0; i_f < nf; i_f++) {
-        spectral_rad_jac_subsurface[i_jac, i_f] = emiss[i_f, 0, 0] * spectral_rad_jac_surface[i_jac, i_f];
+    for (Size i_f = 0; i_f < nf; i_f++) {
+      for (Size i_jac = 0; i_jac < nq; i_jac++) {
+        spectral_rad_jac_subsurface[i_f, i_jac] = emiss[i_f, 0, 0] * spectral_rad_jac_surface[i_f, i_jac];
       }
     }
 
@@ -673,7 +673,7 @@ void spectral_radSurfaceScatteringSpecularDirect(const Workspace&               
 
   StokvecVector spectral_rad_scattered(nf);
   spectral_rad_scattered = 0.0;
-  StokvecMatrix spectral_rad_scattered_jac(nq, nf);
+  StokvecMatrix spectral_rad_scattered_jac(nf, nq);
   spectral_rad_scattered_jac = Stokvec{0.0, 0.0, 0.0, 0.0};
 
   // One delta-function beam per sun, contributions summed; no suns means no
@@ -730,9 +730,9 @@ void spectral_radSurfaceScatteringSpecularDirect(const Workspace&               
         spectral_rad_scattered[i_f] += brdf[i_f, 0, 0, 0, 0] * spectral_rad_incoming[i_f];
       }
 #pragma omp parallel for collapse(2) if (not arts_omp_in_parallel())
-      for (Size i_jac = 0; i_jac < nq; i_jac++) {
-        for (Size i_f = 0; i_f < nf; i_f++) {
-          spectral_rad_scattered_jac[i_jac, i_f] += brdf[i_f, 0, 0, 0, 0] * spectral_rad_incoming_jac[i_jac, i_f];
+      for (Size i_f = 0; i_f < nf; i_f++) {
+        for (Size i_jac = 0; i_jac < nq; i_jac++) {
+          spectral_rad_scattered_jac[i_f, i_jac] += brdf[i_f, 0, 0, 0, 0] * spectral_rad_incoming_jac[i_f, i_jac];
         }
       }
     }
@@ -769,9 +769,9 @@ void spectral_radSurfaceScatteringSpecularDirect(const Workspace&               
 #pragma omp parallel for if (not arts_omp_in_parallel())
       for (Size i_f = 0; i_f < nf; i_f++) { spectral_rad[i_f] += emiss[i_f, 0, 0] * spectral_rad_surface[i_f]; }
 #pragma omp parallel for collapse(2) if (not arts_omp_in_parallel())
-      for (Size i_jac = 0; i_jac < nq; i_jac++) {
-        for (Size i_f = 0; i_f < nf; i_f++) {
-          spectral_rad_jac[i_jac, i_f] += emiss[i_f, 0, 0] * spectral_rad_jac_surface[i_jac, i_f];
+      for (Size i_f = 0; i_f < nf; i_f++) {
+        for (Size i_jac = 0; i_jac < nq; i_jac++) {
+          spectral_rad_jac[i_f, i_jac] += emiss[i_f, 0, 0] * spectral_rad_jac_surface[i_f, i_jac];
         }
       }
     }
@@ -832,7 +832,7 @@ void spectral_radSurfaceScatteringDiffuseDirect(const Workspace&                
 
   StokvecVector spectral_rad_scattered(nf);
   spectral_rad_scattered = 0.0;
-  StokvecMatrix spectral_rad_scattered_jac(nq, nf);
+  StokvecMatrix spectral_rad_scattered_jac(nf, nq);
   spectral_rad_scattered_jac = Stokvec{0.0, 0.0, 0.0, 0.0};
 
   // One delta-function beam per sun, contributions summed; no suns means no
@@ -880,10 +880,10 @@ void spectral_radSurfaceScatteringDiffuseDirect(const Workspace&                
         spectral_rad_scattered[i_f] += cos_inc * brdf[i_f, 0, 0, 0, 0] * spectral_rad_incoming[i_f];
       }
 #pragma omp parallel for collapse(2) if (not arts_omp_in_parallel())
-      for (Size i_jac = 0; i_jac < nq; i_jac++) {
-        for (Size i_f = 0; i_f < nf; i_f++) {
-          spectral_rad_scattered_jac[i_jac, i_f] +=
-              cos_inc * brdf[i_f, 0, 0, 0, 0] * spectral_rad_incoming_jac[i_jac, i_f];
+      for (Size i_f = 0; i_f < nf; i_f++) {
+        for (Size i_jac = 0; i_jac < nq; i_jac++) {
+          spectral_rad_scattered_jac[i_f, i_jac] +=
+              cos_inc * brdf[i_f, 0, 0, 0, 0] * spectral_rad_incoming_jac[i_f, i_jac];
         }
       }
     }
@@ -920,9 +920,9 @@ void spectral_radSurfaceScatteringDiffuseDirect(const Workspace&                
 #pragma omp parallel for if (not arts_omp_in_parallel())
       for (Size i_f = 0; i_f < nf; i_f++) { spectral_rad[i_f] += emiss[i_f, 0, 0] * spectral_rad_surface[i_f]; }
 #pragma omp parallel for collapse(2) if (not arts_omp_in_parallel())
-      for (Size i_jac = 0; i_jac < nq; i_jac++) {
-        for (Size i_f = 0; i_f < nf; i_f++) {
-          spectral_rad_jac[i_jac, i_f] += emiss[i_f, 0, 0] * spectral_rad_jac_surface[i_jac, i_f];
+      for (Size i_f = 0; i_f < nf; i_f++) {
+        for (Size i_jac = 0; i_jac < nq; i_jac++) {
+          spectral_rad_jac[i_f, i_jac] += emiss[i_f, 0, 0] * spectral_rad_jac_surface[i_f, i_jac];
         }
       }
     }

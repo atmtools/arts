@@ -331,10 +331,10 @@ def test_spectral_rad_surface_scattering_diffuse_direct_jacobian():
     ws.spectral_radSurfaceScatteringDiffuseDirect()
 
     jac_array = np.array(ws.spectral_rad_jac)
-    assert jac_array.shape[0] == x_size, \
-        f"Jacobian first dimension mismatch: {jac_array.shape[0]} != {x_size}"
-    assert jac_array.shape[1] == len(freq_grid), \
-        f"Jacobian second dimension mismatch: {jac_array.shape[1]} != {len(freq_grid)}"
+    assert jac_array.shape[0] == len(freq_grid), \
+        f"Jacobian first dimension mismatch: {jac_array.shape[0]} != {len(freq_grid)}"
+    assert jac_array.shape[1] == x_size, \
+        f"Jacobian second dimension mismatch: {jac_array.shape[1]} != {x_size}"
 
     assert np.all(np.isfinite(jac_array)), "Jacobian contains non-finite values"
 

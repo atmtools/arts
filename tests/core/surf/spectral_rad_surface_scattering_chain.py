@@ -154,7 +154,7 @@ def test_init_sizes_and_zeroes():
     assert np.all(rad == 0.0), f"spectral_rad not zeroed by init: {rad}"
 
     jac = jac_array(ws)
-    assert jac.shape[0] == 0 and jac.shape[1] == len(freq_grid), \
+    assert jac.shape[0] == len(freq_grid) and jac.shape[1] == 0, \
         f"spectral_rad_jac shape mismatch for empty jac_targets: {jac.shape}"
 
     print("Test 1 passed: init sizes and zeroes spectral_rad and spectral_rad_jac")

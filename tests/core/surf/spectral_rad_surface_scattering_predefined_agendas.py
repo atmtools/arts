@@ -94,7 +94,7 @@ def test_options_execute():
         rad, jac = run_option(freq_grid, option, suns=[make_sun(0.0, 0.0)])
 
         assert rad.shape == (nf, 4), f"{option}: spectral_rad shape mismatch: {rad.shape}"
-        assert jac.shape[1] == nf, f"{option}: spectral_rad_jac shape mismatch: {jac.shape}"
+        assert jac.shape[0] == nf, f"{option}: spectral_rad_jac shape mismatch: {jac.shape}"
         assert np.all(np.isfinite(rad)), f"{option}: non-finite radiance:\n{rad}"
         assert np.all(rad[:, 0] > 0.0), f"{option}: no surface emission in radiance:\n{rad}"
 

@@ -373,7 +373,7 @@ def test_jacobian_zero_with_pure_reflectors():
         getattr(ws, f"spectral_radSurfaceScattering{method}")(exclude_suns=1)
 
         jac = jac_array(ws)
-        assert jac.shape == (x_size, nf, 4), f"{tag_key}: jacobian shape mismatch: {jac.shape} != {(x_size, nf, 4)}"
+        assert jac.shape == (nf, x_size, 4), f"{tag_key}: jacobian shape mismatch: {jac.shape} != {(nf, x_size, 4)}"
         assert np.all(jac == 0.0), f"{tag_key}: jacobian must be exactly zero:\n{jac}"
 
     print("Test 7 passed: jacobian keeps its shape and is exactly zero for eps = 0")

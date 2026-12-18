@@ -281,7 +281,9 @@ Use it where the atmospheric Jacobian targets include the inputs of an *AtmModel
       .author  = {"Manfred Brath"},
       .methods = {"ray_pointBackground",
                   "spectral_rad_bkgAgendasAtEndOfPath",
-                  "spectral_propmat_and_atm_path_agendaExecute",
+                  "atm_pathFromPath",
+                  "freq_grid_pathFromPath",
+                  "spectral_propmat_pathFromPath",
                   "spectral_propmat_scat_pathFromPath",
                   "spectral_propmat_pathAddScattering",
                   "spectral_tramat_pathFromPath",
@@ -291,7 +293,7 @@ Use it where the atmospheric Jacobian targets include the inputs of an *AtmModel
                   "spectral_radStepByStepEmission",
                   "spectral_rad_jacFromBackground",
                   "spectral_rad_jacAddPathPropagation"},
-      .out     = {"spectral_rad", "spectral_rad_jac", "ray_path"},
+      .out     = {"spectral_rad", "spectral_rad_jac"},
   });
 
   wsm_meta.push_back(WorkspaceMethodInternalMetaRecord{
