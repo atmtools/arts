@@ -43,11 +43,11 @@ void atm_pathFromPath(ArrayOfAtmPoint                   &atm_path,
 }
 ARTS_METHOD_ERROR_CATCH
 
-void atm_pathFromPathWithDerivatives(ArrayOfAtmPoint                   &atm_path,
-                                     Sparse                            &atm_path_derivatives,
-                                     const ArrayOfPropagationPathPoint &ray_path,
-                                     const AtmField                    &atm_field,
-                                     const JacobianTargets             &jac_targets) try {
+void atm_pathFromPathWithJac(ArrayOfAtmPoint                   &atm_path,
+                             Sparse                            &atm_path_jac,
+                             const ArrayOfPropagationPathPoint &ray_path,
+                             const AtmField                    &atm_field,
+                             const JacobianTargets             &jac_targets) try {
   ARTS_TIME_REPORT
 
   const std::vector<AtmKeyVal> keys{std::from_range, jac_targets.atm | stdv::transform(&Jacobian::AtmTarget::type)};
@@ -91,8 +91,8 @@ void atm_pathFromPathWithDerivatives(ArrayOfAtmPoint                   &atm_path
     }
   }
 
-  atm_path_derivatives = Sparse(jac_targets.x_size(), np * nt);
-  atm_path_derivatives.insert_elements(weights.size(), state, point_target, ConstVectorView{weights});
+  atm_path_jac = Sparse(jac_targets.x_size(), np * nt);
+  atm_path_jac.insert_elements(weights.size(), state, point_target, ConstVectorView{weights});
 }
 ARTS_METHOD_ERROR_CATCH
 

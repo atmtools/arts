@@ -57,7 +57,7 @@ ws.freq_grid = f
 ws.alt_grid = np.linspace(0, 100e3, 101)
 ws.lat = 0.0
 ws.lon = 0.0
-ws.absorption_estimate_operatorFromAltitude()
+ws.abs_estimate_operatorFromAltitude()
 
 npoints = []
 for option in (0.0, 0.1):

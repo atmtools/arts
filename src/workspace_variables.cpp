@@ -317,7 +317,7 @@ Usage: Output of radiative transfer methods.
       .dims = {"NPATH"},
   };
 
-  wsv_data["atm_path_derivatives"] = {
+  wsv_data["atm_path_jac"] = {
       .desc = R"--(The derivatives of the atmospheric values along the propagation path.
 
 Element ``[x, ip * nt + it]`` is the derivative of the value of the Jacobian target at
@@ -328,7 +328,7 @@ to the stored values of its inputs, from the same call that gives its values.
 
 The columns of the targets that are not atmospheric are empty.
 
-Usage: Output of *atm_pathFromPathWithDerivatives*.
+Usage: Output of *atm_pathFromPathWithJac*.
 )--",
       .type = "Sparse",
   };
@@ -827,10 +827,10 @@ lon : Vector
       .type = "Geodetic3Operator",
   };
 
-  wsv_data["absorption_estimate_operator"] = {
+  wsv_data["abs_estimate_operator"] = {
       .desc = R"--(An estimate of the absorption coefficient, to make the steps of a path optically thin.
 
-Usage: absorption = *absorption_estimate_operator* ( *alt*, *lat*, *lon* ), all lists of the
+Usage: absorption = *abs_estimate_operator* ( *alt*, *lat*, *lon* ), all lists of the
 same length, one element per point.
 
 It is the same for all frequencies, so it should be the largest absorption

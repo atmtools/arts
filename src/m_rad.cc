@@ -107,27 +107,27 @@ void spectral_rad_jacAddPathPropagation(StokvecMatrix                     &spect
 }
 ARTS_METHOD_ERROR_CATCH
 
-void spectral_rad_jacAddPathPropagationFromDerivatives(StokvecMatrix        &spectral_rad_jac,
-                                                       const StokvecTensor3 &spectral_rad_jac_path,
-                                                       const Sparse         &atm_path_derivatives) try {
+void spectral_rad_jacAddPathPropagationFromAtmPathJac(StokvecMatrix        &spectral_rad_jac,
+                                                      const StokvecTensor3 &spectral_rad_jac_path,
+                                                      const Sparse         &atm_path_jac) try {
   ARTS_TIME_REPORT
 
   const auto [nf, np, nt] = spectral_rad_jac_path.shape();
 
-  if (atm_path_derivatives.nrows() != spectral_rad_jac.ncols() or atm_path_derivatives.ncols() != np * nt)
+  if (atm_path_jac.nrows() != spectral_rad_jac.ncols() or atm_path_jac.ncols() != np * nt)
     arts::user_error(
-        R"(*atm_path_derivatives* is {} x {}, but the state has {} elements and the path {} points of {} targets.
+        R"(*atm_path_jac* is {} x {}, but the state has {} elements and the path {} points of {} targets.
 
-Keep the derivatives of the path by *atm_pathFromPathWithDerivatives*, as
+Keep the derivatives of the path by *atm_pathFromPathWithJac*, as
 *spectral_radClearskyEmissionModelDerivatives* does.
 )",
-        atm_path_derivatives.nrows(),
-        atm_path_derivatives.ncols(),
+        atm_path_jac.nrows(),
+        atm_path_jac.ncols(),
         spectral_rad_jac.ncols(),
         np,
         nt);
 
-  add_path_propagation(spectral_rad_jac, spectral_rad_jac_path, atm_path_derivatives);
+  add_path_propagation(spectral_rad_jac, spectral_rad_jac_path, atm_path_jac);
 }
 ARTS_METHOD_ERROR_CATCH
 

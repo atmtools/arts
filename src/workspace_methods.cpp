@@ -1150,19 +1150,19 @@ in your own control-flow.
       .in     = {"ray_path", "atm_field"},
   };
 
-  wsm_data["atm_pathFromPathWithDerivatives"] = {
+  wsm_data["atm_pathFromPathWithJac"] = {
       .desc   = R"--(Gets the atmospheric points along the path, and their derivatives with respect to *atm_field*.
 
-As *atm_pathFromPath*, and *atm_path_derivatives* holds the derivatives of the values
+As *atm_pathFromPath*, and *atm_path_jac* holds the derivatives of the values
 of the atmospheric Jacobian targets at the points with respect to the state, the stored
 values of *atm_field* that are retrieved.  For an *AtmModelField*, the model is called once,
 for both its values and their derivatives with respect to the stored values of its inputs.
 
-Use it with *spectral_rad_jacAddPathPropagationFromDerivatives* where the targets
+Use it with *spectral_rad_jacAddPathPropagationFromAtmPathJac* where the targets
 include the inputs of an *AtmModelField*.
 )--",
       .author = {"Richard Larsson"},
-      .out    = {"atm_path", "atm_path_derivatives"},
+      .out    = {"atm_path", "atm_path_jac"},
       .in     = {"ray_path", "atm_field", "jac_targets"},
   };
 
@@ -2629,24 +2629,24 @@ Size : (*jac_targets*, *freq_grid*)
           R"--(Adds the propagation variables to *spectral_rad_jac*.
 
 It adds no derivatives through an *AtmModelField*, see
-*spectral_rad_jacAddPathPropagationFromDerivatives*.
+*spectral_rad_jacAddPathPropagationFromAtmPathJac*.
 )--",
       .author = {"Richard Larsson"},
       .out    = {"spectral_rad_jac"},
       .in     = {"spectral_rad_jac", "spectral_rad_jac_path", "jac_targets", "atm_field", "ray_path"},
   };
 
-  wsm_data["spectral_rad_jacAddPathPropagationFromDerivatives"] = {
-      .desc   = R"--(Adds the propagation variables to *spectral_rad_jac* by *atm_path_derivatives*.
+  wsm_data["spectral_rad_jacAddPathPropagationFromAtmPathJac"] = {
+      .desc   = R"--(Adds the propagation variables to *spectral_rad_jac* by *atm_path_jac*.
 
 As *spectral_rad_jacAddPathPropagation*, but the derivatives of the atmosphere at the points
-with respect to *atm_field* are those of *atm_path_derivatives*, as kept when the path was
+with respect to *atm_field* are those of *atm_path_jac*, as kept when the path was
 extracted, so they are not computed again.  The derivatives of a key that an *AtmModelField*
 gives are added to the targets of its inputs, through the derivatives of the model.
 )--",
       .author = {"Richard Larsson"},
       .out    = {"spectral_rad_jac"},
-      .in     = {"spectral_rad_jac", "spectral_rad_jac_path", "atm_path_derivatives"},
+      .in     = {"spectral_rad_jac", "spectral_rad_jac_path", "atm_path_jac"},
   };
 
   wsm_data["spectral_radApplyUnit"] = {
@@ -4159,7 +4159,7 @@ This process is repeated until there are no more neighboring points for which th
           R"--(Fill the path with geometric points where a step is optically too thick.
 
 The optical thickness of a step is its length times the larger of the absorption
-coefficients of *absorption_estimate_operator* at its two points.  Where it is larger
+coefficients of *abs_estimate_operator* at its two points.  Where it is larger
 than ``max_tau``, the step is halved, as by *ray_pathFillGeometricHalfStep*, until
 the steps are at most ``max_tau`` thick, but not shorter than ``min_stepsize``.
 At least 3 points are added to a step that is filled.
@@ -4171,7 +4171,7 @@ The absorption at the added points is not used, so each step is filled once.
 )--",
       .author    = {"Richard Larsson"},
       .out       = {"ray_path"},
-      .in        = {"ray_path", "surf_field", "absorption_estimate_operator"},
+      .in        = {"ray_path", "surf_field", "abs_estimate_operator"},
       .gin       = {"max_tau", "cutoff_tau", "min_stepsize"},
       .gin_type  = {"Numeric", "Numeric", "Numeric"},
       .gin_value = {Numeric{0.1}, Numeric{3.0}, Numeric{100.0}},
@@ -7884,9 +7884,9 @@ respective internal altitude grids will contain the surface elevation as a grid 
       .pass_workspace = true,
   };
 
-  wsm_data["absorption_estimate_operatorFromAltitude"] = {
+  wsm_data["abs_estimate_operatorFromAltitude"] = {
       .desc =
-          R"--(Sets *absorption_estimate_operator* from the absorption of a profile.
+          R"--(Sets *abs_estimate_operator* from the absorption of a profile.
 
 The profile is that of *atm_field* at the altitudes of *alt_grid*, at *lat* and *lon*.
 *spectral_propmat_agenda* computes its propagation matrices at *freq_grid*, without
@@ -7896,7 +7896,7 @@ of the frequencies.  The operator is linear in altitude between the altitudes of
 latitudes and longitudes.
 )--",
       .author         = {"Richard Larsson"},
-      .out            = {"absorption_estimate_operator"},
+      .out            = {"abs_estimate_operator"},
       .in             = {"spectral_propmat_agenda", "alt_grid", "atm_field", "freq_grid", "lat", "lon"},
       .pass_workspace = true,
   };

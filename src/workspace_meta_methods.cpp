@@ -223,20 +223,20 @@ This method simply is a convenience wrapper for that use case.
       .desc    = R"(Computes clearsky emission of spectral radiances, with the derivatives of the path kept
 
 As *spectral_radClearskyEmission*, but the atmosphere of the path is extracted by
-*atm_pathFromPathWithDerivatives*, and the Jacobian is added by its *atm_path_derivatives*.
+*atm_pathFromPathWithJac*, and the Jacobian is added by its *atm_path_jac*.
 Use it where the atmospheric Jacobian targets include the inputs of an *AtmModelField*.
 )",
       .author  = {"Richard Larsson"},
       .methods = {"ray_pointBackground",
                   "spectral_rad_bkgAgendasAtEndOfPath",
-                  "atm_pathFromPathWithDerivatives",
+                  "atm_pathFromPathWithJac",
                   "freq_grid_pathFromPath",
                   "spectral_propmat_pathFromPath",
                   "spectral_tramat_pathFromPath",
                   "spectral_rad_srcvec_pathFromPropmat",
                   "spectral_radStepByStepEmission",
                   "spectral_rad_jacFromBackground",
-                  "spectral_rad_jacAddPathPropagationFromDerivatives"},
+                  "spectral_rad_jacAddPathPropagationFromAtmPathJac"},
       .out     = {"spectral_rad", "spectral_rad_jac"},
   });
 
