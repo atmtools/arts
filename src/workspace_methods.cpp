@@ -384,10 +384,13 @@ extension.
   };
 
   wsm_data["Sleep"] = {
-      .desc      = R"--(Sleeps for a number of seconds.
+      .desc      = R"--(Sleeps for a number of seconds.  For testing only.
 
-This method is handy in agendas, to stand in for work that takes time,
-such as when timing how the methods that call the agenda scale.
+This method is for testing and timing ARTS itself, not for use in
+simulations.  For example. it can be used inside agendas to add delays
+for the purpose of profiling a method calling the agenda.
+
+Do not use manually, it will only slow down your simulations.
 )--",
       .author    = {"Richard Larsson"},
       .gin       = {"seconds"},
