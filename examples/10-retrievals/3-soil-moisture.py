@@ -43,7 +43,7 @@ ws.freq_grid = [1.4e9]
 ws.abs_speciesSet(species=["O2-PWR98", "H2O-PWR98"])
 ws.ReadCatalogData()
 ws.spectral_propmat_agendaAuto()
-ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/midlatitude-summer/", missing_is_zero=1)
+ws.atm_fieldRead(toa=100e3, basename="planets/Earth/afgl/tropical/", missing_is_zero=1)
 ws.surf_fieldPlanet(option="Earth")
 ws.surf_field[pa.arts.SurfaceKey("t")] = 295.0
 ws.surf_field[refractive_index] = pa.arts.SurfaceModelField(inputs=[moisture], model=soil)
