@@ -25,13 +25,24 @@ class Wsv {
   //! Take over
   template <WorkspaceGroup T> Wsv(T&& x) noexcept : Wsv(std::shared_ptr<T>(new T{std::forward<T>(x)})) {}
 
-  //! Share (for agenda sharing)
-  template <WorkspaceGroup T> Wsv(T* x) noexcept : Wsv(std::shared_ptr<T>(x, [](void*) {})) {}
+  //! The deleter of data that a Wsv borrows, see borrowed()
+  struct Borrow {
+    void operator()(void*) const noexcept {}
+  };
+
+  //! Share (for agenda sharing), borrowing the data
+  template <WorkspaceGroup T> Wsv(T* x) noexcept : Wsv(std::shared_ptr<T>(x, Borrow{})) {}
 
   //! Copy
   template <WorkspaceGroup T> Wsv(const T& x) : Wsv(std::shared_ptr<T>(new T{x})) {}
 
   [[nodiscard]] bool holds_same(const Wsv& x) const noexcept { return index == x.index; }
+
+  //! Whether the data is borrowed from a pointer, so that it must not outlive what it was borrowed from
+  [[nodiscard]] bool borrowed() const noexcept { return std::get_deleter<Borrow>(data) != nullptr; }
+
+  //! Whether x holds the same data as this
+  [[nodiscard]] bool same_data(const Wsv& x) const noexcept { return data == x.data; }
 
   template <WorkspaceGroup T> [[nodiscard]] bool holds() const noexcept { return index == ind<T>; }
 

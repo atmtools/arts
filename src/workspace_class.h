@@ -12,6 +12,9 @@ const std::unordered_map<std::string, Wsv>& global_wsv_defaults();
 struct Workspace {
   std::unordered_map<std::string, Wsv> wsv;
 
+  //! The local workspaces of the agendas that methods of this workspace execute, by agenda, see kept()
+  std::unordered_map<std::string, std::shared_ptr<Workspace>> kept_workspaces;
+
   Workspace(WorkspaceInitialization how_to_initialize = WorkspaceInitialization::FromGlobalDefaults) {
     if (WorkspaceInitialization::FromGlobalDefaults == how_to_initialize) {
       // Deep-copy the defaults -- a plain copy of the Wsv map would share the
@@ -72,6 +75,9 @@ struct Workspace {
   //! Removes the workspace variable with the given name.
   Size erase(const std::string& name);
 
+  //! Removes the variables whose data is borrowed, see Wsv::borrowed
+  void erase_borrowed();
+
   [[nodiscard]] auto begin() { return wsv.begin(); }
 
   [[nodiscard]] auto end() { return wsv.end(); }
@@ -84,6 +90,13 @@ struct Workspace {
 
   void init(const std::string& name);
   void init_if_new(const std::string& name);
+
+  /** The local workspace that this workspace keeps for the agenda in its variable agenda, empty the first time
+   *
+   * An agenda executed by a method of this workspace runs in it, so that the variables that the agenda computes keep
+   * their memory from one execution to the next.
+   */
+  [[nodiscard]] Workspace& kept(const std::string& agenda);
 
   [[nodiscard]] Workspace deepcopy() const;
 };

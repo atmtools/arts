@@ -736,6 +736,13 @@ void atm_fieldFromProfile(AtmField                         &atm_field,
   atm_field = Atm::atm_from_profile(atm_profile, alt_grid, alt_extrapolation, alt_grid.back());
 }
 
+void atm_fieldKeepSpeciesIsotopologues(AtmField &atm_field) {
+  ARTS_TIME_REPORT
+
+  std::erase_if(atm_field.isots,
+                [&atm_field](const auto &isot) { return not atm_field.specs.contains(isot.first.spec); });
+}
+
 void atm_fieldRigidPlanetRotation(AtmField           &atm_field,
                                   const SurfaceField &surf_field,
                                   const Numeric      &planet_rotation_period) {

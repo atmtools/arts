@@ -183,7 +183,6 @@ void workspace_setup_and_exec(std::ostream& os, const std::string& name, const a
   arts::println(os, R"(
   // Create a local workspace upon need or get the data from the pointer
   Workspace _lws = _lws_ptr ? std::move(*_lws_ptr) : Workspace(WorkspaceInitialization::Empty);
-  const bool empty = _lws.wsv.empty();
 
   // Name the original data here)");
   for (auto& i : ag.i) { arts::println(os, R"(  static const std::string _wsv_{0} = "{0}";)", i.second); }
@@ -194,16 +193,15 @@ void workspace_setup_and_exec(std::ostream& os, const std::string& name, const a
   }
 
   arts::println(os, R"(
-  // Always share original data here)");
-  for (auto& i : ag.i) { arts::println(os, R"(  _lws.set(_wsv_{1}, const_cast<{0}*>(&{1}));)", i.first, i.second); }
+  // Share the inputs, or copy their values for those that the agenda writes to)");
+  for (auto& i : ag.i) {
+    arts::println(os, R"(  {2}.set_input(_lws, _wsv_{1}, Wsv{{const_cast<{0}*>(&{1})}});)", i.first, i.second, name);
+  }
 
   arts::println(os,
                 R"(
-  // Copy and share data from old workspace (this will copy pure inputs that are modified)
-  if (empty)
-    {0}.copy_workspace(_lws, ws);
-  else
-    {0}.copy_only_workspace(_lws, ws);
+  // Share and copy data from old workspace
+  {0}.copy_workspace(_lws, ws);
 
   // Modified data must be copied here)",
                 name);
@@ -217,15 +215,11 @@ void workspace_setup_and_exec(std::ostream& os, const std::string& name, const a
   os << size_check_code(ag.output_constraints, "  ");
 
   arts::println(os, R"(
-  // Remove the unsafe content (false sharing pointers))");
-  for (auto& i : ag.i) { arts::println(os, R"(  _lws.erase(_wsv_{1});)", i.first, i.second); }
+  // Remove the unsafe content: what borrows data that need not outlive this call, as the explicit inputs and outputs
+  // do, and what the agenda shares of such data in ws
+  _lws.erase_borrowed();
 
-  for (auto& i : ag.o) {
-    if (stdr::find_if(ag.i, [&i](auto& v) { return v.second == i.second; }) != ag.i.end()) continue;
-    arts::println(os, R"(  _lws.erase(_wsv_{1});)", i.first, i.second);
-  }
-
-  arts::println(os, "\n  return _lws;");
+  return _lws;)");
 }
 
 void implementation(std::ostream& os) {
