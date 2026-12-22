@@ -386,55 +386,70 @@ void spectral_radSurfaceScatteringDiffuse(const Workspace&                   ws,
   // the same horizon visibility test as in spectral_radSurfaceScatteringDiffuseDirect,
   // applied per quadrature direction: directions below the horizon defined by
   // the actual surface normal contribute hard-zero (no error), emission remains.
-  const auto [__, ecef_normal] = geodetic_los2ecef(ray_point.pos, surf_point.normal, surf_field.ellipsoid);
+  // Not a structured binding, which older compilers cannot capture in the parallel loop below.
+  const Vector3 ecef_normal = geodetic_los2ecef(ray_point.pos, surf_point.normal, surf_field.ellipsoid).second;
 
   // get the incoming radiation
   StokvecTensor3 spectral_rad_incoming(zen_grid.size(), az_grid.size(), freq_grid.size());
   StokvecTensor4 spectral_rad_incoming_jac(zen_grid.size(), az_grid.size(), freq_grid.size(), jac_targets.x_size());
+  StokvecVector  spectral_rad_incoming_temp;
+  StokvecMatrix  spectral_rad_incoming_jac_temp;
+  Workspace      lws{WorkspaceInitialization::Empty};
+  String         error{};
+
+  // Every direction is a full trace of the incoming path, and the skipped
+  // directions make the work uneven, hence the dynamic schedule.
+#pragma omp parallel for if (arts_omp_parallel()) collapse(2) schedule(dynamic) \
+    firstprivate(spectral_rad_incoming_temp, spectral_rad_incoming_jac_temp, lws)
   for (Size j = 0; j < zen_grid.size(); j++) {
     for (Size k = 0; k < az_grid.size(); k++) {
-      const Vector2 los_incoming = {zen_grid[j], az_grid[k]};
+      try {
+        const Vector2 los_incoming = {zen_grid[j], az_grid[k]};
 
-      const auto [_, ecef_los_in] = geodetic_los2ecef(ray_point.pos, los_incoming, surf_field.ellipsoid);
-      if (dot(ecef_los_in, ecef_normal) >= 0.0) continue;  // Below the tilted horizon: zero contribution
+        const auto [_, ecef_los_in] = geodetic_los2ecef(ray_point.pos, los_incoming, surf_field.ellipsoid);
+        if (dot(ecef_los_in, ecef_normal) >= 0.0) continue;  // Below the tilted horizon: zero contribution
 
-      // A quadrature direction that contains a sun carries the solar beam, which
-      // the *spectral_radSurfaceScattering*Direct methods add separately as a
-      // delta beam.  Counting it here as well double counts the sun and smears the
-      // disc over the whole cell, so drop the direction when the caller declares
-      // that the beams are handled elsewhere (the ARTS 2 iySurfaceLambertian
-      // suns_do gate).  The entry stays zero, so the accumulation loops are
-      // untouched; the trace is skipped, so this is also cheaper.
-      if (exclude_suns) {
-        bool sun_in_los = false;
-        for (const auto& sun : suns) {
-          if (hit_sun(sun, ray_point.pos, los_incoming, surf_field.ellipsoid).second) {
-            sun_in_los = true;
-            break;
+        // A quadrature direction that contains a sun carries the solar beam, which
+        // the *spectral_radSurfaceScattering*Direct methods add separately as a
+        // delta beam.  Counting it here as well double counts the sun and smears the
+        // disc over the whole cell, so drop the direction when the caller declares
+        // that the beams are handled elsewhere (the ARTS 2 iySurfaceLambertian
+        // suns_do gate).  The entry stays zero, so the accumulation loops are
+        // untouched; the trace is skipped, so this is also cheaper.
+        if (exclude_suns) {
+          bool sun_in_los = false;
+          for (const auto& sun : suns) {
+            if (hit_sun(sun, ray_point.pos, los_incoming, surf_field.ellipsoid).second) {
+              sun_in_los = true;
+              break;
+            }
           }
+          if (sun_in_los) continue;
         }
-        if (sun_in_los) continue;
+
+        lws = spectral_rad_incoming_agendaExecute(ws,
+                                                  spectral_rad_incoming_temp,
+                                                  spectral_rad_incoming_jac_temp,
+                                                  freq_grid,
+                                                  jac_targets,
+                                                  ray_point.pos,
+                                                  los_incoming,
+                                                  atm_field,
+                                                  surf_field,
+                                                  subsurf_field,
+                                                  spectral_rad_incoming_agenda,
+                                                  &lws);
+
+        spectral_rad_incoming[j, k, joker]            = spectral_rad_incoming_temp;
+        spectral_rad_incoming_jac[j, k, joker, joker] = spectral_rad_incoming_jac_temp;
+      } catch (std::exception& e) {
+#pragma omp critical
+        error = e.what();
       }
-
-      StokvecVector spectral_rad_incoming_temp;
-      StokvecMatrix spectral_rad_incoming_jac_temp;
-
-      spectral_rad_incoming_agendaExecute(ws,
-                                          spectral_rad_incoming_temp,
-                                          spectral_rad_incoming_jac_temp,
-                                          freq_grid,
-                                          jac_targets,
-                                          ray_point.pos,
-                                          los_incoming,
-                                          atm_field,
-                                          surf_field,
-                                          subsurf_field,
-                                          spectral_rad_incoming_agenda);
-
-      spectral_rad_incoming[j, k, joker]            = spectral_rad_incoming_temp;
-      spectral_rad_incoming_jac[j, k, joker, joker] = spectral_rad_incoming_jac_temp;
     }
   }
+
+  if (not error.empty()) arts::user_error(error);
 
   // Calculate scattered radiation
   StokvecVector spectral_rad_scattered(freq_grid.size());
@@ -879,10 +894,12 @@ void spectral_radSurfaceScatteringDiffuseDirect(const Workspace&                
     // A missing diffuse BRDF means no diffuse scattering for this beam
     if (sun_props.brdf_matrix_diffuse) {
       const surface_scattering::BRDFMatrix& brdf = *sun_props.brdf_matrix_diffuse;
+
 #pragma omp parallel for if (not arts_omp_in_parallel())
       for (Size i_f = 0; i_f < nf; i_f++) {
         spectral_rad_scattered[i_f] += cos_inc * brdf[i_f, 0, 0, 0, 0] * spectral_rad_incoming[i_f];
       }
+
 #pragma omp parallel for collapse(2) if (not arts_omp_in_parallel())
       for (Size i_f = 0; i_f < nf; i_f++) {
         for (Size i_jac = 0; i_jac < nq; i_jac++) {

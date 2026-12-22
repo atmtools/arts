@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "workspace_class.h"
+#include "workspace_meta_methods.h"
 #include "workspace_method_class.h"
 
 void Agenda::add(const Method& method) {
@@ -105,10 +106,83 @@ BadOrRecoverable missing_outputs(const std::vector<std::string>& must_out,
 }
 }  // namespace
 
+namespace {
+//! The explicit inputs of the agenda by this name, which its execution sets with Agenda::set_input
+const std::vector<std::string>& explicit_inputs(const std::string& name) {
+  static const auto&                    wsa = workspace_agendas();
+  static const std::vector<std::string> none{};
+  const auto                            ptr = wsa.find(name);
+  return ptr == wsa.end() ? none : ptr->second.input;
+}
+
+//! The meta-methods by name
+const std::unordered_map<std::string, const WorkspaceMethodInternalMetaRecord*>& meta_methods() {
+  static const auto out = [] {
+    std::unordered_map<std::string, const WorkspaceMethodInternalMetaRecord*> metas;
+    for (const auto& meta : internal_meta_methods()) metas[meta.name] = &meta;
+    return metas;
+  }();
+  return out;
+}
+
+/** Appends to out the methods that call stands for: call itself, or, for a meta-method, the methods it calls, expanded
+ * in turn
+ *
+ * The variables of the call are passed on to the methods that use them.  The variables that a meta-method keeps to
+ * itself, which pass only between its methods, and the generic inputs it presets, get names of its own,
+ * "@meta-method.variable", so that they are kept in the workspace of the agenda without touching its variables.
+ */
+void expand_into(std::vector<Method>& out, const Method& call) {
+  const auto ptr = call.get_setval() ? meta_methods().end() : meta_methods().find(call.get_name());
+  if (ptr == meta_methods().end()) {
+    out.push_back(call);
+    return;
+  }
+
+  const WorkspaceMethodInternalMetaRecord& meta = *ptr->second;
+  const auto&                              wsms = workspace_methods();
+  const WorkspaceMethodRecord&             wsm  = wsms.at(meta.name);
+
+  std::unordered_map<std::string, std::string> names;
+  for (Size i = 0; i < wsm.out.size(); i++) names[wsm.out[i]] = call.get_outs()[i];
+  for (Size i = 0; i < wsm.in.size(); i++) names[wsm.in[i]] = call.get_ins()[i];
+
+  const auto own = [&meta](const std::string& var) {
+    return arts::format("{}{}.{}", named_input_prefix, meta.name, var);
+  };
+
+  for (Size i = 0; i < meta.preset_gin.size(); i++) {
+    const std::string& var = names[internal_prefix + meta.preset_gin[i]] = own(internal_prefix + meta.preset_gin[i]);
+    out.emplace_back(var, meta.preset_gin_value[i], true);
+  }
+
+  const auto name = [&names, &own](const std::string& var) {
+    const auto found = names.find(var);
+    return found == names.end() ? own(var) : found->second;
+  };
+
+  for (const std::string& method : meta.methods) {
+    const WorkspaceMethodRecord& inner = wsms.at(method);
+    expand_into(out,
+                Method{method,
+                       inner.in | stdv::transform(name) | stdr::to<std::vector<std::string>>(),
+                       inner.out | stdv::transform(name) | stdr::to<std::vector<std::string>>(),
+                       std::nullopt,
+                       false});
+  }
+}
+}  // namespace
+
 InAndOut Agenda::get_required_inputs() const { return agendas_ins_and_outs(methods); }
 
-void Agenda::finalize(bool fix) try {
+void Agenda::finalize(bool fix, bool expand_meta) try {
   const static auto& wsa = workspace_agendas();
+
+  if (expand_meta and not checked) {
+    std::vector<Method> expanded;
+    for (const Method& method : methods) expand_into(expanded, method);
+    methods = std::move(expanded);
+  }
 
   auto                            ag_ptr   = wsa.find(name);
   const std::vector<std::string>  empty    = {};
@@ -159,14 +233,16 @@ void Agenda::set_name(const std::string& v, bool finalize_fix) {
   finalize(finalize_fix);
 }
 
-void Agenda::share_workspace(Workspace& out, const Workspace& in) const try {
-  for (auto& str : share) {
-    if (not out.contains(str)) out.set(str, in.share(str));
-  }
+void Agenda::share_workspace(Workspace& out, const Workspace& in, std::vector<std::string_view>& taken) const try {
+  // Not what this execution has set, but what a kept workspace has from earlier executions, which is shared anew
+  const auto share_from_in = [&](const std::string& str) {
+    if (stdr::find(taken, str) != taken.end()) return;
+    out.overwrite(str, in.share(str));
+    taken.push_back(str);
+  };
 
-  for (auto& str : copy) {
-    if (not out.contains(str)) out.set(str, in.share(str));
-  }
+  for (auto& str : share) share_from_in(str);
+  for (auto& str : copy) share_from_in(str);
 } catch (std::exception& e) {
   throw std::runtime_error(arts::format(
       R"(
@@ -182,14 +258,18 @@ Workspace contains:
 }
 
 namespace {
-void agenda_add_inner_logic(Workspace& out, const Workspace& in, WorkspaceAgendaBoolHandler handle) {
+void agenda_add_inner_logic(Workspace&                     out,
+                            const Workspace&               in,
+                            WorkspaceAgendaBoolHandler     handle,
+                            std::vector<std::string_view>& taken) {
 startover:
   for (auto& var : out) {
-    if (var.second.holds<Agenda>()) {
+    // Only the agendas set by this execution, as a kept workspace may have agendas from earlier executions
+    if (var.second.holds<Agenda>() and stdr::find(taken, var.first) != taken.end()) {
       if (not handle.has(var.first)) {
         auto& ag = var.second.get<Agenda>();
         handle.set(var.first);
-        ag.share_workspace(out, in);
+        ag.share_workspace(out, in, taken);
         goto startover;
       }
     }
@@ -197,48 +277,47 @@ startover:
 }
 }  // namespace
 
+void Agenda::set_input(Workspace& out, const std::string& input, const Wsv& value) const {
+  if (stdr::find(copy, input) == copy.end()) {
+    out.set(input, value);
+  } else if (const auto ptr = out.wsv.find(input); ptr == out.wsv.end()) {
+    // The agenda writes to the input, so it gets data of its own, once, that takes the values of the input
+    out.set(input, value.copied());
+  } else {
+    ptr->second.assign(value);
+  }
+}
+
 void Agenda::copy_workspace(Workspace& out, const Workspace& in) const try {
-  for (auto& str : share) out.set(str, in.share(str));
+  //! What this execution sets: the explicit inputs, which set_input has set, then what it takes from in
+  const std::vector<std::string>& inputs = explicit_inputs(name);
+  std::vector<std::string_view>   taken(inputs.begin(), inputs.end());
+
+  for (auto& str : share) {
+    out.set(str, in.share(str));
+    taken.push_back(str);
+  }
 
   //! If copy and share are the same, copy will overwrite share (keep them unique!)
-  //! Also if named-agenda call has set output variable, copy will take a copy of variable
   for (auto& str : copy) {
-    if (out.contains(str)) {
-      out.overwrite(str, out.copy(str));
+    if (stdr::find(inputs, str) != inputs.end()) continue;
+    taken.push_back(str);
+
+    if (const auto ptr = out.wsv.find(str); ptr == out.wsv.end() or ptr->second.same_data(in.share(str))) {
+      out.overwrite(str, in.copy(str));
     } else {
-      out.set(str, in.copy(str));
+      // Data of its own from an earlier execution, which takes the values of in
+      ptr->second.assign(in.share(str));
     }
   }
 
   WorkspaceAgendaBoolHandler handle;
   handle.set(name);
-  agenda_add_inner_logic(out, in, handle);
+  agenda_add_inner_logic(out, in, handle, taken);
 } catch (std::exception& e) {
   throw std::runtime_error(arts::format(
       R"(
 Cannot copy workspace for "{}"
-
-Workspace contains:
-{:s}
-
-{})",
-      name,
-      in,
-      e.what()));
-}
-
-void Agenda::copy_only_workspace(Workspace& out, const Workspace& in) const try {
-  for (auto& str : copy) {
-    if (out.contains(str)) {
-      out.overwrite(str, out.copy(str));
-    } else {
-      out.set(str, in.copy(str));
-    }
-  }
-} catch (std::exception& e) {
-  throw std::runtime_error(arts::format(
-      R"(
-Cannot copy only workspace in Agenda "{}"
 
 Workspace contains:
 {:s}

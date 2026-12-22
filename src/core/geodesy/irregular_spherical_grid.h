@@ -47,6 +47,29 @@ class irregular_spherical_grid_t {
   //! The edges of the boundary of the triangles, as indices of their ends
   [[nodiscard]] const std::vector<std::array<Index, 2>>& boundary_edges() const;
 
+  //! The solid angle [sr] of each triangle, that of the spherical triangle of its corners
+  [[nodiscard]] std::vector<Numeric> triangle_solid_angles() const;
+
+  /** The integrals [sr] over each triangle of the products of the interpolation weights of its corners
+   *
+   * Element [i, j] of a triangle is the integral of the product of the interpolation weights of its corners i and j,
+   * see weights, over the part of the sphere that the triangle covers.  The integral is taken over the plane of the
+   * triangle, where the weights are barycentric and an area dA at p covers the solid angle h dA / |p|^3, h the distance
+   * of the plane from the centre of the sphere.  The plane triangle is the image of a square that is collapsed at one
+   * corner, integrated by points Gauss-Legendre points along each of its sides, so at points * points points.  The
+   * sum of the elements of a triangle tends to its solid angle, see triangle_solid_angles, with more points.  See
+   * triangle_weight_integrals_error for the error of a number of points.
+   */
+  [[nodiscard]] std::vector<Matrix33> triangle_weight_integrals(Size points) const;
+
+  /** The relative error of triangle_weight_integrals with points, estimated by one more point along each side
+   *
+   * It is the largest relative change of any integral of any triangle from points to points + 1.  The integrals
+   * converge fast, so those with points + 1 are much closer to the true ones, and this is close to the error with
+   * points.  Larger triangles need more points.
+   */
+  [[nodiscard]] Numeric triangle_weight_integrals_error(Size points) const;
+
   /** The interpolation weights of the positions at a [lat, lon] [deg]
    *
    * In a triangle, its barycentric weights at a, of the point where the

@@ -276,28 +276,30 @@ void vdisort_settingsDownwellingObserver(const Workspace&                   ws,
   StokvecMatrix               spectral_rad_jac;
   ArrayOfPropagationPathPoint ray_path_up;
   const JacobianTargets       jac_targets{};
+  Workspace                   lws{WorkspaceInitialization::Empty};
 
   String error{};
 
 #pragma omp parallel for if (arts_omp_parallel(static_cast<Size>(N))) \
-    firstprivate(spectral_rad, spectral_rad_jac, ray_path_up)
+    firstprivate(spectral_rad, spectral_rad_jac, ray_path_up, lws)
   for (Index i = 0; i < N; i++) {
     try {
-      spectral_rad_obs_agendaExecute(ws,
-                                     spectral_rad,
-                                     spectral_rad_jac,
-                                     ray_path_up,
-                                     freq_grid,
-                                     jac_targets,
-                                     ray_point.pos,
-                                     {Conversion::acosd(mu[i]), ray_point.azimuth()},
-                                     atm_field,
-                                     surf_field,
-                                     subsurf_field,
-                                     atm_spectral_field,
-                                     surf_spectral_field,
-                                     subsurf_spectral_field,
-                                     spectral_rad_obs_agenda);
+      lws = spectral_rad_obs_agendaExecute(ws,
+                                           spectral_rad,
+                                           spectral_rad_jac,
+                                           ray_path_up,
+                                           freq_grid,
+                                           jac_targets,
+                                           ray_point.pos,
+                                           {Conversion::acosd(mu[i]), ray_point.azimuth()},
+                                           atm_field,
+                                           surf_field,
+                                           subsurf_field,
+                                           atm_spectral_field,
+                                           surf_spectral_field,
+                                           subsurf_spectral_field,
+                                           spectral_rad_obs_agenda,
+                                           &lws);
 
       for (Index iv = 0; iv < nv; iv++) set_mode_zero(limit[iv], i, spectral_rad[iv]);
     } catch (std::exception& e) {

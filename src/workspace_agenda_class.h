@@ -36,17 +36,31 @@ class Agenda {
   void                   insert_methods(const Agenda& method, const std::string_view before);
   [[nodiscard]] InAndOut get_required_inputs() const;
 
-  //! Must be called before named agendas, will deal with input and output variables for copy_workspace
-  void finalize(bool fix = false);
+  /** Must be called before named agendas, will deal with input and output variables for copy_workspace
+   *
+   * With expand_meta, each call of a meta-method is first replaced by the methods that the meta-method calls, and so
+   * on for the meta-methods among those, so that what they compute is kept in the workspace of the agenda.  This is
+   * done only to an agenda that is not finalized, so that finalizing it again, as setting it to a workspace
+   * variable does, keeps the methods it has.
+   */
+  void finalize(bool fix = false, bool expand_meta = true);
 
-  //! Copies the required workspace variables from the agenda (shares workspace variables not required to be copied)
+  /** Sets the explicit input of the agenda in out to value, which is borrowed
+   *
+   * An input that the agenda writes to gets data of its own instead, created once if out is kept between executions,
+   * that takes the values of value.
+   */
+  void set_input(Workspace& out, const std::string& input, const Wsv& value) const;
+
+  /** Puts the variables of in that the agenda and the agendas in out use into out, after set_input
+   *
+   * The variables that the agenda modifies are copies, the others are shared.  Out may be kept from an earlier
+   * execution: what it has from then is shared anew, and data of its own for the copies takes the values of in.
+   */
   void copy_workspace(Workspace& out, const Workspace& in) const;
 
-  //! Share the required workspace variables from the agenda
-  void share_workspace(Workspace& out, const Workspace& in) const;
-
-  //! Only copy the required workspace variables (ignores shared workspace variables)
-  void copy_only_workspace(Workspace& out, const Workspace& in) const;
+  //! Shares the variables of in that the agenda uses into out, except what taken has, adding their names to taken
+  void share_workspace(Workspace& out, const Workspace& in, std::vector<std::string_view>& taken) const;
 
   //! Executes the agenda without checks on the current workspace
   void execute(Workspace& ws) const;

@@ -143,9 +143,71 @@ A zenith offset of 0
 is a single sample, the cap inside the first midpoint, with the mean gain over
 its azimuths.  The weight of a line of sight is its gain times the solid angle
 of its cell, normalized to sum to one at each frequency.
+:ref:`Sec Sensor response` derives how each kind samples its directions and
+carries the polarization to them.
 
 Each pattern can also be called with a channel and a geometry, which gives a
 sensor with one observation element per pixel, for inspection.
+
+.. _Sec Sensor builder ground:
+
+Points on the ground
+====================
+
+An :class:`~pyarts3.arts.sensors.IrregularAntennaPattern` can sample chosen
+points on the ground.  The direction from the sensor to each point is its
+position on the sphere around the boresight (:ref:`Sec Antenna`), and
+:meth:`~pyarts3.arts.sensors.IrregularAntennaPattern.from_gain` weights each
+point by the gain over its triangles of directions, which includes how the
+ground is seen at an angle.  It integrates each triangle at a chosen number of
+points along each side, more for larger triangles, and
+:meth:`~pyarts3.arts.IrregularSphericalGrid.triangle_weight_integrals_error`
+estimates the relative error of a number for a grid.  Each ray stops where it
+first meets the surface, so a point hidden behind terrain is not seen.  Here a
+Gaussian beam looks from 800 km at a grid on the ground 6° of latitude away:
+
+.. plot::
+    :include-source:
+
+    import numpy as np
+    import pyarts3 as pa
+
+    geo = pa.arts.geodetic
+    ell = pa.arts.planets.Earth.ellipsoid
+    pos = [800e3, 0.0, 0.0]  # The sensor [m, deg, deg]
+    centre = [0.0, 6.0, 0.0]  # The centre of the footprint [m, deg, deg]
+    std = 0.5  # [deg]
+
+    x_s = np.array(geo.geodetic2ecef(pos, ell))
+
+
+    def direction(p):
+        """The unit vector from the sensor to a point [m, deg, deg]"""
+        d = np.array(geo.geodetic2ecef(p, ell)) - x_s
+        return d / np.linalg.norm(d)
+
+
+    # The boresight towards the centre, and the frame of the instrument around it
+    g = direction(centre)
+    bore_los = geo.ecef2geodetic_los(x_s, g, ell)[1]
+    up = np.array(geo.geodetic_los2ecef(pos, [0.0, 0.0], ell)[1])
+    e_azi = np.cross(g, up) / np.linalg.norm(np.cross(g, up))
+    e_zen = np.cross(g, e_azi)
+
+    # A grid on the ground, and the position of each point on the sphere around the boresight
+    lat, lon = np.meshgrid(np.linspace(-0.4, 0.4, 9), np.linspace(-0.4, 0.4, 9))
+    d = np.array([direction([0.0, centre[1] + a, centre[2] + b]) for a, b in zip(lat.ravel(), lon.ravel())])
+    latlon = np.degrees(np.column_stack([np.arcsin(d @ e_zen), np.arctan2(d @ e_azi, d @ g)]))
+    offset = np.degrees(np.arccos(np.clip(d @ g, -1.0, 1.0)))
+
+    antenna = pa.arts.sensors.IrregularAntennaPattern.from_gain(
+        pa.arts.IrregularSphericalGrid(latlon), np.exp(-0.5 * (offset / std) ** 2), points=4
+    )
+
+    pa.plot(antenna, values="samples", std=std)
+
+Place it with ``bore_los`` at ``pos``, without a roll, as the frame above is
+that of no roll.
 
 Placing the instrument
 **********************

@@ -512,6 +512,86 @@ only, such as across a limb.)";
   antenna_calls(sgrect);
   generic_interface(sgrect);
 
+  auto sirr = py::class_<sensor::IrregularAntennaPattern>(sen, "IrregularAntennaPattern");
+  sirr.doc() =
+      R"(Beam weights at irregular directions around the bore LOS, the positions of an irregular spherical grid.
+
+The positions ``[lat, lon]`` [deg] are on a sphere whose ``[0, 0]`` is the bore LOS, its latitudes
+towards increasing zenith and its longitudes towards increasing azimuth at the bore LOS:
+``[lat, lon]`` looks along ``cos(lat) cos(lon) g + cos(lat) sin(lon) e_azi + sin(lat) e_zen``, where
+``g`` is the bore LOS and ``e_zen`` and ``e_azi`` point towards increasing zenith and azimuth there,
+so small offsets are those of :class:`~pyarts3.arts.sensors.GaussianRectangularAntenna`.  Each
+position is a line of sight, and its weight is the gain integrated over the part of the sphere it
+stands for.  The weights are normalized to sum to one.
+
+The weights can be given, or made from a gain by the triangulation of the positions:
+:meth:`from_gain` of a gain at the positions, and :meth:`from_cells`, :meth:`from_polar` and
+:meth:`from_rectangular` of a pattern on a grid of its own, such as a finer measured one, shared
+among the positions.)";
+  generic_interface(sirr);
+  sirr.def(
+          "__init__",
+          [](sensor::IrregularAntennaPattern* self, IrregularSphericalGrid grid, Vector weights) {
+            new (self) sensor::IrregularAntennaPattern{.grid = std::move(grid), .weights = std::move(weights)};
+          },
+          "grid"_a,
+          "weights"_a,
+          "Construct an irregular antenna pattern from its directions and the beam weight of each.")
+      .def_static("from_gain",
+                  &sensor::IrregularAntennaPattern::from_gain,
+                  "grid"_a,
+                  "gain"_a,
+                  "points"_a,
+                  R"(The weights of a gain at the positions, linear in the triangles of the grid and zero outside them.
+
+The weight of a position is the integral of the gain times the position's interpolation weight over
+its triangles, so a gain of one gives the solid angle of the triangles [sr].  Each triangle is
+integrated at ``points`` Gauss-Legendre points along each of its sides, so at ``points**2``
+points.  For a gain that is nowhere negative, the relative error of no weight is larger than
+:meth:`~pyarts3.arts.IrregularSphericalGrid.triangle_weight_integrals_error` of ``points``.
+Larger triangles need more points.  The grid must have triangles.)")
+      .def_static(
+          "from_cells",
+          [](IrregularSphericalGrid grid, const std::vector<Vector2>& directions, const std::vector<Numeric>& weights) {
+            return sensor::IrregularAntennaPattern::from_cells(std::move(grid), directions, weights);
+          },
+          "grid"_a,
+          "directions"_a,
+          "weights"_a,
+          R"(The weights of cells of a pattern, each a direction ``[lat, lon]`` [deg] of the frame of the grid and its weight.
+
+The weight of a cell is its gain times its solid angle.  It is shared among the positions by their
+interpolation weights at its direction, which sum to one, so the total weight is kept.  A cell
+outside the triangles goes to the nearest point of their boundary, so the triangles should cover the
+pattern.)")
+      .def_static("from_polar",
+                  &sensor::IrregularAntennaPattern::from_polar,
+                  "grid"_a,
+                  "pattern"_a,
+                  R"(The weights of a pattern on rings of zenith offset, by its cells as
+:class:`~pyarts3.arts.sensors.GriddedAntennaPattern`, see :meth:`from_cells`.
+
+The sample at zenith offset ``z`` and azimuth offset ``a`` looks along
+``cos(z) g + sin(z) (cos(a) e_zen - sin(a) e_azi)``.)")
+      .def_static("from_rectangular",
+                  &sensor::IrregularAntennaPattern::from_rectangular,
+                  "grid"_a,
+                  "zen_offsets"_a,
+                  "azi_offsets"_a,
+                  "gain"_a,
+                  R"(The weights of a gain on a rectangular grid of angular offsets [deg], by its cells as
+:class:`~pyarts3.arts.sensors.GaussianRectangularAntenna`, see :meth:`from_cells`.
+
+The gain is by zenith offset and then azimuth offset.)")
+      .def_rw(
+          "grid",
+          &sensor::IrregularAntennaPattern::grid,
+          "The directions [lat, lon] [deg] around the bore LOS.\n\n.. :class:`~pyarts3.arts.IrregularSphericalGrid`")
+      .def_rw("weights",
+              &sensor::IrregularAntennaPattern::weights,
+              "The beam weight of each direction.\n\n.. :class:`~pyarts3.arts.Vector`");
+  antenna_calls(sirr);
+
   auto sgairy = py::class_<sensor::GaussianAiryAntenna>(sen, "GaussianAiryAntenna");
   sgairy.doc() =
       "A Gaussian antenna gain with the half-power width of the Airy pattern of a uniformly illuminated "
@@ -582,7 +662,7 @@ thin-lens equation, and each pixel's offset is the angle of its centre seen from
               "The beam of each pixel.\n\n"
               ".. :class:`~pyarts3.arts.sensors.PencilBeamAntenna | ~pyarts3.arts.sensors.GaussianAntenna | "
               "~pyarts3.arts.sensors.GaussianAiryAntenna | ~pyarts3.arts.sensors.GriddedAntennaPattern | "
-              "~pyarts3.arts.sensors.GaussianRectangularAntenna`");
+              "~pyarts3.arts.sensors.GaussianRectangularAntenna | ~pyarts3.arts.sensors.IrregularAntennaPattern`");
   antenna_calls(scam);
 
   auto spol  = py::class_<sensor::Polarization>(sen, "Polarization");
@@ -787,7 +867,8 @@ The trapezoid rule within each piece, delta weights as they are, summed where pi
               "Angular antenna response and pixel layout.\n\n"
               ".. :class:`~pyarts3.arts.sensors.PencilBeamAntenna | ~pyarts3.arts.sensors.GaussianAntenna | "
               "~pyarts3.arts.sensors.GaussianAiryAntenna | ~pyarts3.arts.sensors.GriddedAntennaPattern | "
-              "~pyarts3.arts.sensors.CameraAntenna | ~pyarts3.arts.sensors.GaussianRectangularAntenna`")
+              "~pyarts3.arts.sensors.CameraAntenna | ~pyarts3.arts.sensors.GaussianRectangularAntenna | "
+              "~pyarts3.arts.sensors.IrregularAntennaPattern`")
       .def(
           "__call__",
           [](const sensor::Builder&      self,

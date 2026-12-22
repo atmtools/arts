@@ -78,6 +78,10 @@ bool Workspace::wsv_and_contains(const std::string& name) const {
 
 Size Workspace::erase(const std::string& name) { return wsv.erase(name); }
 
+void Workspace::erase_borrowed() {
+  std::erase_if(wsv, [](const auto& var) { return var.second.borrowed(); });
+}
+
 void Workspace::init(const std::string& name) try {
   set(name, Wsv::from_named_type(workspace_variables().at(name).type));
 } catch (std::out_of_range&) {
@@ -89,9 +93,16 @@ void Workspace::init_if_new(const std::string& name) {
   if (not contains(name)) init(name);
 }
 
+Workspace& Workspace::kept(const std::string& agenda) {
+  std::shared_ptr<Workspace>& local = kept_workspaces[agenda];
+  if (not local) local = std::make_shared<Workspace>(WorkspaceInitialization::Empty);
+  return *local;
+}
+
 Workspace Workspace::deepcopy() const {
   Workspace ws = *this;
   for (auto& [_, value] : ws.wsv) { value = value.copied(); }
+  ws.kept_workspaces.clear();
   return ws;
 }
 

@@ -82,8 +82,14 @@ void spectral_rad_jacAddPathPropagation(StokvecMatrix                     &spect
   if (nt == 0) return;
 
   //! The derivative part from the atmosphere, by the weights of all points of the path at once, as the elements
-  //! [x, ip * nt + it] of the derivative of the value of target it at point ip by element x of the state
-  const auto [alt, lat, lon] = path::coordinates(ray_path);
+  //! [x, ip * nt + it] of the derivative of the value of target it at point ip by element x of the state.  Points
+  //! outside the atmosphere, such as the only point of a path that passes above it, add nothing, and the
+  //! atmospheric field need not reach them
+  const std::vector<Size> in_atm{std::from_range, stdv::iota(Size{0}, np) | stdv::filter([&ray_path](Size ip) {
+                                                    return ray_path[ip].has(PathPositionType::atm);
+                                                  })};
+  const auto [alt, lat, lon] = path::coordinates(ArrayOfPropagationPathPoint{
+      std::from_range, in_atm | stdv::transform([&ray_path](Size ip) { return ray_path[ip]; })});
   std::vector<FlatWeights> path_weights;
   ArrayOfIndex             state, point_target;
   std::vector<Numeric>     weights;
@@ -91,11 +97,11 @@ void spectral_rad_jacAddPathPropagation(StokvecMatrix                     &spect
     if (not atm_field.contains(atm_block.type))
       arts::user_error("No {} in atm_field but in jac_targets", atm_block.type);
     atm_field[atm_block.type].flat_weight(path_weights, alt, lat, lon);
-    for (Size ip = 0; ip < np; ip++) {
-      for (const auto &[index, weight] : path_weights[ip]) {
+    for (Size k = 0; k < in_atm.size(); k++) {
+      for (const auto &[index, weight] : path_weights[k]) {
         if (weight == 0.0) continue;
         state.push_back(atm_block.x_start + index);
-        point_target.push_back(ip * nt + atm_block.target_pos);
+        point_target.push_back(in_atm[k] * nt + atm_block.target_pos);
         weights.push_back(weight);
       }
     }
@@ -155,31 +161,20 @@ void spectral_radApplyForwardUnit(StokvecVector                  &spectral_rad,
 ARTS_METHOD_ERROR_CATCH
 
 namespace {
-/** Whether the local workspace of an agenda can be kept from one call to the next
- *
- * An agenda copies the variables that it both reads from the calling workspace
- * and modifies.  A kept local workspace would start the next call from the
- * values that the previous call left in them, so only an agenda without such
- * variables keeps it.
- */
-bool keep_local_workspace(const Agenda &agenda) { return agenda.get_copy().empty(); }
-
 /** The radiance and its Jacobian of geometry ip of sensor isensor, in the unit of the transform
  *
- * local is the workspace a thread keeps for the agenda of the radiance from one geometry to the next, or nullptr for
- * a new one each time, see keep_local_workspace.
+ * local is the workspace a thread keeps for the agenda of the radiance from one geometry to the next.
  */
-using Simulation = std::function<void(Workspace *local, StokvecVector &, StokvecMatrix &, Size isensor, Size ip)>;
+using Simulation = std::function<void(Workspace &local, StokvecVector &, StokvecMatrix &, Size isensor, Size ip)>;
 
 /** The radiance and its Jacobian of geometry ip of a sensor, in the unit of the transform
  *
- * lws is the local workspace of spectral_rad_obs_agenda, or nullptr for a
- * new one.  A thread that keeps it from one geometry to the next lets the
- * variables that the agenda computes keep their memory, instead of allocating
- * them anew for every geometry, see keep_local_workspace.
+ * lws is the local workspace of spectral_rad_obs_agenda.  A thread that keeps
+ * it from one geometry to the next lets the variables that the agenda computes
+ * keep their memory, instead of allocating them anew for every geometry.
  */
 void simulate(const Workspace                &ws,
-              Workspace                      *lws,
+              Workspace                      &lws,
               StokvecVector                  &spectral_rad,
               StokvecMatrix                  &spectral_rad_jac,
               const Sensor                   &sensor,
@@ -210,8 +205,8 @@ void simulate(const Workspace                &ws,
                                                   surf_spectral_field,
                                                   subsurf_spectral_field,
                                                   spectral_rad_obs_agenda,
-                                                  lws);
-  if (lws) *lws = std::move(used);
+                                                  &lws);
+  lws            = std::move(used);
 
   if (ray_path.empty()) arts::user_error("No ray path found");
   apply_spectral_radiance_unit(
@@ -221,8 +216,7 @@ void simulate(const Workspace                &ws,
 void low_memory(Vector              &measurement_vec,
                 Matrix              &measurement_jac,
                 const ArrayOfSensor &measurement_sensors,
-                const Simulation    &simulation,
-                bool                 keep_local) {
+                const Simulation    &simulation) {
   ARTS_TIME_REPORT
 
   Size N = 0;
@@ -232,9 +226,8 @@ void low_memory(Vector              &measurement_vec,
 
 #pragma omp parallel if (arts_omp_parallel(-1, N > 1))
   {
-    Workspace  lws{WorkspaceInitialization::Empty};
-    Workspace *local = keep_local ? &lws : nullptr;
-    Size       start = 0;
+    Workspace lws{WorkspaceInitialization::Empty};
+    Size      start = 0;
 
     //! The threads of a team add their geometries to the same elements, each value atomically
     const bool atomic = arts_omp_get_num_threads() > 1;
@@ -249,7 +242,7 @@ void low_memory(Vector              &measurement_vec,
           StokvecVector spectral_rad;
           StokvecMatrix spectral_rad_jac;
 
-          simulation(local, spectral_rad, spectral_rad_jac, isensor, ip);
+          simulation(lws, spectral_rad, spectral_rad_jac, isensor, ip);
 
           for (Size ie = 0; ie < sensor.elements.size(); ++ie) {
             const auto weights = sensor::geometry_weights(sensor.elements[ie], ip);
@@ -288,8 +281,7 @@ void high_performance(Vector              &measurement_vec,
                       Matrix              &measurement_jac,
                       const ArrayOfSensor &measurement_sensors,
                       const Size           J,
-                      const Simulation    &simulation,
-                      bool                 keep_local) {
+                      const Simulation    &simulation) {
   ARTS_TIME_REPORT
 
   const Size M = measurement_vec.size();
@@ -306,8 +298,7 @@ void high_performance(Vector              &measurement_vec,
 
 #pragma omp parallel if (arts_omp_parallel(-1, N > 1))
   {
-    Workspace  lws{WorkspaceInitialization::Empty};
-    Workspace *local = keep_local ? &lws : nullptr;
+    Workspace lws{WorkspaceInitialization::Empty};
     for (Size isensor = 0; isensor < measurement_sensors.size(); isensor++) {
       const auto &sensor = measurement_sensors[isensor];
 
@@ -317,7 +308,7 @@ void high_performance(Vector              &measurement_vec,
         try {
           auto &[spectral_rad, spectral_rad_jac] = cache[isensor][ip];
 
-          simulation(local, spectral_rad, spectral_rad_jac, isensor, ip);
+          simulation(lws, spectral_rad, spectral_rad_jac, isensor, ip);
         } catch (const std::exception &e) {
 #pragma omp critical
           if (error.empty())
@@ -370,8 +361,7 @@ void indexed(Vector              &measurement_vec,
              Matrix              &measurement_jac,
              const ArrayOfSensor &measurement_sensors,
              const Size           J,
-             const Simulation    &simulation,
-             bool                 keep_local) {
+             const Simulation    &simulation) {
   ARTS_TIME_REPORT
 
   //! The elements of each sensor that have weights at each of its geometries
@@ -387,9 +377,8 @@ void indexed(Vector              &measurement_vec,
 
 #pragma omp parallel if (arts_omp_parallel(-1, N > 1))
   {
-    Workspace  lws{WorkspaceInitialization::Empty};
-    Workspace *local = keep_local ? &lws : nullptr;
-    Size       start = 0;
+    Workspace lws{WorkspaceInitialization::Empty};
+    Size      start = 0;
     for (Size isensor = 0; isensor < measurement_sensors.size(); isensor++) {
       const auto &sensor = measurement_sensors[isensor];
       const auto &index  = indices[isensor];
@@ -401,7 +390,7 @@ void indexed(Vector              &measurement_vec,
           StokvecVector spectral_rad;
           StokvecMatrix spectral_rad_jac;
 
-          simulation(local, spectral_rad, spectral_rad_jac, isensor, ip);
+          simulation(lws, spectral_rad, spectral_rad_jac, isensor, ip);
 
           //! An element with weights at this geometry only is written by this thread only
           Size nshared = 0;
@@ -458,18 +447,13 @@ void indexed(Vector              &measurement_vec,
   if (not error.empty()) arts::user_error("Errors occurred:\n{:}", error);
 }
 
-/** The measurement vector and its Jacobian of the sensors, the radiance of each geometry by simulation
- *
- * keep_local is whether a thread may keep the local workspace of the simulation's agenda from one geometry to the
- * next, see keep_local_workspace.
- */
+//! The measurement vector and its Jacobian of the sensors, the radiance of each geometry by simulation
 void measurement(Vector                &measurement_vec,
                  Matrix                &measurement_jac,
                  const ArrayOfSensor   &measurement_sensors,
                  const JacobianTargets &jac_targets,
                  const String          &kernel,
-                 const Simulation      &simulation,
-                 bool                   keep_local) {
+                 const Simulation      &simulation) {
   const Size ny = measurement_size(measurement_sensors);
 
   measurement_vec.resize(ny);
@@ -484,13 +468,12 @@ void measurement(Vector                &measurement_vec,
 
   switch (to<MeasurementVectorSumupKernel>(kernel)) {
     using enum MeasurementVectorSumupKernel;
-    case LowMem: low_memory(measurement_vec, measurement_jac, measurement_sensors, simulation, keep_local); break;
+    case LowMem: low_memory(measurement_vec, measurement_jac, measurement_sensors, simulation); break;
     case HighPerf:
-      high_performance(
-          measurement_vec, measurement_jac, measurement_sensors, jac_targets.x_size(), simulation, keep_local);
+      high_performance(measurement_vec, measurement_jac, measurement_sensors, jac_targets.x_size(), simulation);
       break;
     case Indexed:
-      indexed(measurement_vec, measurement_jac, measurement_sensors, jac_targets.x_size(), simulation, keep_local);
+      indexed(measurement_vec, measurement_jac, measurement_sensors, jac_targets.x_size(), simulation);
       break;
   }
 }
@@ -546,7 +529,7 @@ void check_ray_paths(const ArrayOfSensor                                &measure
 
 //! As simulate, but along a given path by spectral_rad_path_agenda
 void simulate_path(const Workspace                   &ws,
-                   Workspace                         *lws,
+                   Workspace                         &lws,
                    StokvecVector                     &spectral_rad,
                    StokvecMatrix                     &spectral_rad_jac,
                    const Sensor                      &sensor,
@@ -573,8 +556,8 @@ void simulate_path(const Workspace                   &ws,
                                                    surf_spectral_field,
                                                    subsurf_spectral_field,
                                                    spectral_rad_path_agenda,
-                                                   lws);
-  if (lws) *lws = std::move(used);
+                                                   &lws);
+  lws            = std::move(used);
 
   apply_spectral_radiance_unit(
       spectral_rad, spectral_rad_jac, sensor.freq_grid, ray_path.front(), spectral_rad_transform_op);
@@ -604,7 +587,7 @@ void measurement_from_paths(const Workspace                                    &
       measurement_sensors,
       jac_targets,
       kernel,
-      [&](Workspace *local, StokvecVector &spectral_rad, StokvecMatrix &spectral_rad_jac, Size isensor, Size ip) {
+      [&](Workspace &local, StokvecVector &spectral_rad, StokvecMatrix &spectral_rad_jac, Size isensor, Size ip) {
         simulate_path(ws,
                       local,
                       spectral_rad,
@@ -620,8 +603,7 @@ void measurement_from_paths(const Workspace                                    &
                       subsurf_spectral_field,
                       spectral_rad_transform_op,
                       spectral_rad_path_agenda);
-      },
-      keep_local_workspace(spectral_rad_path_agenda));
+      });
 }
 }  // namespace
 
@@ -647,7 +629,7 @@ void measurement_vecFromSensor(const Workspace                &ws,
       measurement_sensors,
       jac_targets,
       kernel,
-      [&](Workspace *local, StokvecVector &spectral_rad, StokvecMatrix &spectral_rad_jac, Size isensor, Size ip) {
+      [&](Workspace &local, StokvecVector &spectral_rad, StokvecMatrix &spectral_rad_jac, Size isensor, Size ip) {
         simulate(ws,
                  local,
                  spectral_rad,
@@ -663,8 +645,7 @@ void measurement_vecFromSensor(const Workspace                &ws,
                  subsurf_spectral_field,
                  spectral_rad_transform_op,
                  spectral_rad_obs_agenda);
-      },
-      keep_local_workspace(spectral_rad_obs_agenda));
+      });
 }
 ARTS_METHOD_ERROR_CATCH
 

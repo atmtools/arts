@@ -106,6 +106,10 @@ def test_sensor_builder_xml_round_trip():
         sensors.CameraAntenna.thin_lens(2, 3, 0.01, 0.01, 0.05, 1e3,
                                         beam=sensors.GaussianAntenna([0.0, 0.2], 0.1, azi_grid_size=3)),
         sensors.GaussianRectangularAntenna([-0.3, -0.1, 0.0, 0.2], [-0.2, 0.0, 0.2], 0.15),
+        sensors.IrregularAntennaPattern.from_gain(
+            pyarts.arts.IrregularSphericalGrid([[0.0, 0.0], [0.3, 0.0], [0.0, 0.3], [-0.3, 0.1], [0.1, -0.3]]),
+            [1.0, 0.5, 0.6, 0.4, 0.3],
+            points=4),
     ]
 
     vertical = sensors.BoxChannel(pyarts.arts.AscendingGrid([89e9, 89.5e9, 90e9]))

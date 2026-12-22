@@ -427,6 +427,46 @@ std::vector<Vector2> cell_bounds(const AscendingGrid& x) {
 
 //! The signed solid angle [sr] of the rectangle from the origin to (u, v) on the tangent plane at unit distance
 Numeric gnomonic_solid_angle(Numeric u, Numeric v) { return std::atan(u * v / std::sqrt(1.0 + u * u + v * v)); }
+
+/** The element of each channel through a beam, of the beam weight of each line of sight, normalized to sum to one
+ *
+ *  The response of a line of sight is the channel's response at the boresight changed by the basis of the line of
+ *  sight, see carried_basis_change.
+ */
+std::vector<SparseStokvecMatrix> beam_elements(const ChannelQuadratures& q,
+                                               const Vector&             beam,
+                                               std::span<const Muelmat>  basis,
+                                               std::span<const Stokvec>  responses) {
+  const auto nbeam = static_cast<Size>(stdr::count_if(beam, [](Numeric b) { return b != 0.0; }));
+
+  std::vector<SparseStokvecMatrix> elements;
+  elements.reserve(q.channels.size());
+  for (Size ichan = 0; ichan < q.channels.size(); ++ichan) {
+    const auto& channel_weights = q.channels[ichan].weights;
+    const auto& columns         = q.columns[ichan];
+    const auto  nfreq = static_cast<Size>(stdr::count_if(channel_weights, [](Numeric w) { return w != 0.0; }));
+
+    // In order of line of sight and then frequency, which keeps the weights sorted
+    auto& weight_matrix = elements.emplace_back(beam.size(), q.freq_grid.size());
+    weight_matrix.reserve(nbeam, nbeam * nfreq);
+    for (Size i = 0; i < beam.size(); ++i) {
+      if (beam[i] == 0.0) continue;
+
+      const Stokvec sample_response = basis[i] * responses[ichan];
+      for (Size j = 0; j < channel_weights.size(); j++) {
+        if (channel_weights[j] == 0.0) continue;
+        weight_matrix.push_back(i, columns[j], channel_weights[j] * beam[i] * sample_response);
+      }
+    }
+  }
+
+  return elements;
+}
+
+//! The position [lat, lon] [deg] of IrregularAntennaPattern of the direction bore g + azi e_azi + zen e_zen
+Vector2 boresight_latlon(Numeric bore, Numeric azi, Numeric zen) {
+  return {Conversion::atan2d(zen, std::hypot(bore, azi)), Conversion::atan2d(azi, bore)};
+}
 }  // namespace
 
 Sensor GaussianRectangularAntenna::operator()(std::span<const Channel> channels,
@@ -495,30 +535,203 @@ Sensor GaussianRectangularAntenna::operator()(std::span<const Channel> channels,
 
   const Numeric beam_total = sum(beam);
   if (beam_total == 0.0) arts::user_error("The Gaussian rectangular antenna has no gain on its grid");
-  beam             /= beam_total;
-  const auto nbeam  = static_cast<Size>(stdr::count_if(beam, [](Numeric b) { return b != 0.0; }));
+  beam /= beam_total;
 
-  std::vector<SparseStokvecMatrix> elements;
-  elements.reserve(channels.size());
-  for (Size ichan = 0; ichan < channels.size(); ++ichan) {
-    const auto& channel_weights = q.channels[ichan].weights;
-    const auto& columns         = q.columns[ichan];
-    const auto  nfreq = static_cast<Size>(stdr::count_if(channel_weights, [](Numeric w) { return w != 0.0; }));
+  auto elements = beam_elements(q, beam, basis, responses);
+  return one_pixel(std::move(q.freq_grid), std::move(geometry), std::move(elements));
+}
 
-    // In order of line of sight and then frequency, which keeps the weights sorted
-    auto& weight_matrix = elements.emplace_back(nlos, q.freq_grid.size());
-    weight_matrix.reserve(nbeam, nbeam * nfreq);
-    for (Size i = 0; i < nlos; ++i) {
-      if (beam[i] == 0.0) continue;
+PixelGrid IrregularAntennaPattern::pixels() const { return {}; }
 
-      const Stokvec sample_response = basis[i] * responses[ichan];
-      for (Size j = 0; j < channel_weights.size(); j++) {
-        if (channel_weights[j] == 0.0) continue;
-        weight_matrix.push_back(i, columns[j], channel_weights[j] * beam[i] * sample_response);
-      }
+IrregularAntennaPattern IrregularAntennaPattern::from_gain(IrregularSphericalGrid grid,
+                                                           const Vector&          gain,
+                                                           Size                   points) {
+  if (gain.size() != grid.size())
+    arts::user_error("An irregular antenna pattern needs a gain per direction, got {} directions and {} gains",
+                     grid.size(),
+                     gain.size());
+
+  const auto& triangles = grid.triangle_corners();
+  if (triangles.empty())
+    arts::user_error(
+        "An irregular antenna pattern from a gain needs triangles of its directions, at least three not on one great "
+        "circle, but its {} directions have none",
+        grid.size());
+
+  // Over a triangle, the gain, linear in the interpolation weights of the corners, times the weight of corner i
+  // integrates to the sum over the corners j of the gain of j times the integral of the product of the weights of i and j
+  const std::vector<Matrix33> integrals = grid.triangle_weight_integrals(points);
+  Vector                      weights(grid.size(), 0.0);
+  for (Size t = 0; t < triangles.size(); t++) {
+    const auto& corners = triangles[t];
+    for (Size i = 0; i < 3; i++) {
+      for (Size j = 0; j < 3; j++) weights[corners[i]] += integrals[t][i, j] * gain[corners[j]];
     }
   }
 
+  return {.grid = std::move(grid), .weights = std::move(weights)};
+}
+
+IrregularAntennaPattern IrregularAntennaPattern::from_cells(IrregularSphericalGrid   grid,
+                                                            std::span<const Vector2> directions,
+                                                            std::span<const Numeric> cell_weights) {
+  if (directions.size() != cell_weights.size())
+    arts::user_error("An antenna pattern needs a weight per cell, got {} directions and {} weights",
+                     directions.size(),
+                     cell_weights.size());
+  if (grid.size() == 0) arts::user_error("An irregular antenna pattern needs directions");
+
+  Vector                  weights(grid.size(), 0.0);
+  geodesy::distance_lag_t lag;
+  for (Size k = 0; k < directions.size(); k++) {
+    if (cell_weights[k] == 0.0) continue;
+
+    grid.weights(directions[k], lag);
+    for (Size j = 0; j < lag.data.size(); j++) weights[lag.indx[j]] += lag.data[j] * cell_weights[k];
+  }
+
+  return {.grid = std::move(grid), .weights = std::move(weights)};
+}
+
+IrregularAntennaPattern IrregularAntennaPattern::from_polar(IrregularSphericalGrid     grid,
+                                                            const AntennaPatternField& pattern) {
+  using Conversion::cosd, Conversion::sind;
+
+  if (not pattern.ok()) arts::user_error("The polar antenna pattern's data shape does not match its grids");
+
+  const ZenGrid& zen_grid = pattern.grid<0>();
+  const AziGrid& azi_grid = pattern.grid<1>();
+  if (zen_grid.empty() or azi_grid.empty()) arts::user_error("An antenna pattern needs zenith and azimuth offsets");
+
+  const auto bounds       = ring_bounds(zen_grid);
+  const auto azi_fraction = azimuth_fractions(azi_grid);
+
+  // The cells of GriddedAntennaPattern, that at zero zenith offset the cap of the azimuthal mean of its gains
+  std::vector<Vector2> directions;
+  std::vector<Numeric> weights;
+  for (Size izen = 0; izen < zen_grid.size(); ++izen) {
+    const Numeric low  = bounds[izen][0];
+    const Numeric high = bounds[izen][1];
+    const Numeric ring = high > low ? Constant::two_pi * (cosd(low) - cosd(high)) : 1.0;
+    const Numeric z    = zen_grid[izen];
+
+    if (z == 0.0) {
+      Numeric mean_gain = 0.0;
+      for (Size iazi = 0; iazi < azi_grid.size(); ++iazi) mean_gain += pattern.data[izen, iazi] * azi_fraction[iazi];
+
+      directions.push_back({0.0, 0.0});
+      weights.push_back(mean_gain * ring);
+      continue;
+    }
+
+    for (Size iazi = 0; iazi < azi_grid.size(); ++iazi) {
+      const Numeric a = azi_grid[iazi];
+      directions.push_back(boresight_latlon(cosd(z), -sind(z) * sind(a), sind(z) * cosd(a)));
+      weights.push_back(pattern.data[izen, iazi] * ring * azi_fraction[iazi]);
+    }
+  }
+
+  return from_cells(std::move(grid), directions, weights);
+}
+
+IrregularAntennaPattern IrregularAntennaPattern::from_rectangular(IrregularSphericalGrid grid,
+                                                                  const AscendingGrid&   zen_offsets,
+                                                                  const AscendingGrid&   azi_offsets,
+                                                                  const Matrix&          gain) {
+  using Conversion::tand;
+
+  for (const AscendingGrid* offsets : {&zen_offsets, &azi_offsets}) {
+    if (offsets->size() < 2)
+      arts::user_error("A rectangular antenna pattern needs at least two offsets in each direction, got {:B,}",
+                       *offsets);
+  }
+  if (gain.shape() != std::array{static_cast<Index>(zen_offsets.size()), static_cast<Index>(azi_offsets.size())})
+    arts::user_error("A rectangular antenna pattern needs a gain by {} zenith and {} azimuth offsets, got {} by {}",
+                     zen_offsets.size(),
+                     azi_offsets.size(),
+                     gain.nrows(),
+                     gain.ncols());
+
+  const auto zen_cells = cell_bounds(zen_offsets);
+  const auto azi_cells = cell_bounds(azi_offsets);
+  for (const auto* cells : {&zen_cells, &azi_cells}) {
+    if (cells->front()[0] <= -90.0 or cells->back()[1] >= 90.0)
+      arts::user_error(
+          "The cells of a rectangular antenna pattern must be within 90 degrees of the boresight, got {:B,} deg",
+          *cells);
+  }
+
+  // The cells of GaussianRectangularAntenna, at g + tan(z) e_zen + tan(a) e_azi
+  std::vector<Vector2> directions;
+  std::vector<Numeric> weights;
+  directions.reserve(gain.size());
+  weights.reserve(gain.size());
+  for (Size iz = 0; iz < zen_offsets.size(); ++iz) {
+    const Numeric u0 = tand(zen_cells[iz][0]);
+    const Numeric u1 = tand(zen_cells[iz][1]);
+    for (Size ia = 0; ia < azi_offsets.size(); ++ia) {
+      const Numeric v0 = tand(azi_cells[ia][0]);
+      const Numeric v1 = tand(azi_cells[ia][1]);
+
+      const Numeric solid_angle = gnomonic_solid_angle(u1, v1) - gnomonic_solid_angle(u0, v1) -
+                                  gnomonic_solid_angle(u1, v0) + gnomonic_solid_angle(u0, v0);
+
+      directions.push_back(boresight_latlon(1.0, tand(azi_offsets[ia]), tand(zen_offsets[iz])));
+      weights.push_back(gain[iz, ia] * solid_angle);
+    }
+  }
+
+  return from_cells(std::move(grid), directions, weights);
+}
+
+Sensor IrregularAntennaPattern::operator()(std::span<const Channel> channels,
+                                           std::span<const Stokvec> instrument_responses,
+                                           const Vector3&           pos,
+                                           const Vector2&           bore_los,
+                                           const Vector2&,
+                                           Numeric roll) const {
+  using Conversion::cosd, Conversion::sind;
+
+  if (grid.size() == 0) arts::user_error("An irregular antenna pattern needs directions");
+  if (weights.size() != grid.size())
+    arts::user_error("An irregular antenna pattern needs a weight per direction, got {} directions and {} weights",
+                     grid.size(),
+                     weights.size());
+
+  Vector        beam       = weights;
+  const Numeric beam_total = sum(beam);
+  if (beam_total == 0.0) arts::user_error("The irregular antenna pattern has no weight:\n{:B,}", weights);
+  beam /= beam_total;
+
+  const auto responses = rolled(instrument_responses, roll);
+  auto       q         = channel_quadratures(channels, responses);
+
+  // In the local east-north-up frame: the boresight, the instrument's directions of increasing zenith and azimuth,
+  // those at the boresight rolled with it, and the polarization basis of the radiation it receives
+  const Numeric za         = bore_los[0];
+  const Numeric aa         = bore_los[1];
+  const Vector3 bore       = enu_direction(bore_los);
+  const Vector3 e_zen      = rolled(Vector3{cosd(za) * sind(aa), cosd(za) * cosd(aa), -sind(za)}, bore, roll);
+  const Vector3 e_azi      = rolled(Vector3{cosd(aa), -sind(aa), 0.0}, bore, roll);
+  const auto    bore_basis = received_basis(bore_los);
+
+  // The line of sight and polarization basis of each position of the grid
+  const Size           nlos = grid.size();
+  PosLosVector         geometry(nlos);
+  std::vector<Muelmat> basis(nlos);
+  for (Size i = 0; i < nlos; ++i) {
+    const Numeric lat       = grid.grid()[i][0];
+    const Numeric lon       = grid.grid()[i][1];
+    const Vector3 direction = bore * (cosd(lat) * cosd(lon)) + e_azi * (cosd(lat) * sind(lon)) + e_zen * sind(lat);
+
+    const Vector2 los{Conversion::acosd(std::clamp(direction[2], -1.0, 1.0)),
+                      Conversion::atan2d(direction[0], direction[1])};
+
+    geometry[i] = {.pos = pos, .los = los};
+    basis[i]    = carried_basis_change(bore, bore_basis, direction, los);
+  }
+
+  auto elements = beam_elements(q, beam, basis, responses);
   return one_pixel(std::move(q.freq_grid), std::move(geometry), std::move(elements));
 }
 
@@ -759,6 +972,7 @@ static_assert(AntennaPatternSelection<GaussianAntenna>);
 static_assert(AntennaPatternSelection<GaussianAiryAntenna>);
 static_assert(AntennaPatternSelection<CameraAntenna>);
 static_assert(AntennaPatternSelection<GaussianRectangularAntenna>);
+static_assert(AntennaPatternSelection<IrregularAntennaPattern>);
 }  // namespace sensor
 
 void xml_io_stream<sensor::GriddedAntennaPattern>::write(std::ostream&                        os,

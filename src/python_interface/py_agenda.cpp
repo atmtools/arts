@@ -246,9 +246,20 @@ so Copy(a, out=b) will not even see the b variable.
           "Executes the agenda on the provided workspace")
       .def(
           "finalize",
-          [](Agenda& a, bool fix) { a.finalize(fix); },
-          "fix"_a = false,
-          "Finalize the agenda, making it possible to use it in the workspace")
+          [](Agenda& a, bool fix, bool expand_meta) { a.finalize(fix, expand_meta); },
+          "fix"_a         = false,
+          "expand_meta"_a = true,
+          R"--(Finalize the agenda, making it possible to use it in the workspace
+
+With fix, the agenda input and output is ignored and touched.  This might still
+not give the right sizes, so the agenda might still throw upon completion for
+breaking invariants.
+
+With expand_meta, each call of a meta-method is first replaced by the
+methods that it calls, recursively, so that what they compute is kept
+in the workspace of the agenda from one execution to the next.  This is
+done only to an agenda that is not finalized, so that finalizing it
+again, as setting it to a workspace variable does, keeps its methods.)--")
       .def_prop_ro(
           "name", [](const Agenda& agenda) { return agenda.get_name(); }, "The name of the agenda.\n\n.. :class:`str`")
       .def(

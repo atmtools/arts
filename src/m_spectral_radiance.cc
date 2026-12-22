@@ -327,15 +327,20 @@ void single_rad_jacAddPathPropagation(StokvecVector&                     single_
 
   const Size np = ray_path.size();
 
-  // The weights of all points of the path at once
-  const auto [alt, lat, lon] = path::coordinates(ray_path);
+  // The weights of all points of the path at once.  Points outside the atmosphere, such as the only point of a path
+  // that passes above it, add nothing, and the atmospheric field need not reach them
+  const std::vector<Size> in_atm{std::from_range, stdv::iota(Size{0}, np) | stdv::filter([&ray_path](Size ip) {
+                                                    return ray_path[ip].has(PathPositionType::atm);
+                                                  })};
+  const auto [alt, lat, lon] = path::coordinates(ArrayOfPropagationPathPoint{
+      std::from_range, in_atm | stdv::transform([&ray_path](Size ip) { return ray_path[ip]; })});
   std::vector<FlatWeights> path_weights;
   for (auto& atm_block : jac_targets.atm) {
     atm_field[atm_block.type].flat_weight(path_weights, alt, lat, lon);
-    for (Size ip = 0; ip < np; ip++) {
-      const auto local = single_rad_jac_path[ip];
+    for (Size k = 0; k < in_atm.size(); k++) {
+      const auto local = single_rad_jac_path[in_atm[k]];
 
-      for (auto& w : path_weights[ip]) {
+      for (auto& w : path_weights[k]) {
         if (w.second != 0.0) {
           const auto i       = w.first + atm_block.x_start;
           single_rad_jac[i] += w.second * local[atm_block.target_pos];

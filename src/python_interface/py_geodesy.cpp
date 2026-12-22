@@ -578,6 +578,32 @@ pos : ~pyarts3.arts.Vector3
   irr.def(py::init<>())
       .def(py::init<std::vector<Vector2>>())
       .def("size", &IrregularSphericalGrid::size, "The number of positions")
+      .def_prop_ro(
+          "positions",
+          // A copy, as changing the positions would leave the triangulation of the grid as it was
+          [](const IrregularSphericalGrid& grid) { return grid.grid(); },
+          "The positions [lat, lon] [deg], a copy\n\n.. :class:`list[~pyarts3.arts.Vector2]`")
+      .def_prop_ro("triangles",
+                   &IrregularSphericalGrid::triangle_corners,
+                   "The triangles, as indices of their corners, counterclockwise seen from outside the sphere\n\n"
+                   ".. :class:`list[list[int]]`")
+      .def_prop_ro(
+          "boundary",
+          &IrregularSphericalGrid::boundary_edges,
+          "The edges of the boundary of the triangles, as indices of their ends\n\n.. :class:`list[list[int]]`")
+      .def("triangle_solid_angles",
+           &IrregularSphericalGrid::triangle_solid_angles,
+           "The solid angle [sr] of each triangle, that of the spherical triangle of its corners")
+      .def("triangle_weight_integrals_error",
+           &IrregularSphericalGrid::triangle_weight_integrals_error,
+           "points"_a,
+           R"(The relative error of integrating over the triangles with ``points`` Gauss-Legendre points along each side.
+
+It is the largest relative change of the integral of the product of the interpolation weights of
+any two corners of any triangle when a point is added along each side.  The integrals converge fast,
+so this is close to the error with ``points``.  It is an upper bound on the relative error of the
+weights of :meth:`~pyarts3.arts.sensors.IrregularAntennaPattern.from_gain` of a gain that is nowhere
+negative.  Larger triangles need more points.)")
       .def(
           "weights",
           [](const IrregularSphericalGrid& self, const Vector2& a) { return self.weights(a); },

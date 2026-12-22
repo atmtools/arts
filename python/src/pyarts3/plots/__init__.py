@@ -40,8 +40,14 @@ from . import CIARecords
 from . import CameraAntenna
 from . import DisortRadiance
 from . import FluxComponentsProfile
+from . import GaussianAiryAntenna
+from . import GaussianAntenna
+from . import GaussianRectangularAntenna
 from . import GeodeticField2
+from . import GriddedAntennaPattern
 from . import GriddedField2
+from . import IrregularAntennaPattern
+from . import IrregularSphericalGrid
 from . import LatGrid
 from . import LonGrid
 from . import MagneticAngles

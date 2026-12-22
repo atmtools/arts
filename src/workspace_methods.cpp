@@ -833,6 +833,22 @@ by *atm_fieldAppendBaseData*, so it must be positive.
       .gin_desc  = {"Extrapolation method along the altitude grid"},
   };
 
+  wsm_data["atm_fieldKeepSpeciesIsotopologues"] = {
+      .desc =
+          R"--(Keeps only the isotopologue ratios of the species of the atmospheric field.
+
+A field starts with the ratio of every isotopologue that ARTS knows of,
+several hundred, and every atmospheric point taken from it copies them.
+A ratio is only ever used together with the volume mixing ratio of its
+species: by the lines of the isotopologue, and by the mean masses of the
+species and of the atmosphere.  So the ratios of isotopologues whose
+species have no volume mixing ratio in the field can be removed.
+)--",
+      .author = {"Richard Larsson"},
+      .out    = {"atm_field"},
+      .in     = {"atm_field"},
+  };
+
   wsm_data["atm_profileExtract"] = {
       .desc =
           R"--(Extract an atmospheric profile from the atmospheric field.

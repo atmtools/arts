@@ -11,6 +11,7 @@
 #include <string>
 #include <unordered_set>
 
+#include "workspace_agendas.h"
 #include "workspace_dimensions.h"
 #include "workspace_group_friends.h"
 #include "workspace_groups.h"
@@ -248,8 +249,19 @@ void call_function(std::ostream& os, const std::string& name, const WorkspaceMet
     stdr::move(method_input_size_checks(wsmr), std::back_inserter(pre));
     os << size_check_code(pre, "      ");
 
+    // An agenda executed by a method runs in the local workspace that the calling workspace keeps for it.  Its last
+    // input is the agenda
+    const bool agenda_execute =
+        name.ends_with("Execute") and internal_workspace_agendas().contains(name.substr(0, name.size() - 7));
+    if (agenda_execute) {
+      os << "      Workspace& _kept = _ws.kept(_in[" << wsmr.in.size() - 1 << "]);\n";
+      os << "      _kept = ";
+    } else {
+      os << "      ";
+    }
+
     bool first = true;
-    os << "      " << name << "(";
+    os << name << "(";
     if (wsmr.pass_workspace) {
       os << "_ws";
       first = false;
@@ -270,6 +282,8 @@ void call_function(std::ostream& os, const std::string& name, const WorkspaceMet
       if (stdr::find(wsmr.gout, g) != wsmr.gout.end()) continue;
       os << comma(first, spaces) << g;
     }
+
+    if (agenda_execute) os << comma(first, spaces) << "&_kept";
 
     os << "\n      );\n";
 

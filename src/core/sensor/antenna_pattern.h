@@ -1,6 +1,7 @@
 #pragma once
 
 #include <format_tags.h>
+#include <irregular_spherical_grid.h>
 #include <matpack.h>
 #include <rtepack.h>
 #include <xml.h>
@@ -44,6 +45,9 @@ struct GaussianAiryAntenna;
 
 //! A 2D Gaussian antenna pattern on a rectangular grid of angular offsets.
 struct GaussianRectangularAntenna;
+
+//! An antenna pattern of beam weights at irregular directions around the boresight.
+struct IrregularAntennaPattern;
 
 //! A camera: a grid of pixels, each with the same beam.
 struct CameraAntenna;
@@ -140,6 +144,76 @@ struct GaussianRectangularAntenna {
                                   Numeric                  roll) const;
 };
 
+/** Beam weights at irregular directions around the boresight, the positions of an IrregularSphericalGrid
+ *
+ *  The positions [lat, lon] [deg] are on a sphere whose [0, 0] is the boresight, its latitudes towards increasing
+ *  zenith and its longitudes towards increasing azimuth at the boresight: [lat, lon] looks along
+ *  cos(lat) cos(lon) g + cos(lat) sin(lon) e_azi + sin(lat) e_zen, where g is the boresight and e_zen and e_azi point
+ *  towards increasing zenith and azimuth there, so small offsets are those of GaussianRectangularAntenna.  Each
+ *  position is a line of sight, and its weight is the gain integrated over the part of the sphere it stands for.  The
+ *  weights are normalized to sum to one.
+ *
+ *  The weights can be given, or made from a gain by the triangulation of the positions: from_gain of a gain at the
+ *  positions, and from_cells, from_polar and from_rectangular of a pattern on a grid of its own, such as a finer
+ *  measured one, shared among the positions.
+ */
+struct IrregularAntennaPattern {
+  IrregularSphericalGrid grid;
+  Vector                 weights;
+
+  /** The weights of a gain at the positions, linear in the triangles of the grid and zero outside them
+   *
+   *  The weight of a position is the integral of the gain times the position's interpolation weight, see
+   *  IrregularSphericalGrid::weights, over its triangles, by points Gauss-Legendre points along each side of each
+   *  triangle, see IrregularSphericalGrid::triangle_weight_integrals.  So a gain of one gives the solid angle of the
+   *  triangles.  For a gain that is nowhere negative, the relative error of no weight is larger than
+   *  IrregularSphericalGrid::triangle_weight_integrals_error of points.  The grid must have triangles.
+   */
+  [[nodiscard]] static IrregularAntennaPattern from_gain(IrregularSphericalGrid grid,
+                                                         const Vector&          gain,
+                                                         Size                   points);
+
+  /** The weights of cells of a pattern, each a direction [lat, lon] [deg] of the frame of the grid and its weight
+   *
+   *  The weight of a cell is its gain times its solid angle.  It is shared among the positions by their interpolation
+   *  weights at its direction, see IrregularSphericalGrid::weights, which sum to one, so the total weight is kept.  A
+   *  position's weight is so the integral of the pattern times its interpolation weight, for cells small against the
+   *  triangles.  A cell outside the triangles goes to the nearest point of their boundary, so the triangles should
+   *  cover the pattern.
+   */
+  [[nodiscard]] static IrregularAntennaPattern from_cells(IrregularSphericalGrid   grid,
+                                                          std::span<const Vector2> directions,
+                                                          std::span<const Numeric> weights);
+
+  /** The weights of a pattern on rings of zenith offset, by its cells as GriddedAntennaPattern, see from_cells
+   *
+   *  The sample at zenith offset z and azimuth offset a, turned right-handed about the boresight as
+   *  GriddedAntennaPattern turns it, looks along cos(z) g + sin(z) (cos(a) e_zen - sin(a) e_azi).
+   */
+  [[nodiscard]] static IrregularAntennaPattern from_polar(IrregularSphericalGrid     grid,
+                                                          const AntennaPatternField& pattern);
+
+  /** The weights of a gain on a rectangular grid of angular offsets, by its cells as GaussianRectangularAntenna
+   *
+   *  The gain is by zenith offset and then azimuth offset, see GaussianRectangularAntenna for the offsets and their
+   *  cells, and from_cells for how the cells are shared.
+   */
+  [[nodiscard]] static IrregularAntennaPattern from_rectangular(IrregularSphericalGrid grid,
+                                                                const AscendingGrid&   zen_offsets,
+                                                                const AscendingGrid&   azi_offsets,
+                                                                const Matrix&          gain);
+
+  //! One pixel at the boresight
+  [[nodiscard]] PixelGrid pixels() const;
+
+  [[nodiscard]] Sensor operator()(std::span<const Channel> channels,
+                                  std::span<const Stokvec> responses,
+                                  const Vector3&           pos,
+                                  const Vector2&           bore_los,
+                                  const Vector2&           ell,
+                                  Numeric                  roll) const;
+};
+
 /** A Gaussian gain with the half-power width of the Airy pattern of a circular aperture, sampled as GriddedAntennaPattern
  *
  *  The Airy pattern (2 J1(x) / x)^2, x = pi D sin(offset) / wavelength, is that of a uniformly illuminated
@@ -173,8 +247,12 @@ struct GaussianAiryAntenna {
 };
 
 //! The kinds of antenna pattern that are a single beam
-using BeamPattern = std::
-    variant<PencilBeamAntenna, GaussianAntenna, GaussianAiryAntenna, GriddedAntennaPattern, GaussianRectangularAntenna>;
+using BeamPattern = std::variant<PencilBeamAntenna,
+                                 GaussianAntenna,
+                                 GaussianAiryAntenna,
+                                 GriddedAntennaPattern,
+                                 GaussianRectangularAntenna,
+                                 IrregularAntennaPattern>;
 
 /** A camera: a grid of pixels in CCD coordinates, each with the same beam
  *
@@ -243,7 +321,8 @@ using AntennaPattern = std::variant<PencilBeamAntenna,
                                     GaussianAiryAntenna,
                                     GriddedAntennaPattern,
                                     CameraAntenna,
-                                    GaussianRectangularAntenna>;
+                                    GaussianRectangularAntenna,
+                                    IrregularAntennaPattern>;
 
 /** The direction of the instrument's zero azimuth offset at the boresight after a roll [deg], an ECEF unit vector
  *
@@ -471,6 +550,20 @@ template <> struct xml_io_stream<sensor::GaussianAiryAntenna> {
                     std::string_view                   name  = ""sv);
 
   static void read(std::istream& is, sensor::GaussianAiryAntenna& n, bifstream* pbifs = nullptr);
+};
+
+// IrregularAntennaPattern format tags and XML I/O
+
+template <> struct format_tag_aggregate<sensor::IrregularAntennaPattern> {
+  constexpr static bool value = true;
+};
+
+template <> struct xml_io_stream_name<sensor::IrregularAntennaPattern> {
+  static constexpr std::string_view name = "SensorIrregularAntennaPattern";
+};
+
+template <> struct xml_io_stream_aggregate<sensor::IrregularAntennaPattern> {
+  static constexpr bool value = true;
 };
 
 // CameraAntenna format tags and XML I/O
