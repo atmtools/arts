@@ -371,16 +371,39 @@ weights: the weights are the transpose of the interpolation.  The weights can
 be given directly, or be made from a gain in one of two ways.
 
 *From a gain at the positions.*  With the gain also linear in the triangles,
-and :math:`\int\eta_i\eta_j\,\mathrm dA=A(1+\delta_{ij})/12` over a plane
-triangle of area :math:`A`, the weight of position :math:`i` is
+:math:`G=\sum_jG_j\eta_j`, the weight of position :math:`i` is
 
 .. math::
 
-   W_i = \sum_{t\ni i}\frac{\Omega_t}{12}\Bigl(G_i+\sum_{k\in t}G_k\Bigr),
+   W_i = \sum_{t\ni i}\sum_{j\in t}M^t_{ij}\,G_j,
+   \qquad
+   M^t_{ij} = \int_t\eta_i\,\eta_j\,\mathrm d\Omega,
 
-over the triangles :math:`t` that have :math:`i` as a corner.  The area is
-replaced by the solid angle of the spherical triangle of the corners
-:math:`\hat a`, :math:`\hat b` and :math:`\hat c` :cite:p:`VanOosterom:83`,
+over the triangles :math:`t` that have :math:`i` as a corner.  The integral is
+taken over the plane of the triangle of the corners :math:`\hat a`,
+:math:`\hat b` and :math:`\hat c`.  There, the interpolation weights are the
+barycentric coordinates of the point
+:math:`\vec p=\eta_a\hat a+\eta_b\hat b+\eta_c\hat c`, and an area
+:math:`\mathrm dA` at :math:`\vec p` covers the solid angle
+:math:`h\,\mathrm dA/|\vec p|^3`, where :math:`h` is the distance of the plane
+from the centre of the sphere.  The plane triangle is the image of the unit
+square, :math:`(\eta_a,\eta_b,\eta_c)=(s,\,t(1-s),\,(1-s)(1-t))`, and
+:math:`h` times twice its area is :math:`\hat a\cdot(\hat b\times\hat c)`, so
+
+.. math::
+
+   M^t_{ij} = \hat a\cdot(\hat b\times\hat c)\int_0^1\!\!\int_0^1
+   \frac{\eta_i\,\eta_j\,(1-s)}{|\vec p|^3}\,\mathrm ds\,\mathrm dt.
+
+The integrand is smooth, and it is integrated by :math:`n` Gauss–Legendre
+points along each side of the square, :math:`n^2` in the triangle, which
+converge fast in :math:`n`.  Across a triangle whose sides are :math:`\delta`
+[rad], :math:`|\vec p|^{-3}` changes relatively by the order of
+:math:`\delta^2`, so small triangles need few points and large ones more.  The
+user chooses :math:`n`, and the change of the integrals from :math:`n` to
+:math:`n+1` estimates the error of :math:`n`.  The products sum to one, so
+:math:`\sum_{ij}M^t_{ij}` tends to the solid angle of the spherical triangle
+:cite:p:`VanOosterom:83`,
 
 .. math::
 

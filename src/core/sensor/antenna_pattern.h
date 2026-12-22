@@ -164,10 +164,14 @@ struct IrregularAntennaPattern {
   /** The weights of a gain at the positions, linear in the triangles of the grid and zero outside them
    *
    *  The weight of a position is the integral of the gain times the position's interpolation weight, see
-   *  IrregularSphericalGrid::weights, over its triangles, each by its solid angle and the barycentric integrals of its
-   *  plane.  So a gain of one gives the solid angle of the triangles.  The grid must have triangles.
+   *  IrregularSphericalGrid::weights, over its triangles, by points Gauss-Legendre points along each side of each
+   *  triangle, see IrregularSphericalGrid::triangle_weight_integrals.  So a gain of one gives the solid angle of the
+   *  triangles.  For a gain that is nowhere negative, the relative error of no weight is larger than
+   *  IrregularSphericalGrid::triangle_weight_integrals_error of points.  The grid must have triangles.
    */
-  [[nodiscard]] static IrregularAntennaPattern from_gain(IrregularSphericalGrid grid, const Vector& gain);
+  [[nodiscard]] static IrregularAntennaPattern from_gain(IrregularSphericalGrid grid,
+                                                         const Vector&          gain,
+                                                         Size                   points);
 
   /** The weights of cells of a pattern, each a direction [lat, lon] [deg] of the frame of the grid and its weight
    *
@@ -186,7 +190,8 @@ struct IrregularAntennaPattern {
    *  The sample at zenith offset z and azimuth offset a, turned right-handed about the boresight as
    *  GriddedAntennaPattern turns it, looks along cos(z) g + sin(z) (cos(a) e_zen - sin(a) e_azi).
    */
-  [[nodiscard]] static IrregularAntennaPattern from_polar(IrregularSphericalGrid grid, const AntennaPatternField& pattern);
+  [[nodiscard]] static IrregularAntennaPattern from_polar(IrregularSphericalGrid     grid,
+                                                          const AntennaPatternField& pattern);
 
   /** The weights of a gain on a rectangular grid of angular offsets, by its cells as GaussianRectangularAntenna
    *

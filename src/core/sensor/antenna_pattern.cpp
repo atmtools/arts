@@ -543,7 +543,9 @@ Sensor GaussianRectangularAntenna::operator()(std::span<const Channel> channels,
 
 PixelGrid IrregularAntennaPattern::pixels() const { return {}; }
 
-IrregularAntennaPattern IrregularAntennaPattern::from_gain(IrregularSphericalGrid grid, const Vector& gain) {
+IrregularAntennaPattern IrregularAntennaPattern::from_gain(IrregularSphericalGrid grid,
+                                                           const Vector&          gain,
+                                                           Size                   points) {
   if (gain.size() != grid.size())
     arts::user_error("An irregular antenna pattern needs a gain per direction, got {} directions and {} gains",
                      grid.size(),
@@ -556,14 +558,15 @@ IrregularAntennaPattern IrregularAntennaPattern::from_gain(IrregularSphericalGri
         "circle, but its {} directions have none",
         grid.size());
 
-  // Over a triangle of solid angle omega, the gain times the barycentric weight of corner i integrates to
-  // omega (g_i + g_a + g_b + g_c) / 12
-  const auto solid_angles = grid.triangle_solid_angles();
-  Vector     weights(grid.size(), 0.0);
+  // Over a triangle, the gain, linear in the interpolation weights of the corners, times the weight of corner i
+  // integrates to the sum over the corners j of the gain of j times the integral of the product of the weights of i and j
+  const std::vector<Matrix33> integrals = grid.triangle_weight_integrals(points);
+  Vector                      weights(grid.size(), 0.0);
   for (Size t = 0; t < triangles.size(); t++) {
-    const auto& [a, b, c] = triangles[t];
-    const Numeric total   = gain[a] + gain[b] + gain[c];
-    for (const Index i : {a, b, c}) weights[i] += solid_angles[t] * (gain[i] + total) / 12.0;
+    const auto& corners = triangles[t];
+    for (Size i = 0; i < 3; i++) {
+      for (Size j = 0; j < 3; j++) weights[corners[i]] += integrals[t][i, j] * gain[corners[j]];
+    }
   }
 
   return {.grid = std::move(grid), .weights = std::move(weights)};

@@ -159,9 +159,12 @@ points on the ground.  The direction from the sensor to each point is its
 position on the sphere around the boresight (:ref:`Sec Antenna`), and
 :meth:`~pyarts3.arts.sensors.IrregularAntennaPattern.from_gain` weights each
 point by the gain over its triangles of directions, which includes how the
-ground is seen at an angle.  Each ray stops where it first meets the surface,
-so a point hidden behind terrain is not seen.  Here a Gaussian beam looks from
-800 km at a grid on the ground 6° of latitude away:
+ground is seen at an angle.  It integrates each triangle at a chosen number of
+points along each side, more for larger triangles, and
+:meth:`~pyarts3.arts.IrregularSphericalGrid.triangle_weight_integrals_error`
+estimates the relative error of a number for a grid.  Each ray stops where it
+first meets the surface, so a point hidden behind terrain is not seen.  Here a
+Gaussian beam looks from 800 km at a grid on the ground 6° of latitude away:
 
 .. plot::
     :include-source:
@@ -198,7 +201,7 @@ so a point hidden behind terrain is not seen.  Here a Gaussian beam looks from
     offset = np.degrees(np.arccos(np.clip(d @ g, -1.0, 1.0)))
 
     antenna = pa.arts.sensors.IrregularAntennaPattern.from_gain(
-        pa.arts.IrregularSphericalGrid(latlon), np.exp(-0.5 * (offset / std) ** 2)
+        pa.arts.IrregularSphericalGrid(latlon), np.exp(-0.5 * (offset / std) ** 2), points=4
     )
 
     pa.plot(antenna, values="samples", std=std)

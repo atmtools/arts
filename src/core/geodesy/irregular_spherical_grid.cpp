@@ -3,6 +3,7 @@
 #include <arts_constants.h>
 #include <arts_conversions.h>
 #include <lagrange_interp.h>
+#include <legendre.h>
 
 #include <algorithm>
 #include <limits>
@@ -218,6 +219,61 @@ std::vector<Numeric> irregular_spherical_grid_t::triangle_solid_angles() const {
     out.push_back(2.0 * std::atan2(dot(A, cross(B, C)), 1.0 + dot(A, B) + dot(B, C) + dot(C, A)));
   }
   return out;
+}
+
+std::vector<Matrix33> irregular_spherical_grid_t::triangle_weight_integrals(Size points) const {
+  if (points == 0) arts::user_error("The integrals over the triangles need at least one point along each side");
+
+  // Gauss-Legendre points on [0, 1] along the sides s and t of the square, which goes to the barycentric coordinates
+  // (s, t (1 - s), (1 - s) (1 - t)) of the plane triangle.  The area of the triangle there is 1 - s times that of the
+  // square, and twice the area of the triangle times the distance of its plane from the centre is det [a, b, c]
+  Vector x(points), w(points);
+  Legendre::GaussLegendre(x, w);
+
+  struct node {
+    std::array<Numeric, 3> eta;
+    Numeric                weight;
+  };
+  std::vector<node> nodes;
+  nodes.reserve(points * points);
+  for (Size i = 0; i < points; i++) {
+    const Numeric s = 0.5 * (1.0 + x[i]);
+    for (Size j = 0; j < points; j++) {
+      const Numeric t = 0.5 * (1.0 + x[j]);
+      nodes.push_back({.eta = {s, t * (1.0 - s), (1.0 - s) * (1.0 - t)}, .weight = 0.25 * w[i] * w[j] * (1.0 - s)});
+    }
+  }
+
+  std::vector<Matrix33> out(triangles.size());
+  for (Size k = 0; k < triangles.size(); k++) {
+    const auto& [a, b, c] = triangles[k];
+    const Vector3& A      = units[a];
+    const Vector3& B      = units[b];
+    const Vector3& C      = units[c];
+    const Numeric  det    = dot(A, cross(B, C));
+    for (const auto& [eta, weight] : nodes) {
+      const Numeric r     = hypot(eta[0] * A + eta[1] * B + eta[2] * C);
+      const Numeric omega = weight * det / (r * r * r);
+      for (Size i = 0; i < 3; i++) {
+        for (Size j = 0; j < 3; j++) out[k][i, j] += omega * eta[i] * eta[j];
+      }
+    }
+  }
+  return out;
+}
+
+Numeric irregular_spherical_grid_t::triangle_weight_integrals_error(Size points) const {
+  const std::vector<Matrix33> coarse = triangle_weight_integrals(points);
+  const std::vector<Matrix33> fine   = triangle_weight_integrals(points + 1);
+
+  const auto largest = [](Numeric x, Numeric y) { return std::max(x, y); };
+  return std::transform_reduce(
+      coarse.begin(), coarse.end(), fine.begin(), 0.0, largest, [&largest](const Matrix33& c, const Matrix33& f) {
+        return std::transform_reduce(
+            c.data.begin(), c.data.end(), f.data.begin(), 0.0, largest, [](Numeric x, Numeric y) {
+              return std::abs(x - y) / y;
+            });
+      });
 }
 
 void irregular_spherical_grid_t::weights(const value_type& a, distance_lag_t& ret) const {

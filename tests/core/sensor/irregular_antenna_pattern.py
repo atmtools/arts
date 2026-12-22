@@ -1,7 +1,11 @@
 """IrregularAntennaPattern weights a beam at irregular directions around the boresight
 
 1. from_gain of a gain of one gives the solid angle of the triangles, 4 pi for
-   directions all around the sphere, and needs triangles.
+   directions all around the sphere, within the error that the grid estimates
+   for the number of points, and needs triangles.  On one large triangle, its
+   weights are those of sampling the triangle finely with the grid's own
+   interpolation weights, which the plane triangle's split of the solid angle
+   among the corners misses by 3%.
 2. from_polar on the directions of a pattern on rings is that pattern: the
    same lines of sight and weights as GriddedAntennaPattern, rolled or not,
    polarization included.
@@ -40,6 +44,12 @@ def polar_latlon(z, a):
     return latlon(np.cos(z), -np.sin(z) * np.sin(a), np.sin(z) * np.cos(a))
 
 
+def unit(lat, lon):
+    """The unit vector of [lat, lon] [deg]"""
+    lat, lon = np.radians(lat), np.radians(lon)
+    return np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=-1)
+
+
 def same_sensor(got, expected, name, los_atol=1e-9, weights_atol=1e-12):
     los_g = np.asarray(got.geometry)[:, 3:]
     los_e = np.asarray(expected.geometry)[:, 3:]
@@ -64,16 +74,40 @@ def centred_moments(pattern):
     return latlon(-centre[2], centre[0], -centre[1]), np.sum(w * angle**2) / np.sum(w)
 
 
-# 1. A gain of one over the sphere gives 4 pi
+# 1. A gain of one over the sphere gives 4 pi, within the estimated error
 n = 200
 i = np.arange(n) + 0.5
-sphere = np.stack([np.degrees(np.arcsin(1 - 2 * i / n)),
-                   np.degrees(np.remainder(np.pi * (1 + 5**0.5) * i, 2 * np.pi)) - 180.0], axis=-1)
-full = sensors.IrregularAntennaPattern.from_gain(Grid(sphere.tolist()), np.ones(n))
+sphere = Grid(np.stack([np.degrees(np.arcsin(1 - 2 * i / n)),
+                        np.degrees(np.remainder(np.pi * (1 + 5**0.5) * i, 2 * np.pi)) - 180.0], axis=-1).tolist())
+for points in [2, 3, 4, 6]:
+    total = np.sum(sensors.IrregularAntennaPattern.from_gain(sphere, np.ones(n), points).weights)
+    error = sphere.triangle_weight_integrals_error(points)
+    print(f"sphere, {points} points: sum / 4 pi - 1 = {total / (4 * np.pi) - 1:.1e}, estimated error {error:.1e}")
+    assert abs(total / (4 * np.pi) - 1) <= error, (points, total / (4 * np.pi) - 1, error)
+
+full = sensors.IrregularAntennaPattern.from_gain(sphere, np.ones(n), 8)
 assert np.isclose(np.sum(full.weights), 4 * np.pi, rtol=1e-12, atol=0), np.sum(full.weights) / (4 * np.pi) - 1
 
+# On one triangle with 40 degree sides, the weights sampled at 0.2 degree cells inside it with the grid's interpolation
+corners = np.array([[0.0, 0.0], [40.0, 0.0], [0.0, 40.0]])
+triangle = Grid(corners.tolist())
+gain = np.array([1.0, 0.5, 0.1])
+step = 0.2
+cell_lat, cell_lon = np.meshgrid(np.arange(step / 2, 40, step), np.arange(step / 2, 40, step), indexing="ij")
+hypotenuse = np.cross(*unit(*corners[1:].T))
+inside = np.sign(unit(cell_lat, cell_lon) @ hypotenuse) == np.sign(unit(*corners[0]) @ hypotenuse)
+sampled = np.zeros(3)
+for la, lo in zip(cell_lat[inside], cell_lon[inside]):
+    lag = triangle.weights([la, lo])
+    eta = np.zeros(3)
+    eta[[int(k) for k in lag.indx]] = list(lag.data)
+    sampled += (eta @ gain) * eta * np.cos(np.radians(la)) * np.radians(step) ** 2
+weights = np.array(sensors.IrregularAntennaPattern.from_gain(triangle, gain, 12).weights)
+print(f"40 degree triangle: weights / sampled - 1 = {weights / sampled - 1}")
+assert np.allclose(weights, sampled, rtol=1e-3, atol=0), weights / sampled - 1
+
 try:
-    sensors.IrregularAntennaPattern.from_gain(Grid([[0.0, 0.0], [0.5, 0.0]]), [1.0, 1.0])
+    sensors.IrregularAntennaPattern.from_gain(Grid([[0.0, 0.0], [0.5, 0.0]]), [1.0, 1.0], 4)
     raise AssertionError("from_gain must need triangles")
 except RuntimeError:
     pass

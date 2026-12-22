@@ -512,8 +512,9 @@ only, such as across a limb.)";
   antenna_calls(sgrect);
   generic_interface(sgrect);
 
-  auto sirr  = py::class_<sensor::IrregularAntennaPattern>(sen, "IrregularAntennaPattern");
-  sirr.doc() = R"(Beam weights at irregular directions around the bore LOS, the positions of an irregular spherical grid.
+  auto sirr = py::class_<sensor::IrregularAntennaPattern>(sen, "IrregularAntennaPattern");
+  sirr.doc() =
+      R"(Beam weights at irregular directions around the bore LOS, the positions of an irregular spherical grid.
 
 The positions ``[lat, lon]`` [deg] are on a sphere whose ``[0, 0]`` is the bore LOS, its latitudes
 towards increasing zenith and its longitudes towards increasing azimuth at the bore LOS:
@@ -536,16 +537,19 @@ among the positions.)";
           "grid"_a,
           "weights"_a,
           "Construct an irregular antenna pattern from its directions and the beam weight of each.")
-      .def_static(
-          "from_gain",
-          &sensor::IrregularAntennaPattern::from_gain,
-          "grid"_a,
-          "gain"_a,
-          R"(The weights of a gain at the positions, linear in the triangles of the grid and zero outside them.
+      .def_static("from_gain",
+                  &sensor::IrregularAntennaPattern::from_gain,
+                  "grid"_a,
+                  "gain"_a,
+                  "points"_a,
+                  R"(The weights of a gain at the positions, linear in the triangles of the grid and zero outside them.
 
 The weight of a position is the integral of the gain times the position's interpolation weight over
-its triangles, so a gain of one gives the solid angle of the triangles [sr].  The grid must have
-triangles.)")
+its triangles, so a gain of one gives the solid angle of the triangles [sr].  Each triangle is
+integrated at ``points`` Gauss-Legendre points along each of its sides, so at ``points**2``
+points.  For a gain that is nowhere negative, the relative error of no weight is larger than
+:meth:`~pyarts3.arts.IrregularSphericalGrid.triangle_weight_integrals_error` of ``points``.
+Larger triangles need more points.  The grid must have triangles.)")
       .def_static(
           "from_cells",
           [](IrregularSphericalGrid grid, const std::vector<Vector2>& directions, const std::vector<Numeric>& weights) {
@@ -579,9 +583,10 @@ The sample at zenith offset ``z`` and azimuth offset ``a`` looks along
 :class:`~pyarts3.arts.sensors.GaussianRectangularAntenna`, see :meth:`from_cells`.
 
 The gain is by zenith offset and then azimuth offset.)")
-      .def_rw("grid",
-              &sensor::IrregularAntennaPattern::grid,
-              "The directions [lat, lon] [deg] around the bore LOS.\n\n.. :class:`~pyarts3.arts.IrregularSphericalGrid`")
+      .def_rw(
+          "grid",
+          &sensor::IrregularAntennaPattern::grid,
+          "The directions [lat, lon] [deg] around the bore LOS.\n\n.. :class:`~pyarts3.arts.IrregularSphericalGrid`")
       .def_rw("weights",
               &sensor::IrregularAntennaPattern::weights,
               "The beam weight of each direction.\n\n.. :class:`~pyarts3.arts.Vector`");

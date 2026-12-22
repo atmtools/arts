@@ -25,7 +25,8 @@ def _values(data: pyarts.arts.sensors.IrregularAntennaPattern, values: str, has_
         raise ValueError("values must be 'gain', 'weights' or 'samples'")
 
     # The solid angle each direction stands for: its share of the triangles, a third of each of its own
-    area = np.array(pyarts.arts.sensors.IrregularAntennaPattern.from_gain(data.grid, np.ones(weights.size)).weights)
+    area = np.zeros(weights.size)
+    np.add.at(area, np.array(data.grid.triangles).ravel(), np.repeat(data.grid.triangle_solid_angles(), 3) / 3)
     gain = np.divide(weights, area, out=np.full_like(weights, np.nan), where=area > 0)
     return gain / np.nanmax(np.abs(gain)), "Gain (max normalized)"
 

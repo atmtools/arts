@@ -386,7 +386,8 @@ void spectral_radSurfaceScatteringDiffuse(const Workspace&                   ws,
   // the same horizon visibility test as in spectral_radSurfaceScatteringDiffuseDirect,
   // applied per quadrature direction: directions below the horizon defined by
   // the actual surface normal contribute hard-zero (no error), emission remains.
-  const auto [__, ecef_normal] = geodetic_los2ecef(ray_point.pos, surf_point.normal, surf_field.ellipsoid);
+  // Not a structured binding, which older compilers cannot capture in the parallel loop below.
+  const Vector3 ecef_normal = geodetic_los2ecef(ray_point.pos, surf_point.normal, surf_field.ellipsoid).second;
 
   // get the incoming radiation
   StokvecTensor3 spectral_rad_incoming(zen_grid.size(), az_grid.size(), freq_grid.size());
@@ -893,10 +894,12 @@ void spectral_radSurfaceScatteringDiffuseDirect(const Workspace&                
     // A missing diffuse BRDF means no diffuse scattering for this beam
     if (sun_props.brdf_matrix_diffuse) {
       const surface_scattering::BRDFMatrix& brdf = *sun_props.brdf_matrix_diffuse;
+
 #pragma omp parallel for if (not arts_omp_in_parallel())
       for (Size i_f = 0; i_f < nf; i_f++) {
         spectral_rad_scattered[i_f] += cos_inc * brdf[i_f, 0, 0, 0, 0] * spectral_rad_incoming[i_f];
       }
+
 #pragma omp parallel for collapse(2) if (not arts_omp_in_parallel())
       for (Size i_f = 0; i_f < nf; i_f++) {
         for (Size i_jac = 0; i_jac < nq; i_jac++) {

@@ -82,8 +82,14 @@ void spectral_rad_jacAddPathPropagation(StokvecMatrix                     &spect
   if (nt == 0) return;
 
   //! The derivative part from the atmosphere, by the weights of all points of the path at once, as the elements
-  //! [x, ip * nt + it] of the derivative of the value of target it at point ip by element x of the state
-  const auto [alt, lat, lon] = path::coordinates(ray_path);
+  //! [x, ip * nt + it] of the derivative of the value of target it at point ip by element x of the state.  Points
+  //! outside the atmosphere, such as the only point of a path that passes above it, add nothing, and the
+  //! atmospheric field need not reach them
+  const std::vector<Size> in_atm{std::from_range, stdv::iota(Size{0}, np) | stdv::filter([&ray_path](Size ip) {
+                                                    return ray_path[ip].has(PathPositionType::atm);
+                                                  })};
+  const auto [alt, lat, lon] = path::coordinates(ArrayOfPropagationPathPoint{
+      std::from_range, in_atm | stdv::transform([&ray_path](Size ip) { return ray_path[ip]; })});
   std::vector<FlatWeights> path_weights;
   ArrayOfIndex             state, point_target;
   std::vector<Numeric>     weights;
@@ -91,11 +97,11 @@ void spectral_rad_jacAddPathPropagation(StokvecMatrix                     &spect
     if (not atm_field.contains(atm_block.type))
       arts::user_error("No {} in atm_field but in jac_targets", atm_block.type);
     atm_field[atm_block.type].flat_weight(path_weights, alt, lat, lon);
-    for (Size ip = 0; ip < np; ip++) {
-      for (const auto &[index, weight] : path_weights[ip]) {
+    for (Size k = 0; k < in_atm.size(); k++) {
+      for (const auto &[index, weight] : path_weights[k]) {
         if (weight == 0.0) continue;
         state.push_back(atm_block.x_start + index);
-        point_target.push_back(ip * nt + atm_block.target_pos);
+        point_target.push_back(in_atm[k] * nt + atm_block.target_pos);
         weights.push_back(weight);
       }
     }
@@ -200,7 +206,7 @@ void simulate(const Workspace                &ws,
                                                   subsurf_spectral_field,
                                                   spectral_rad_obs_agenda,
                                                   &lws);
-  lws = std::move(used);
+  lws            = std::move(used);
 
   if (ray_path.empty()) arts::user_error("No ray path found");
   apply_spectral_radiance_unit(
@@ -464,8 +470,7 @@ void measurement(Vector                &measurement_vec,
     using enum MeasurementVectorSumupKernel;
     case LowMem: low_memory(measurement_vec, measurement_jac, measurement_sensors, simulation); break;
     case HighPerf:
-      high_performance(
-          measurement_vec, measurement_jac, measurement_sensors, jac_targets.x_size(), simulation);
+      high_performance(measurement_vec, measurement_jac, measurement_sensors, jac_targets.x_size(), simulation);
       break;
     case Indexed:
       indexed(measurement_vec, measurement_jac, measurement_sensors, jac_targets.x_size(), simulation);
@@ -552,7 +557,7 @@ void simulate_path(const Workspace                   &ws,
                                                    subsurf_spectral_field,
                                                    spectral_rad_path_agenda,
                                                    &lws);
-  lws = std::move(used);
+  lws            = std::move(used);
 
   apply_spectral_radiance_unit(
       spectral_rad, spectral_rad_jac, sensor.freq_grid, ray_path.front(), spectral_rad_transform_op);

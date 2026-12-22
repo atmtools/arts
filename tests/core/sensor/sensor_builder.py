@@ -108,7 +108,8 @@ def test_sensor_builder_xml_round_trip():
         sensors.GaussianRectangularAntenna([-0.3, -0.1, 0.0, 0.2], [-0.2, 0.0, 0.2], 0.15),
         sensors.IrregularAntennaPattern.from_gain(
             pyarts.arts.IrregularSphericalGrid([[0.0, 0.0], [0.3, 0.0], [0.0, 0.3], [-0.3, 0.1], [0.1, -0.3]]),
-            [1.0, 0.5, 0.6, 0.4, 0.3]),
+            [1.0, 0.5, 0.6, 0.4, 0.3],
+            points=4),
     ]
 
     vertical = sensors.BoxChannel(pyarts.arts.AscendingGrid([89e9, 89.5e9, 90e9]))

@@ -60,6 +60,7 @@ antennas = {
     "irregular": sensors.IrregularAntennaPattern.from_gain(
         pyarts.arts.IrregularSphericalGrid([[0.4, 0.1], [-0.3, 0.5], [-0.2, -0.6], [0.6, -0.3], [-0.5, 0.0]]),
         [1.0, 0.7, 0.4, 0.2, 0.5],
+        points=4,
     ),
     "camera": sensors.CameraAntenna(
         sensors.PixelGrid(rows=[-0.8, 0.8], cols=[-0.5, 0.0, 0.5]),
